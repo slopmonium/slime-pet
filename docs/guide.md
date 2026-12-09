@@ -29,12 +29,12 @@ When it's stuffed it turns down apples and cookies, but there's always room for 
 
 ## Hats
 
-*Hat Shop…* opens a little shop window with every hat on a turning slime head. Click one and the slime puts it on (click *No Hat* to take it off). It keeps wearing it between runs. The hats are 3D, like the slime, and sit on its head as it's drawn, so they ride every squash, tilt and turn. They're not glued on: a hat hops up off the head when the slime lands, tips and rocks back when it's jerked about, and leans downhill when it's tilted. The stiff hats stay solid. The soft ones (both witch hats and the sprout) are jelly like the slime: the whole hat sways as the head moves, squashes when it lands and stretches when it leaps, and their floppy parts flop and swing back slowly, at about the slime's own wobble.
+*Hat Shop…* opens a little shop window with every hat on a turning slime head. Click one and the slime puts it on (click *No Hat* to take it off). It keeps wearing it between runs. The hats are 3D, like the slime, and sit on its head as it's drawn, so they ride every squash, tilt and turn. A hat stays put on the head, only rocking a few degrees when the slime is jerked about. Its floppy bits have a life of their own: witch brims flap up and down, the tip of a witch's crown sways, leaves droop and pom-poms bounce, all swinging back slowly, at about the slime's own wobble.
 
 - 🤠 **Cowboy Hat:** stiff felt, with a wide brim curled up at the sides.
 - 🎩 **Top Hat:** stiff, tall and dapper.
-- 🧙 **Witch Hat:** a big, floppy brim that drapes and flaps, and a tall, crooked crown that sways and flops over.
-- 🪄 **Pale Witch Hat:** weathered and pale, with a rumpled crown whose top flops over so the tip hangs, a silver vine band, and a broad, dark-lined brim, well past the slime's sides, that sags at the sides, drapes over the head and flaps as it moves.
+- 🧙 **Witch Hat:** a big, floppy brim that flaps up and down, and a tall, crooked crown whose tip sways.
+- 🪄 **Pale Witch Hat:** weathered and pale, with a rumpled crown whose top flops over so the tip hangs and bobs, a silver vine band, and a broad, dark-lined brim, well past the slime's sides, that sags at the sides, drapes over the head and flaps as it moves.
 - 🌱 **Sprout:** a seedling growing out of its head, with a stout stem and two long leaves that droop and flap.
 - 🥳 **Party Hat:** a striped cone with a springy pom-pom.
 - 👑 **Royal Crown:** gold points, pearls and gems.

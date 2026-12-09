@@ -33,10 +33,6 @@ func show_rig(rig: HatRig, outline: float) -> void:
 		mat.set_shader_parameter("node_t", rig.node_t)
 		mat.set_shader_parameter("node_q", rig.node_q)
 		mat.set_shader_parameter("node_s", rig.scale)
-		mat.set_shader_parameter("hat_origin", rig.pose.origin)
-		mat.set_shader_parameter("hat_basis", rig.pose.basis)
-		mat.set_shader_parameter("hat_inverse", rig.pose.basis.inverse())
-		mat.set_shader_parameter("jelly", rig.jelly)
 	_mats[1].set_shader_parameter("width", outline)
 
 
@@ -52,5 +48,4 @@ func show_pose(pose: Transform3D, outline: float) -> void:
 		mat.set_shader_parameter("node_t", t)
 		mat.set_shader_parameter("node_q", r)
 		mat.set_shader_parameter("node_s", pose.basis.x.length())
-		mat.set_shader_parameter("jelly", Vector4(0.0, 0.0, 0.0, 1.0))
 	_mats[1].set_shader_parameter("width", outline)

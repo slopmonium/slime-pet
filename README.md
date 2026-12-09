@@ -12,7 +12,7 @@ Clicks anywhere except the slime go straight through to the windows behind it, s
 
 - **A real soft body.** It's a shape-matching jelly simulation, not an animation, so every landing, wobble and splat is different.
 - **Snacks.** Apples, cookies, candy, rainbow berries that change its colour, and sugar cubes that turn it into a jelly cube for a while.
-- **Hats.** Nine 3D hats that ride every squash and tilt. The soft ones (witch hats, sprout) wobble like jelly; the stiff ones stay put.
+- **Hats.** Nine 3D hats that stay snug on its head through every squash and hop. Witch brims flap, sprout leaves droop, pom-poms bounce.
 - **A life of its own.** Eleven idle activities, picked by mood and energy. It calms down when you're busy and perks up when you come back.
 - **Looks after itself.** Hunger, happiness and energy are saved between runs, and it never starves while the app is closed.
 - **Desktop citizen.** Multi-monitor, high-DPI, dark mode aware, with a *Quality* setting that keeps the GPU idle while it naps.

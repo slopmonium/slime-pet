@@ -11,9 +11,13 @@ extends RefCounted
 ##   another; a brim is a fan of them.
 ## * Like the slime's own jelly (soft_body.gd), every free node has a spring
 ##   pulling it back to its spot on the hat (its "goal"), set by how fast it
-##   wobbles: its stiffness (0 limp .. 1 firm) picks SOFTEST_HZ ..
-##   STIFFEST_HZ, no faster than the slime itself, so parts sway and flop
-##   rather than buzz. Each node's goal is on the hat itself, not off its
+##   wobbles: its stiffness (0 limp .. 1) picks SOFTEST_HZ .. STIFFEST_HZ,
+##   no faster than the slime itself, so parts sway and flop rather than
+##   buzz. A node of stiffness 1 is firm instead: it doesn't wobble at all,
+##   starting each step on its spot and only giving way where the slime's
+##   body pushes into it (a felt brim, the foot of a tall crown). A part can
+##   also be softer up and down than across (`flap`), so a brim flaps
+##   without its ring twisting. Each node's goal is on the hat itself, not off its
 ##   parent, so sagging nodes don't drag the rest down with them: a long
 ##   crown or a wide brim keeps its shape however soft. The springs also
 ##   hold the shape up against its weight (as the hat is turned), so a part
@@ -38,6 +42,10 @@ const ITERATIONS := 4
 const SOFTEST_HZ := 2.0  # How fast a node of stiffness 0 wobbles...
 const STIFFEST_HZ := 5.0  # ...and of stiffness 1 (the slime's own jelly wobbles at 5).
 const DAMPING_RATIO := 0.3  # How quickly its wobbles die down (1: not at all bouncy).
+## In a part that flaps (`flap`), linked nodes are also tied to flap
+## together, at this rate: a brim rises and falls in broad waves rather than
+## scalloping between its spokes.
+const TIE_HZ := 4.0
 ## Furthest any node bends from its rest direction (as turned with its
 ## parent), radians: so a whipped branch can't fold back on itself, which
 ## would leave no clear way to turn the mesh round the fold.
@@ -50,10 +58,9 @@ var parent := PackedInt32Array()  # -1: pinned. Always an earlier node.
 var stiffness := PackedFloat32Array()
 var reach := PackedFloat32Array()  # How far the hat extends around each node (hat units), for its hit area.
 var drag := 1.2  # Air drag, per second.
-## A firm part (a stiff felt brim) doesn't wobble at all: each step its free
-## nodes start on their spots on the hat, and only give way where the
-## slime's body pushes into them.
-var firm := false
+## How much more slowly it wobbles along the hat's up than across it (1:
+## the same; 0.6: a brim that flaps up and down more than it swings round).
+var flap := 1.0
 ## A part that spins (a propeller): all its nodes pinned, turning about
 ## `spin_axis` through `spin_pivot` (hat space) by the rig's spin.
 var spins := false
@@ -73,6 +80,7 @@ var _link_share := PackedVector2Array()  # How much of a link's fix each end tak
 var _w := PackedFloat32Array()  # Each node's wobble, radians per second.
 var _p := PackedVector3Array()  # Predicted positions.
 var _rest_dir := PackedVector3Array()  # Each free node's direction from its parent, at rest.
+var _tie := PackedVector3Array()  # Each node's pull toward its linked neighbours' flap, this step.
 var _goal := PackedVector3Array()  # Where each node's spot on the hat was last step (world).
 var _len := PackedFloat32Array()  # ...and its distance from it this step (pixels).
 var _turn := Quaternion.IDENTITY  # The hat's turn this step (pinned nodes').
@@ -90,7 +98,7 @@ func add(at: Vector3, from := -1, stiff := 1.0, reach_here := 2.0) -> int:
 	_rest_dir.append((at - rest[from]).normalized() if from >= 0 else Vector3.ZERO)
 	stiffness.append(stiff)
 	reach.append(reach_here)
-	_w.append(TAU * lerpf(SOFTEST_HZ, STIFFEST_HZ, clampf(stiff, 0.0, 1.0)))
+	_w.append(0.0 if stiff >= 1.0 else TAU * lerpf(SOFTEST_HZ, STIFFEST_HZ, clampf(stiff, 0.0, 1.0)))
 	return rest.size() - 1
 
 
@@ -123,6 +131,7 @@ func reset(pose: Transform3D) -> void:
 	_frame.resize(n)
 	_len.resize(n)
 	_goal.resize(n)
+	_tie.resize(n)
 	var q := pose.basis.get_rotation_quaternion()
 	for i in n:
 		x[i] = pose * rest[i]
@@ -149,6 +158,9 @@ func predict(h: float, pose: Transform3D, gravity: Vector3, scale: float, weight
 	# and only as much of it as the hat feels (`weight`: 0 when it falls
 	# freely, where there's nothing to hold up).
 	var hold := -(_turn * gravity) * weight
+	var up := _turn * Vector3.UP
+	if flap != 1.0:
+		_tie_flaps(h, pose, up)
 	for i in rest.size():
 		if is_pinned(i):
 			var to := pose * rest[i]
@@ -157,17 +169,41 @@ func predict(h: float, pose: Transform3D, gravity: Vector3, scale: float, weight
 		else:
 			_len[i] = rest[i].distance_to(rest[parent[i]]) * scale
 			var goal := pose * rest[i]
-			if firm:
+			var w := _w[i]
+			if w <= 0.0:  # Firm.
 				_goal[i] = goal
 				_p[i] = goal
 				continue
 			# Its spring: toward its spot on the hat, damped against how that
-			# spot is moving.
-			var w := _w[i]
-			var pull := (goal - x[i]) * (w * w) - (v[i] - (goal - _goal[i]) / h) * (2.0 * DAMPING_RATIO * w)
+			# spot is moving, and softer along the hat's up by `flap` (but
+			# damped as much, so a big flap settles rather than overshooting).
+			var off := goal - x[i]
+			var slip := v[i] - (goal - _goal[i]) / h
 			_goal[i] = goal
+			var pull := off * (w * w) - slip * (2.0 * DAMPING_RATIO * w)
+			if flap != 1.0:
+				var wu := w * flap
+				pull += up * (off.dot(up) * (wu * wu - w * w)) + _tie[i]
 			v[i] = (v[i] + (pull + gravity + hold) * h) * air
 			_p[i] = x[i] + v[i] * h
+
+
+## Ties linked nodes to flap together: each is pulled toward how far its
+## neighbours have moved up or down from their spots (along `up`).
+func _tie_flaps(h: float, pose: Transform3D, up: Vector3) -> void:
+	_tie.fill(Vector3.ZERO)
+	var k := pow(TAU * TIE_HZ, 2.0)
+	var c := 2.0 * 0.5 * TAU * TIE_HZ
+	for l in _link_a.size():
+		var a := _link_a[l]
+		var b := _link_b[l]
+		var ga := pose * rest[a]
+		var gb := pose * rest[b]
+		var off := (ga - x[a]).dot(up) - (gb - x[b]).dot(up)
+		var slip := (v[a] - (ga - _goal[a]) / h).dot(up) - (v[b] - (gb - _goal[b]) / h).dot(up)
+		var f := up * (off * k - slip * c) * 0.5
+		_tie[a] += f
+		_tie[b] -= f
 
 
 ## One pass over the constraints. `scale` is the hat's size (pixels per

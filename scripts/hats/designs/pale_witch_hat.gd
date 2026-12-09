@@ -4,8 +4,8 @@ extends HatDesign
 ## the brim, rising into a cone whose top flops over in a soft bend, so the
 ## tip hangs; a wide brim, well past the slime's sides, that sags at the
 ## sides, with a wavy edge and a dark lining; and a band of twisting silver
-## vines. The brim is soft and drapes and flaps; the crown sways and its tip
-## flops.
+## vines. The brim is soft and flaps up and down; the crown holds its
+## shape, only its hanging tip bobbing.
 ##
 ## The crown is a tube swept along a curved spine, so its tip can bend past
 ## level and point down (a lathe warped by height alone can't).
@@ -36,6 +36,9 @@ const BEND_FROM := 0.3
 const BEND_TURN := deg_to_rad(53.5)
 const BEND_DIR := Vector3(cos(BEND_TURN), 0.0, -sin(BEND_TURN))
 const SPINE: PackedFloat32Array = [0.0, 8.0, 18.0, 30.0, 42.0, 52.0, 62.0, 72.0, 82.0]  # Where its nodes are, along it.
+## How stiff each of them is: firm up into the bend, then the hanging tip
+## bobs a little.
+const SPINE_STIFF: PackedFloat32Array = [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.85, 0.75, 0.7]
 const PATH_STEP := 0.5
 const BAND_Y := 3.0  # The middle of the vines.
 
@@ -62,15 +65,13 @@ func _init() -> void:
 
 func build(rig: HatRig, mesh: HatMesh) -> void:
 	# The crown bends along a chain of nodes up its spine, the bottom two held.
-	rig.soft = true
 	var crown := rig.add(HatPart.new())
 	crown.drag = 3.5
 	var nodes := PackedInt32Array()
 	var at := PackedVector3Array()
 	for i in SPINE.size():
-		var t := float(i) / (SPINE.size() - 1)
 		var p := _spine(SPINE[i])
-		var n := crown.add(p, -1 if i < 2 else i - 1, lerpf(0.9, 0.7, t), _radius(SPINE[i]) + 3.0)
+		var n := crown.add(p, -1 if i < 2 else i - 1, SPINE_STIFF[i], _radius(SPINE[i]) + 3.0)
 		nodes.append(crown.first + n)
 		at.append(p)
 	mesh.bind(HatMesh.along(nodes, at))
@@ -84,6 +85,7 @@ func build(rig: HatRig, mesh: HatMesh) -> void:
 
 	var brim := HatDesign.soft_brim(rig, SPOKES, RINGS, _lift, RING_STIFF, 0.55)
 	brim.drag = 2.5
+	brim.flap = 0.65
 	mesh.bind(HatDesign.brim_binder(brim, SPOKES, RINGS))
 	var cut := HatDesign.brim_profile(R - 3.0, BRIM, 2.0, 3.5)
 	var under := _first_crease(cut)

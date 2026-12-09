@@ -35,7 +35,6 @@ func build(rig: HatRig, mesh: HatMesh) -> void:
 	mesh.paint(BAND, 0.2)
 	mesh.lathe(PackedVector2Array([Vector2(R - 0.4, 0.6), Vector2(R + 0.6, 0.8), Vector2(R + 0.6, 0.8), Vector2(R + 0.4, 5.8), Vector2(R + 0.4, 5.8), Vector2(R - 0.5, 6.0)]), 40)
 	var brim := HatDesign.soft_brim(rig, SPOKES, RINGS, _lift, PackedFloat32Array([1.0, 1.0, 1.0, 1.0]), 0.7)
-	brim.firm = true
 	mesh.bind(HatDesign.brim_binder(brim, SPOKES, RINGS))
 	mesh.paint(FELT, 0.1)
 	mesh.lathe(HatDesign.brim_profile(R - 3.0, BRIM, 2.0, 4.0), 56, Transform3D.IDENTITY, HatDesign.lifted(_lift))

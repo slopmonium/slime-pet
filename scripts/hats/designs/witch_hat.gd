@@ -1,7 +1,8 @@
 class_name WitchHat
 extends HatDesign
-## A big floppy witch's hat: a wide, soft brim that drapes and flaps, and a
-## tall crooked crown that sways and flops over as the slime moves.
+## A big floppy witch's hat: a wide, soft brim that flaps up and down as
+## the slime moves, and a tall crooked crown that holds its shape, only its
+## tip swaying.
 
 const FELT := Color(0.25, 0.28, 0.5)
 const BAND := Color(0.66, 0.6, 0.82)
@@ -11,6 +12,9 @@ const BRIM := 72.0
 const SPOKES := 16
 const RINGS: PackedFloat32Array = [31.0, 42.0, 52.0, 62.0, 72.0]
 const SPINE := 7  # Nodes up the crown.
+## How stiff each crown node is, bottom to top: firm up to the crook, then
+## a little give at the tip.
+const CROWN_STIFF: PackedFloat32Array = [1.0, 1.0, 1.0, 1.0, 1.0, 0.85, 0.7]
 
 
 func _init() -> void:
@@ -25,7 +29,6 @@ func _init() -> void:
 
 func build(rig: HatRig, mesh: HatMesh) -> void:
 	# The crown bends along a spine of nodes, the bottom two held.
-	rig.soft = true
 	var crown := rig.add(HatPart.new())
 	crown.drag = 2.0
 	var nodes := PackedInt32Array()
@@ -33,8 +36,7 @@ func build(rig: HatRig, mesh: HatMesh) -> void:
 	for i in SPINE:
 		var y := TALL * i / (SPINE - 1.0)
 		var p := Vector3(0.0, y, 0.0) + _crook(y)
-		var stiff := lerpf(0.75, 0.3, float(i) / (SPINE - 1))
-		var n := crown.add(p, -1 if i < 2 else i - 1, stiff, 10.0 * (1.0 - float(i) / SPINE) + 3.0)
+		var n := crown.add(p, -1 if i < 2 else i - 1, CROWN_STIFF[i], 10.0 * (1.0 - float(i) / SPINE) + 3.0)
 		nodes.append(crown.first + n)
 		at.append(p)
 	mesh.bind(HatMesh.along(nodes, at))
@@ -48,6 +50,7 @@ func build(rig: HatRig, mesh: HatMesh) -> void:
 	mesh.lathe(PackedVector2Array([Vector2(R - 0.6, 0.6), Vector2(R + 0.5, 0.8), Vector2(R + 0.5, 0.8), Vector2(R - 0.6, 6.5), Vector2(R - 0.6, 6.5), Vector2(R - 1.6, 6.8)]), 32, Transform3D.IDENTITY, _bend)
 
 	var brim := HatDesign.soft_brim(rig, SPOKES, RINGS, _lift, PackedFloat32Array([1.0, 0.6, 0.5, 0.42, 0.36]), 0.45)
+	brim.flap = 0.65
 	brim.drag = 2.5
 	mesh.bind(HatDesign.brim_binder(brim, SPOKES, RINGS))
 	mesh.paint(FELT, 0.06)
