@@ -1,10 +1,10 @@
 class_name Hand
 extends RefCounted
 ## The user's hand: follows the mouse and turns what it does into actions on
-## the slime, its snacks and its bubbles.
+## the slime, its ball, its snacks and its bubbles.
 ##
 ##   click a bubble                 pops it
-##   press on a snack               picks it up (drag and throw it)
+##   press on the ball or a snack   picks it up (drag and throw it)
 ##   press on the slime             it dents; release on it: a poke
 ##   press on the slime and move    picks it up (drag and throw it)
 ##   rub the cursor over the slime  pets it; rest the cursor there: stats card
@@ -19,11 +19,12 @@ const RUB_PER_PET := 150.0  # Pixels of rubbing per pet.
 
 var position := Vector2.ZERO
 var velocity := Vector2.ZERO
-var dragging: Variant = null  # The slime or a Food while the mouse holds it.
+var dragging: Variant = null  # The slime, its ball or a Food while the mouse holds it.
 var ui_scale := 1.0
 
 var _slime: Slime
 var _pantry: Pantry
+var _toys: Toybox
 var _fx: Fx
 var _read_cursor: Callable
 var _prev := Vector2.ZERO
@@ -34,9 +35,10 @@ var _hover_t := 0.0
 
 
 ## `read_cursor` returns the cursor position in window coordinates.
-func _init(slime: Slime, pantry: Pantry, fx: Fx, read_cursor: Callable) -> void:
+func _init(slime: Slime, pantry: Pantry, toys: Toybox, fx: Fx, read_cursor: Callable) -> void:
 	_slime = slime
 	_pantry = pantry
+	_toys = toys
 	_fx = fx
 	_read_cursor = read_cursor
 
@@ -100,8 +102,11 @@ func _on_press(p: Vector2) -> void:
 	if _fx.pop_at(p):
 		touched.emit()
 		return
+	var toy := _toys.toy_at(p, 6.0 * ui_scale)
 	var f := _pantry.food_at(p, 6.0 * ui_scale)
-	if f:
+	if toy:
+		_begin_drag(toy, p)
+	elif f:
 		_begin_drag(f, p)
 	elif _slime.hit(p):
 		touched.emit()
@@ -129,7 +134,7 @@ func _update_drag(delta: float) -> void:
 	if dragging == null:
 		return
 	if not is_instance_valid(dragging) or dragging.is_queued_for_deletion():
-		dragging = null  # The snack got eaten out of your hand.
+		dragging = null  # The snack got eaten out of your hand (or the ball faded).
 		return
 	touched.emit()
 	dragging.drag_to(position, velocity, delta)

@@ -33,7 +33,7 @@ func load_into(settings: Settings) -> Dictionary:
 	settings.set_size(int(cfg.get_value("settings", "size", 1)))
 	settings.on_top = bool(cfg.get_value("settings", "on_top", true))
 	settings.screen_index = int(cfg.get_value("settings", "screen", -1))
-	var origin: Variant = cfg.get_value("settings", "screen_origin", null)
+	var origin: Variant = cfg.get_value("settings", "screen_origin") if cfg.has_section_key("settings", "screen_origin") else null
 	settings.screen_origin = origin if origin is Vector2i else null
 	settings.set_look(int(cfg.get_value("settings", "theme", Settings.Look.SYSTEM)))
 	var pet := {}

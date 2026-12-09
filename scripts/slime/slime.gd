@@ -34,6 +34,7 @@ signal ate(kind: int)
 signal hummed(at: Vector2)
 signal blew_bubble(at: Vector2, radius: float)
 signal twirled(at: Vector2)
+signal shook(at: Vector2, half_width: float)  # Shook itself off: droplets fly.
 
 const COLOR_NAMES: PackedStringArray = ["Mint", "Sky", "Bubblegum", "Grape", "Lemon", "Tangerine", "Rainbow"]
 const COLORS := [
@@ -59,6 +60,7 @@ var base_px := 1.0  # Size before growing: screen scale * chosen size.
 var ui := 1.0  # Screen scale, for text and bubbles.
 var palette := UiPalette.light()  # Colours of its bubbles and stats card.
 var pantry: Pantry  # Where the snacks are.
+var toys: Toybox  # Its ball.
 var cursor := Vector2(-99999, -99999)
 var hovered := false
 var show_stats := false
@@ -146,6 +148,21 @@ func set_color(i: int) -> void:
 func press(at: Vector2) -> void:
 	feelings.press = 0.12
 	body.press(at)
+
+
+## Its ball bounced off it at `at`, going `speed` pixels/second.
+func bonked(at: Vector2, speed: float) -> void:
+	body.bump(at, speed)
+	if brain.state == SlimeBrain.State.SLEEP:
+		if speed > 900.0:
+			brain.wake(true)
+	elif brain.activity_name() != "ball" and speed > 500.0:
+		feelings.surprise = maxf(feelings.surprise, 0.4)
+
+
+## You picked up or threw its ball: it wants to play.
+func offer_toy() -> void:
+	brain.offer_toy()
 
 
 ## Clicked.

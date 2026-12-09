@@ -8,8 +8,16 @@ var _all: Array[SlimeActivity] = []
 
 func _init(slime: Slime) -> void:
 	_s = slime
-	for script: GDScript in [DanceActivity, StretchActivity, MeltActivity, SpinActivity, BubblesActivity, BoingActivity, PounceActivity, LookActivity]:
+	for script: GDScript in [DanceActivity, StretchActivity, MeltActivity, SpinActivity, BubblesActivity, BoingActivity, PounceActivity, LookActivity, PlayBallActivity, ShakeActivity, SlitherActivity]:
 		_all.append(script.new(slime))
+
+
+## The activity called `activity_name`, or null.
+func find(activity_name: String) -> SlimeActivity:
+	for a in _all:
+		if a.name == activity_name:
+			return a
+	return null
 
 
 ## Picks an activity by weight, never `last` twice in a row. Null if none fits.

@@ -19,6 +19,7 @@ func _init(slime: Slime, fx: Fx) -> void:
 	slime.hummed.connect(_fx.note)
 	slime.blew_bubble.connect(_fx.bubble)
 	slime.twirled.connect(_on_twirled)
+	slime.shook.connect(_on_shook)
 
 
 func _on_recolored() -> void:
@@ -47,3 +48,8 @@ func _on_ate(kind: int) -> void:
 
 func _on_twirled(at: Vector2) -> void:
 	_fx.sparkles(at, 5)
+
+
+func _on_shook(at: Vector2, half_width: float) -> void:
+	for side: float in [-1.0, 1.0]:
+		_fx.drops(at + Vector2(side * half_width, 0.0), _slime.body_color(), 1, 380.0 * _fx.ui)

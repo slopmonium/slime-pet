@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## In order of importance: whatever its current activity wants it to look at,
 ## the snack it's after, the way it's swinging while held, your cursor when
-## it's nearby, any snack in sight, and otherwise wherever its eyes wander.
+## it's nearby, any snack in sight, its ball, and otherwise wherever its eyes wander.
 
 var look := Vector2.ZERO
 var glance := Vector2.ZERO  # Where its eyes wander to when nothing's going on.
@@ -35,6 +35,8 @@ func update(delta: float) -> void:
 		var f := _s.appetite.nearest()
 		if f != null:
 			focus = f.position
+		elif _s.toys != null and _s.toys.ball() != null and brain.state != SlimeBrain.State.SLEEP:
+			focus = _s.toys.ball().position  # Keeps an eye on its ball.
 	if focus != Vector2.INF:
 		var d := focus - eye
 		target = d / maxf(d.length(), 1.0) * clampf(d.length() / (120.0 * body.px), 0.0, 1.0)

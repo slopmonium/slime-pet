@@ -5,14 +5,14 @@ extends Node2D
 ## covers the usable area of one monitor (app/desktop_window.gd). Carry the
 ## slime onto another monitor and the window moves there with it. Every frame
 ## the OS gets a polygon around the things that are actually there (the slime,
-## snacks, bubbles) and clicks anywhere else fall straight through to the
+## snacks, its ball, bubbles) and clicks anywhere else fall straight through to the
 ## windows behind (app/click_through.gd).
 ##
 ## This script is the composition root: it creates the parts, connects them,
 ## and runs the ones that aren't nodes each frame. It holds no game logic.
 ##
 ##   slime/slime.gd           the slime (and its parts, in slime/)
-##   world/pantry.gd, fx.gd   snacks, and particles
+##   world/pantry.gd, toybox.gd, fx.gd   snacks, its ball, and particles
 ##   app/hand.gd              mouse: petting, poking, dragging, throwing
 ##   app/context_menu.gd      the right-click menu
 ##   app/appearance.gd        light or dark UI, following the OS
@@ -31,6 +31,7 @@ var hand: Hand
 var menu: ContextMenu
 var camera: Camera3D
 var pantry: Pantry
+var toybox: Toybox
 var slime: Slime
 var fx: Fx
 var effects: SlimeEffects
@@ -50,20 +51,25 @@ func _ready() -> void:
 	add_child(camera)
 	camera.current = true
 
-	# Children update in this order every frame: snacks, slime, particles.
+	# Children update in this order every frame: snacks, slime, ball, particles.
 	pantry = Pantry.new()
 	pantry.name = "Food"
 	add_child(pantry)
+	toybox = Toybox.new()
+	toybox.name = "Toys"
 	slime = Slime.new()
 	slime.name = "Slime"
 	add_child(slime)
+	add_child(toybox)
 	fx = Fx.new()
 	fx.name = "Fx"
 	add_child(fx)
 	slime.pantry = pantry
+	slime.toys = toybox
 	effects = SlimeEffects.new(slime, fx)
+	_connect_toys()
 
-	hand = Hand.new(slime, pantry, fx, _read_cursor)
+	hand = Hand.new(slime, pantry, toybox, fx, _read_cursor)
 	hand.touched.connect(slime.interacted)
 	hand.menu_requested.connect(_open_menu)
 
@@ -82,7 +88,7 @@ func _ready() -> void:
 	if _first_run:
 		slime.say("Hi! Drag me, pet me,\nright-click me for snacks!", 8.0)
 
-	click_through = ClickThrough.new(get_window(), [slime, pantry, fx], hand.is_dragging)
+	click_through = ClickThrough.new(get_window(), [slime, pantry, toybox, fx], hand.is_dragging)
 	hand.drag_started.connect(click_through.take_whole_window)
 
 
@@ -125,6 +131,17 @@ func _read_cursor() -> Vector2:
 	return desktop.cursor()
 
 
+## The ball bounces off the slime's body, and the slime reacts to it.
+func _connect_toys() -> void:
+	toybox.obstacle = func() -> Array:
+		var v := slime.body.soft.com_vel
+		return [slime.body.rect, Vector2(v.x, -v.y)]
+	toybox.ball_hit_body.connect(slime.bonked)
+	toybox.ball_grabbed.connect(slime.offer_toy)
+	toybox.ball_thrown.connect(slime.offer_toy)
+	toybox.ball_gone.connect(func(at: Vector2) -> void: fx.sparkles(at, 6))
+
+
 ## The monitor, its scale or the chosen size changed: tell everyone. If the
 ## window moved, `shift` keeps everything where it was on the desktop.
 func _apply_world(shift := Vector2.ZERO) -> void:
@@ -132,6 +149,7 @@ func _apply_world(shift := Vector2.ZERO) -> void:
 		hand.shift(shift)
 		slime.shift(shift)
 		pantry.shift(shift)
+		toybox.shift(shift)
 		fx.shift(shift)
 	var world := desktop.world
 	var size := desktop.ui_scale * settings.size_mult()
@@ -142,6 +160,7 @@ func _apply_world(shift := Vector2.ZERO) -> void:
 	fx.world = world
 	fx.ui = size
 	pantry.set_world(world, size)
+	toybox.set_world(world, size)
 	hand.ui_scale = desktop.ui_scale
 	menu.style(appearance.palette, desktop.ui_scale)
 	slime.keep_inside()
@@ -192,6 +211,7 @@ func _set_size(i: int) -> void:
 
 func _next_screen() -> void:
 	pantry.clear()
+	toybox.clear()
 	desktop.next_screen()
 	slime.place(Vector2(desktop.world.size.x * 0.5, desktop.world.end.y - 300.0 * desktop.ui_scale))
 

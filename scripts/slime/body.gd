@@ -129,6 +129,15 @@ func stroke(at: Vector2, mouse_vel: Vector2) -> void:
 	soft.push(to_world(at, soft.com.z + 60.0 * px), 30.0 * px, Vector3(v.x, -v.y, 0.0))
 
 
+## Something hit it at `at` (a screen point on its edge) at `speed`
+## pixels/second: the jelly dents in there.
+func bump(at: Vector2, speed: float) -> void:
+	var c := rect.get_center()
+	var dir := (c - at).normalized()
+	var dv := dir * minf(speed, 1400.0) * 0.22
+	soft.push(to_world(at, soft.com.z), 40.0 * px, Vector3(dv.x, -dv.y, 0.0))
+
+
 func grab(at: Vector2) -> void:
 	soft.grab(to_world(at, soft.com.z))
 

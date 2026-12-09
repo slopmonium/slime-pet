@@ -2,7 +2,7 @@
 
 ![Slime Buddy preview](preview.gif)
 
-A little 3D jelly slime that lives on your desktop. It hops around along the top of your taskbar while you work. It's a real soft body: it squishes when it lands, splats against the screen edges, dangles and swings when you pick it up, and jiggles when you rub it. You can feed it, pet it and throw it. When it's bored it finds things to do: it dances, blows bubbles, melts into a puddle and more. Clicks anywhere except the slime go straight through to the windows behind it.
+A little 3D jelly slime that lives on your desktop. It hops around along the top of your taskbar while you work. It's a real soft body: it squishes when it lands, splats against the screen edges, dangles and swings when you pick it up, and jiggles when you rub it. You can feed it, pet it and throw it. When it's bored it finds things to do: it dances, blows bubbles, melts into a puddle, plays with its ball and more. Clicks anywhere except the slime go straight through to the windows behind it.
 
 Made with **Godot 4.7** (tested with 4.7.2; should work in 4.4 or newer). Everything is made in code and shaders, so there are no image or model assets.
 
@@ -25,6 +25,7 @@ To make a standalone app you can double-click (no Godot needed), see [Exporting]
 | **Click** it | A poke. It dents under your click and giggles, or wakes up if asleep |
 | **Drag** it | Pick it up by the scruff. It dangles and swings below the cursor. Fling it and it splats off the screen edges (too hard and it gets dizzy). Carry it onto another monitor and it moves there |
 | **Click a bubble** it blew | Pop! |
+| **Drag its ball** | Pick it up and throw it. The slime watches you hold it, then chases after it |
 | **Right-click** it | The menu: Feed, Pet, Nap, Color, Size, Theme, Always on top, Move to next screen, Quit |
 
 **Feeding:** *Feed ▸ Apple / Cookie / Candy / Rainbow Berry* drops a snack near the slime. It spots it, hops over and gobbles it up. You can watch the snack dissolve inside its belly. You can also drag a snack around, toss it at the slime, or hold it up in the air and watch the slime jump for it.
@@ -48,6 +49,11 @@ When it's stuffed it turns down apples and cookies, but there's always room for 
 | 🏀 **Boing** | Bounces in place, higher each time |
 | 🐾 **Pounce** | Crouches, wiggles its bottom with a determined look... and pounces at your cursor |
 | 👀 **Peek around** | Turns to look one way, then the other |
+| ⚽ **Play ball** | Pops a beach ball out of the top of its head, then hops after it, bounces it off its head and kicks it around |
+| 💦 **Shake off** | Shakes itself like a wet dog, flinging droplets everywhere |
+| 🐌 **Slither** | Flattens out and inches along the floor like a slug, turning back at the walls |
+
+**The ball** is yours to play with too: drag it, throw it at the slime and it bounces off the jelly. It doesn't hang around forever. It fades away after 25 seconds with nobody touching it, or after 90 seconds without *you* touching it, however much the slime plays with it. While a ball is lying around, the slime keeps an eye on it and is much more likely to go and play with it.
 
 It also still wanders around, comes over to say hi to your cursor, and does happy wiggles.
 
@@ -79,7 +85,7 @@ Any GPU with OpenGL 3.3 (or OpenGL ES 3.0) works.
 Godot can't draw outside its own window, so the trick is to make the window the whole screen and then make most of it "not there":
 
 1. **The window** is borderless, transparent (`display/window/size/transparent` plus per-pixel transparency), always on top, and sized to the screen's *usable* area, so the slime's floor is the top of your taskbar or dock (`scripts/app/desktop_window.gd`).
-2. **Click-through:** every frame, `scripts/app/click_through.gd` collects a shape for everything on screen (slime, snacks, speech bubbles, particles) and passes it to `Window.mouse_passthrough_polygon`. The OS only sends mouse events inside that polygon to the window. Everywhere else, clicks reach the app underneath.
+2. **Click-through:** every frame, `scripts/app/click_through.gd` collects a shape for everything on screen (slime, snacks, ball, speech bubbles, particles) and passes it to `Window.mouse_passthrough_polygon`. The OS only sends mouse events inside that polygon to the window. Everywhere else, clicks reach the app underneath.
 3. **One polygon, many things:** the OS takes a single polygon. `scripts/app/passthrough.gd` merges overlapping shapes, then joins separate ones with zero-width "bridges" (out along a line and back along the same line, which adds no area).
 4. **On Windows** that polygon also *clips drawing* (Godot uses `SetWindowRgn`), which is why bubbles and particles are included in it too.
 5. **While you drag**, the whole window takes the mouse, so a fast flick can't escape the shape and drop the slime.
@@ -137,6 +143,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech bubble and stats card |
 | **`scripts/world/`** | **Things around the slime** |
 | `pantry.gd`, `food.gd` | The snacks on screen; one snack's physics, drawing and stats |
+| `toybox.gd`, `ball.gd` | The slime's ball (at most one); the ball's physics, drawing, dragging and fading away |
 | `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles |
 | `scripts/util/shapes.gd` | Small polygon helpers |
 | `scripts/util/ui_palette.gd` | The UI's light and dark colours |

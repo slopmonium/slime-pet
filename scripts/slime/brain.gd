@@ -19,6 +19,7 @@ var target_food: Food = null  # The snack it's going for.
 var nap_queued := false  # Asked to nap mid-hop: sleeps once it lands.
 var activity: SlimeActivity = null
 var last_activity := ""
+var toy_offered := false  # You played with its ball mid-hop: it plays once it lands.
 
 # Set fresh every frame by the current activity.
 var face_hint := ""  # Expression it wants ("" = whatever it feels).
@@ -162,6 +163,11 @@ func settle() -> void:
 		nap_queued = false
 		go_to_sleep()
 		return
+	if toy_offered:
+		toy_offered = false
+		offer_toy()
+		if state == State.ACT:
+			return
 	think_t = randf_range(0.12, 0.3) if hop_chain > 0 else randf_range(1.0, 3.5)
 	if _s.needs.energy < 25.0 or _s.needs.fullness < 20.0:
 		think_t *= 1.6
@@ -233,6 +239,21 @@ func notice(f: Food) -> void:
 		think_t = 0.0
 
 
+## You picked up or threw its ball: it comes to play, if it's free (or as
+## soon as it lands).
+func offer_toy() -> void:
+	if state == State.CROUCH or state == State.AIR:
+		toy_offered = true
+		return
+	if state != State.IDLE or _s.feelings.chew > 0.0 or is_instance_valid(target_food):
+		return
+	var a := _catalog.find("ball")
+	if a != null and a.weight() > 0.0:
+		_s.feelings.notice = 0.0
+		hop_chain = 0
+		start_activity(a)
+
+
 func poked() -> void:
 	if activity and activity.on_poke():
 		return
@@ -249,6 +270,7 @@ func grabbed() -> void:
 	_s.feelings.surprise = 0.7
 	target_food = null
 	hop_chain = 0
+	toy_offered = false
 
 
 func thrown() -> void:
