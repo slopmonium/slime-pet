@@ -177,6 +177,8 @@ jobs:
           }
           export_preset Linux dist/linux/slime-buddy.x86_64
           export_preset Windows dist/windows/slime-buddy.exe
+          # Per-monitor DPI awareness (see the script for why).
+          python3 build/windows-dpi-manifest.py dist/windows/slime-buddy.exe
           if [ -f build/templates/macos.zip ]; then
             mkdir -p dist/macos
             export_preset macOS dist/macos/slime-buddy-macos.zip

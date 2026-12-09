@@ -1,22 +1,31 @@
 class_name DesktopWindow
 extends RefCounted
 ## The game window: borderless, transparent, always on top (if chosen) and
-## covering the usable area of one screen (everything except the taskbar or
-## dock). Works out the play area (`world`) and the UI scale, and follows
-## the screen when it changes.
+## covering the usable area of one monitor (everything except the taskbar or
+## dock). Works out the play area (`world`) and the UI scale, moves to another
+## monitor when asked, and follows changes to the monitors (resolution,
+## scaling, taskbar, monitors plugged in or out, rearranged).
 ##
 ## The slime is 3D, seen through an orthographic camera set up so that one 3D
 ## unit is one window pixel (with y flipped: 3D y points up).
 
-signal world_changed
+## The play area or UI scale changed. `shift` is how far things that are
+## placed in window pixels must move to stay at the same spot on the desktop
+## (the window itself moved); zero the first time.
+signal world_changed(shift: Vector2)
 
-var world := Rect2()
+var world := Rect2()  # The play area, in window pixels.
+## Every monitor's usable area together, in window pixels: where the slime
+## can be carried. Empty with a single monitor.
+var reach := Rect2()
 var ui_scale := 1.0
+var layout: MonitorLayout
+var screen := 0  # The monitor the window is on (index into layout).
 
 var _window: Window
 var _camera: Camera3D
 var _settings: Settings
-var _usable := Rect2i()
+var _placed := false
 var _poll_t := 0.0
 
 
@@ -29,56 +38,87 @@ func _init(window: Window, camera: Camera3D, settings: Settings) -> void:
 	window.transparent_bg = true
 
 
-## Moves onto the chosen screen (or the current one).
+## Moves onto the saved monitor (or the one the window opened on).
 func open() -> void:
-	if _settings.screen_index < 0 or _settings.screen_index >= DisplayServer.get_screen_count():
-		_settings.screen_index = _window.current_screen
+	layout = MonitorLayout.read()
+	screen = _saved_screen()
 	fit()
 	_window.always_on_top = _settings.on_top
 
 
+func _saved_screen() -> int:
+	if _settings.screen_origin != null:
+		var i := layout.screen_with_origin(_settings.screen_origin)
+		if i >= 0:
+			return i
+	if layout.has(_settings.screen_index):
+		return _settings.screen_index
+	return clampi(_window.current_screen, 0, layout.count() - 1)
+
+
+## Covers monitor `screen` and tells everyone (world_changed).
 func fit() -> void:
-	var screen := _settings.screen_index
-	_usable = DisplayServer.screen_get_usable_rect(screen)
-	var full := Rect2i(DisplayServer.screen_get_position(screen), DisplayServer.screen_get_size(screen))
-	var r := _usable
-	if r.size.x < 200 or r.size.y < 200:
-		r = full
-	if r.size.x < 200 or r.size.y < 200:
-		r = Rect2i(0, 0, 1280, 720)  # No real screen (e.g. headless).
-	if r.size == full.size:
+	var s := layout.screens[screen]
+	var r := s.usable
+	if r == s.rect:
 		# A borderless window exactly the size of the screen can be treated as
 		# "fullscreen" by the OS or GPU driver, which may turn off transparency.
 		r.size.y -= 1
+	var shift := Vector2(_window.position - r.position) if _placed else Vector2.ZERO
+	_placed = true
 	_window.position = r.position
 	_window.size = r.size
 	world = Rect2(Vector2.ZERO, Vector2(r.size))
+	reach = Rect2()
+	if layout.count() > 1:
+		reach = Rect2(layout.usable_bounds())
+		reach.position -= Vector2(r.position)
 	_camera.size = world.size.y
 	_camera.position = Vector3(world.size.x * 0.5, -world.size.y * 0.5, 1500.0)
-	ui_scale = _detect_ui_scale()
-	world_changed.emit()
+	ui_scale = s.scale
+	_settings.screen_index = screen
+	_settings.screen_origin = s.rect.position if s.rect.has_area() else null
+	world_changed.emit(shift)
 
 
-## Checks every couple of seconds whether the screen changed (resolution,
-## taskbar, unplugged monitor).
+## Moves the window to monitor `i`.
+func move_to(i: int) -> void:
+	if i != screen and layout.has(i):
+		screen = i
+		fit()
+
+
+## Moves to the next monitor in reading order (left to right, top to bottom).
+func next_screen() -> void:
+	var order := layout.in_order()
+	move_to(order[(order.find(screen) + 1) % order.size()])
+
+
+func screen_count() -> int:
+	return layout.count()
+
+
+## The monitor under window point `p` (it can be outside the window), or -1.
+func screen_at(p: Vector2) -> int:
+	return layout.screen_at(Vector2i(p.round()) + _window.position)
+
+
+## Re-reads the monitors every couple of seconds and follows any change.
 func poll(delta: float) -> void:
 	_poll_t += delta
 	if _poll_t <= 2.0:
 		return
 	_poll_t = 0.0
-	if _settings.screen_index >= DisplayServer.get_screen_count():
-		_settings.screen_index = 0
-		fit()
-	elif DisplayServer.screen_get_usable_rect(_settings.screen_index) != _usable:
-		fit()
-
-
-func screen_count() -> int:
-	return DisplayServer.get_screen_count()
-
-
-func next_screen() -> void:
-	_settings.screen_index = (_settings.screen_index + 1) % DisplayServer.get_screen_count()
+	var now := MonitorLayout.read()
+	if now.same_as(layout):
+		return
+	# Find the same monitor again: same place on the desktop, else the one
+	# nearest to where the window was.
+	var was := Rect2(_window.position, _window.size)
+	var old_origin := layout.screens[screen].rect.position if layout.has(screen) else Vector2i(was.position)
+	layout = now
+	var i := layout.screen_with_origin(old_origin)
+	screen = i if i >= 0 else layout.nearest(was.get_center())
 	fit()
 
 
@@ -90,13 +130,3 @@ func set_on_top(on: bool) -> void:
 ## The cursor in window coordinates, even when it's over other apps.
 func cursor() -> Vector2:
 	return Vector2(DisplayServer.mouse_get_position() - _window.position)
-
-
-func _detect_ui_scale() -> float:
-	var screen := _settings.screen_index
-	var s := DisplayServer.screen_get_scale(screen)  # 2 on Retina Macs, 1 elsewhere.
-	if OS.get_name() != "macOS":
-		var dpi := DisplayServer.screen_get_dpi(screen)
-		if dpi > 0:
-			s = maxf(s, dpi / 96.0)
-	return clampf(snappedf(s, 0.25), 1.0, 3.0)

@@ -48,8 +48,16 @@ var world := Rect2(0, 0, 1280, 720):  # Play area, in window pixels.
 		world = v
 		if body:
 			body.world = v
+## Where it can be carried beyond the play area (the other monitors), in
+## window pixels; empty if there's only one.
+var reach := Rect2():
+	set(v):
+		reach = v
+		if body:
+			body.reach = v
 var base_px := 1.0  # Size before growing: screen scale * chosen size.
 var ui := 1.0  # Screen scale, for text and bubbles.
+var palette := UiPalette.light()  # Colours of its bubbles and stats card.
 var pantry: Pantry  # Where the snacks are.
 var cursor := Vector2(-99999, -99999)
 var hovered := false
@@ -112,10 +120,19 @@ func place(at: Vector2) -> void:
 		brain.start_hop(Vector2(0.0, -560.0 * sqrt(body.px)))
 
 
-## Moves it back on screen (after the play area changed).
+## Moves it back on screen (after the play area changed). Not while it's
+## held: the hand decides where it is then.
 func keep_inside() -> void:
-	if body.keep_inside():
+	if brain.state != SlimeBrain.State.HELD and body.keep_inside():
 		_read_body()
+
+
+## The window moved by `-offset`: keeps it at the same spot on the desktop,
+## moving as it was.
+func shift(offset: Vector2) -> void:
+	body.shift(offset)
+	cursor += offset
+	_read_body()
 
 
 func set_color(i: int) -> void:

@@ -23,9 +23,9 @@ To make a standalone app you can double-click (no Godot needed), see [Exporting]
 | **Rub** the cursor back and forth over it | Petting. The jelly ripples under your cursor, then hearts, blushing, and happiness goes up |
 | **Hover** over it | A card with its mood, happiness, fullness and energy |
 | **Click** it | A poke. It dents under your click and giggles, or wakes up if asleep |
-| **Drag** it | Pick it up by the scruff. It dangles and swings below the cursor. Fling it and it splats off the screen edges (too hard and it gets dizzy) |
+| **Drag** it | Pick it up by the scruff. It dangles and swings below the cursor. Fling it and it splats off the screen edges (too hard and it gets dizzy). Carry it onto another monitor and it moves there |
 | **Click a bubble** it blew | Pop! |
-| **Right-click** it | The menu: Feed, Pet, Nap, Color, Size, Always on top, Move to next screen, Quit |
+| **Right-click** it | The menu: Feed, Pet, Nap, Color, Size, Theme, Always on top, Move to next screen, Quit |
 
 **Feeding:** *Feed ▸ Apple / Cookie / Candy / Rainbow Berry* drops a snack near the slime. It spots it, hops over and gobbles it up. You can watch the snack dissolve inside its belly. You can also drag a snack around, toss it at the slime, or hold it up in the air and watch the slime jump for it.
 
@@ -53,6 +53,12 @@ It also still wanders around, comes over to say hi to your cursor, and does happ
 
 **It calms down when you're busy.** After 15 seconds without you touching it (a click, a drag, petting, feeding, popping a bubble or using its menu), it gradually gets less restless. The time between its idle activities and thought bubbles stretches out exponentially, by half again every 45 seconds, until it's doing things about a tenth as often. Interact with it and it's straight back to full energy. Blinking, breathing and looking around never slow down, so it still looks alive.
 
+**Monitors, high DPI and dark mode:**
+
+- **Several monitors:** carry the slime off the edge of one monitor onto the next and it moves there, wherever your display settings put that monitor (beside, above, below). *Move to next screen* also works, going left to right. It remembers which monitor it was on by where that monitor sits, so it finds it again after monitors are plugged in or out. If its monitor is unplugged, it moves to the nearest one left.
+- **High DPI:** it follows your display scaling (125%, 150%, 200%, Retina...), so it, its bubbles and its menu are the same size and stay sharp on every monitor. Carry it onto a monitor with a different scale and it smoothly resizes as it arrives. The *Size* menu works on top of that.
+- **Dark mode:** the speech and thought bubbles, the stats card and the menu go dark when your system is set to dark mode, and switch as soon as you change it. *Theme ▸ Light / Dark* overrides it.
+
 **Care:** fullness lasts about 3 hours and energy about 40 minutes awake. When energy runs low the slime falls asleep for a few minutes on its own. A thought bubble shows what it wants. It also **grows a little with every snack**, up to 1.5× its starting size. Everything is saved, and it never starves while the app is closed: stats stop dropping at a floor, and it greets you when you come back.
 
 ## Platforms
@@ -61,8 +67,8 @@ It also still wanders around, comes over to say hi to your cursor, and does happ
 | --- | --- |
 | **Windows 10/11** | Supported |
 | **macOS** | Supported |
-| **Linux (X11)** | Supported. Needs a compositor for transparency (every mainstream desktop has one); without it the background is black |
-| **Linux (Wayland)** | Runs through XWayland. The project forces Godot's X11 driver because Godot's native Wayland driver doesn't support click-through yet |
+| **Linux (X11)** | Supported. Needs a compositor for transparency (every mainstream desktop has one); without it the background is black. Dark mode is read through the XDG desktop portal (part of GNOME, KDE and most desktops) |
+| **Linux (Wayland)** | Runs through XWayland. The project forces Godot's X11 driver because Godot's native Wayland driver doesn't support click-through yet. With fractional scaling, how sharp it looks depends on whether your compositor lets X11 apps scale themselves (GNOME: `xwayland-native-scaling`; KDE: *Apply scaling themselves*) |
 
 Any GPU with OpenGL 3.3 (or OpenGL ES 3.0) works.
 
@@ -72,12 +78,19 @@ Any GPU with OpenGL 3.3 (or OpenGL ES 3.0) works.
 
 Godot can't draw outside its own window, so the trick is to make the window the whole screen and then make most of it "not there":
 
-1. **The window** is borderless, transparent (`display/window/size/transparent` plus per-pixel transparency), always on top, and sized to the screen's *usable* area, so the slime's floor is the top of your taskbar or dock (`scripts/main.gd → _fit_to_screen`).
-2. **Click-through:** every frame, `scripts/main.gd → _update_passthrough` collects a shape for everything on screen (slime, snacks, speech bubbles, particles) and passes it to `Window.mouse_passthrough_polygon`. The OS only sends mouse events inside that polygon to the window. Everywhere else, clicks reach the app underneath.
+1. **The window** is borderless, transparent (`display/window/size/transparent` plus per-pixel transparency), always on top, and sized to the screen's *usable* area, so the slime's floor is the top of your taskbar or dock (`scripts/app/desktop_window.gd`).
+2. **Click-through:** every frame, `scripts/app/click_through.gd` collects a shape for everything on screen (slime, snacks, speech bubbles, particles) and passes it to `Window.mouse_passthrough_polygon`. The OS only sends mouse events inside that polygon to the window. Everywhere else, clicks reach the app underneath.
 3. **One polygon, many things:** the OS takes a single polygon. `scripts/app/passthrough.gd` merges overlapping shapes, then joins separate ones with zero-width "bridges" (out along a line and back along the same line, which adds no area).
 4. **On Windows** that polygon also *clips drawing* (Godot uses `SetWindowRgn`), which is why bubbles and particles are included in it too.
 5. **While you drag**, the whole window takes the mouse, so a fast flick can't escape the shape and drop the slime.
 6. The slime's eyes follow your cursor anywhere on screen because it reads the global mouse position (`DisplayServer.mouse_get_position()`) rather than waiting for mouse events.
+
+### Monitors, scaling and dark mode
+
+- **Monitor layout** (`scripts/app/monitor_layout.gd`): each monitor's rectangle on the desktop, its usable area and its UI scale, re-read every 2 seconds so changes (resolution, scaling, taskbar, monitors plugged in, unplugged or rearranged) are followed.
+- **Crossing monitors:** a window can only sit on one monitor, so the window moves instead. While you hold the slime, its collision box covers every monitor's area rather than just the window's, so it can be pulled past the edge. As soon as the cursor is over another monitor, `main.gd` asks `desktop_window.gd` to move the window there, and everything placed in window pixels (the slime's particles, snacks, particles, the hand) is shifted by the window's movement, so nothing jumps on the desktop. The slime's size then eases to the new monitor's scale.
+- **UI scale** (`scripts/app/display_scale.gd`) follows the OS's setting. On **Windows** that's per monitor (its effective DPI). Godot only declares itself *system* DPI aware, which would make Windows blur the window on monitors with a different scale, so CI patches the exported `.exe`'s manifest to *per-monitor (v2)* DPI aware ([`build/windows-dpi-manifest.py`](build/windows-dpi-manifest.py)). On **macOS**, Godot measures every screen in pixels of the sharpest one, so one scale fits all. **X11** has one setting for the whole desktop: `GDK_SCALE` or `QT_SCALE_FACTOR` if set, else `Xft.dpi` (read with `xrdb`), else a guess from the monitor's pixel density.
+- **Dark mode** (`scripts/app/appearance.gd`, colours in `scripts/util/ui_palette.gd`): `DisplayServer.is_dark_mode()`, with Godot's theme-change callback plus a re-check every 2 seconds. The menu's checkmarks and arrows are small SVGs rendered at the monitor's scale in the current palette, so they stay sharp.
 
 ### The 3D slime
 
@@ -102,12 +115,14 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | --- | --- |
 | `scripts/main.gd` | The composition root: creates the parts below and wires their signals together. Holds no game logic |
 | **`scripts/app/`** | **The desktop-pet shell** |
-| `desktop_window.gd` | Transparent window, screen choice, always-on-top, UI scale; signals `world_changed` |
+| `desktop_window.gd` | Transparent window on one monitor, moving between monitors, following changes to them, always-on-top; signals `world_changed` |
+| `monitor_layout.gd`, `display_scale.gd` | Where the monitors are and their usable areas; each one's UI scale |
+| `appearance.gd` | Light or dark UI, following the OS (or the *Theme* menu) |
 | `click_through.gd` | Collects shapes from everything clickable and updates the OS click-through polygon each frame |
 | `passthrough.gd` | Merges those shapes into the single click-through polygon |
 | `hand.gd` | The mouse: pokes, drags, petting, bubble pops, right-click; signals `touched` on every interaction |
 | `context_menu.gd` | The right-click menu. Only emits signals (`feed_chosen`, `color_chosen`, …) |
-| `settings.gd`, `save_store.gd` | Size/screen/on-top settings, and saving/loading them with the pet |
+| `settings.gd`, `save_store.gd` | Size/screen/on-top/theme settings, and saving/loading them with the pet |
 | `slime_effects.gd` | Listens to the slime's signals (landed, ate, hummed…) and spawns particles. The slime never touches particles itself |
 | **`scripts/slime/`** | **The slime** |
 | `slime.gd` | `Slime`: a facade. Owns the parts below, runs them in order each frame, and is the only thing the outside world talks to |
@@ -124,6 +139,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `pantry.gd`, `food.gd` | The snacks on screen; one snack's physics, drawing and stats |
 | `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles |
 | `scripts/util/shapes.gd` | Small polygon helpers |
+| `scripts/util/ui_palette.gd` | The UI's light and dark colours |
 | `shaders/*.gdshader*` | Mesh bending, cartoon shading, outline, shadow |
 | `build/` | How the release builds are made (see [Exporting](#exporting)). Godot ignores this folder |
 | `export_presets.cfg` | Export settings for Linux, Windows and macOS |
@@ -174,9 +190,9 @@ macOS builds are switched off in CI for now, because GitHub's hosted macOS runne
 
 A normal Godot export template contains the whole engine: Vulkan, physics, navigation, audio, video, XR, networking and hundreds of node types. The pet uses very little of that, so CI compiles its own templates from Godot's source with everything else left out:
 
-- [`build/custom.py`](build/custom.py): the SCons build options. Size-optimised with link-time optimisation; only the OpenGL (Compatibility) renderer; no physics, navigation, XR, audio, gamepads or Wayland; only the GDScript, font, simple text and SVG modules.
+- [`build/custom.py`](build/custom.py): the SCons build options. Size-optimised with link-time optimisation; only the OpenGL (Compatibility) renderer; no physics, navigation, XR, audio, gamepads or Wayland; only the GDScript, font, simple text and SVG modules. D-Bus stays on (it's how Godot reads the Linux desktop's dark mode setting); libdbus is loaded at run time, so it needs nothing extra to build.
 - [`build/slime.gdbuild`](build/slime.gdbuild): a Godot [build profile](https://docs.godotengine.org/en/stable/contributing/development/compiling/optimizing_for_size.html) listing the engine classes the game never uses (about 260 class trees), so they aren't compiled in. It's generated from the project by [`build/detect_classes.gd`](build/detect_classes.gd), which works like the editor's **Project ▸ Tools ▸ Engine Compilation Configuration Editor ▸ Detect from Project** but keeps a class whenever in doubt.
-- Imported textures are stored as PNG rather than WebP (`rendering/textures/lossless_compression/force_png`), so the WebP module can stay out. The SVG module stays in: the right-click menu's arrows and checkmarks are SVG icons drawn at startup, and it only costs about 140 KB.
+- Imported textures are stored as PNG rather than WebP (`rendering/textures/lossless_compression/force_png`), so the WebP module can stay out. The SVG module stays in: the right-click menu's arrows and checkmarks are SVG icons, rendered at each monitor's scale, and it only costs about 140 KB.
 
 The result: the Linux build is about 19 MB, where Godot's standard Linux template alone is 73 MB.
 
@@ -212,9 +228,11 @@ The pipeline downloads as little as possible, and pins everything it does downlo
 - No prebuilt third-party SDKs: ANGLE, AccessKit, Vulkan/MoltenVK, D3D12 and SDL are all disabled rather than downloaded. Everything else compiled in comes from Godot's own source tree.
 - Workflow tokens are read-only except in the release job, checkouts don't keep credentials, no workflow runs on `pull_request_target`, and no untrusted text is expanded into shell commands.
 - Release builds (tags) compile the templates from scratch instead of using the CI cache.
+- The Windows DPI fix is a short standard-library Python script in this repo that swaps one exact, known manifest for another of the same length, and fails if it finds anything else.
 
 ## Known limitations
 
 - It walks along the bottom of the screen, not on top of other windows: Godot can't see where other apps' windows are without a native plugin.
 - It shows up in the taskbar / Alt-Tab like any other app.
-- It lives on one monitor at a time (right-click ▸ *Move to next screen* to switch).
+- It lives on one monitor at a time. You can carry it across, but while it's halfway across, the part over the other monitor isn't drawn (one window can only cover one monitor). It doesn't hop or get thrown across on its own: the screen edges are still walls.
+- On Linux (X11) there is one UI scale for the whole desktop, as X11 has no per-monitor scaling.

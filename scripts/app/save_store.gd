@@ -17,6 +17,9 @@ func save(settings: Settings, pet: Dictionary, x: float) -> void:
 	cfg.set_value("settings", "size", settings.size_choice)
 	cfg.set_value("settings", "on_top", settings.on_top)
 	cfg.set_value("settings", "screen", settings.screen_index)
+	if settings.screen_origin != null:
+		cfg.set_value("settings", "screen_origin", settings.screen_origin)
+	cfg.set_value("settings", "theme", settings.look)
 	cfg.save(PATH)
 
 
@@ -30,6 +33,9 @@ func load_into(settings: Settings) -> Dictionary:
 	settings.set_size(int(cfg.get_value("settings", "size", 1)))
 	settings.on_top = bool(cfg.get_value("settings", "on_top", true))
 	settings.screen_index = int(cfg.get_value("settings", "screen", -1))
+	var origin: Variant = cfg.get_value("settings", "screen_origin", null)
+	settings.screen_origin = origin if origin is Vector2i else null
+	settings.set_look(int(cfg.get_value("settings", "theme", Settings.Look.SYSTEM)))
 	var pet := {}
 	for key in PET_KEYS:
 		if cfg.has_section_key("pet", key):

@@ -74,6 +74,12 @@ func _add(kind: P, pos: Vector2, vel: Vector2, life: float, size: float, color: 
 		_parts.pop_front()
 
 
+## The window moved by `-offset`: keeps the particles where they are on the desktop.
+func shift(offset: Vector2) -> void:
+	for p in _parts:
+		p.p += offset
+
+
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	if _parts.is_empty():

@@ -40,12 +40,23 @@ func food_at(p: Vector2, slop: float) -> Food:
 	return null
 
 
+## The play area or size changed. Snacks now far outside it (left behind on
+## another monitor) are cleared away.
 func set_world(w: Rect2, size: float) -> void:
 	world = w
 	ui = size
 	for f: Food in get_children():
+		if not w.grow(64.0 * size).has_point(f.position):
+			f.queue_free()
+			continue
 		f.world = w
 		f.ui = size
+
+
+## The window moved by `-offset`: keeps the snacks where they are on the desktop.
+func shift(offset: Vector2) -> void:
+	for f: Food in get_children():
+		f.position += offset
 
 
 func clear() -> void:

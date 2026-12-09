@@ -47,7 +47,10 @@ module_svg_enabled = "yes"  # The default theme's icons (menu arrows, checkboxes
 x11 = "yes"
 wayland = "no"
 libdecor = "no"
-dbus = "no"
+# D-Bus: how Godot reads the desktop's light/dark setting (the XDG desktop
+# portal). libdbus is loaded at run time if present; nothing extra is needed
+# to build.
+dbus = "yes"
 speechd = "no"
 fontconfig = "no"
 udev = "no"

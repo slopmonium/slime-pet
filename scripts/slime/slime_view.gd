@@ -97,7 +97,8 @@ func _make_skin() -> SubViewport:
 ## (darker the closer it is).
 func show_body(body: SlimeBody, color: Color) -> void:
 	var w := body.world
-	sync(body.soft, color, Vector4(w.position.x, w.end.x, -w.end.y, -w.position.y))
+	var b := body.bounds()
+	sync(body.soft, color, Vector4(b.position.x, b.end.x, -b.end.y, -b.position.y))
 	var d := w.end.y - body.rect.end.y
 	var k := clampf(1.0 - d / (260.0 * body.px), 0.0, 1.0)
 	set_shadow(body.soft.com.x, -w.end.y, body.rect.size.x * 0.5 * (0.55 + 0.45 * k), 4.5 * body.px, 0.16 * k)
@@ -119,7 +120,7 @@ func sync(soft: SoftBody, col: Color, bounds: Vector4) -> void:
 	_outline_mat.set_shader_parameter("color", Vector3(dark.r, dark.g, dark.b))
 	_outline_mat.set_shader_parameter("width", clampf(1.7 * soft.scale, 1.4, 5.0))
 
-	var want := clampf(snappedf(soft.scale * 2.0, 0.5), 1.5, 6.0)
+	var want := clampf(snappedf(soft.scale * 2.0, 0.5), 1.5, 8.0)  # 2 texels per pixel up to 4x.
 	if want != skin_scale:
 		skin_scale = want
 		for vp in [_belly_skin, _face_skin]:

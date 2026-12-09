@@ -2,7 +2,8 @@ extends Node2D
 ## Slime Buddy: a desktop pet.
 ##
 ## How it works: the game window is borderless, transparent, always on top and
-## covers the usable area of one screen (app/desktop_window.gd). Every frame
+## covers the usable area of one monitor (app/desktop_window.gd). Carry the
+## slime onto another monitor and the window moves there with it. Every frame
 ## the OS gets a polygon around the things that are actually there (the slime,
 ## snacks, bubbles) and clicks anywhere else fall straight through to the
 ## windows behind (app/click_through.gd).
@@ -14,6 +15,7 @@ extends Node2D
 ##   world/pantry.gd, fx.gd   snacks, and particles
 ##   app/hand.gd              mouse: petting, poking, dragging, throwing
 ##   app/context_menu.gd      the right-click menu
+##   app/appearance.gd        light or dark UI, following the OS
 ##   app/slime_effects.gd     the slime's signals -> particles
 ##   app/settings.gd, save_store.gd   choices, and saving between runs
 
@@ -22,6 +24,7 @@ var cursor_override: Variant = null
 
 var settings := Settings.new()
 var store := SaveStore.new()
+var appearance := Appearance.new(settings)
 var desktop: DesktopWindow
 var click_through: ClickThrough
 var hand: Hand
@@ -64,15 +67,18 @@ func _ready() -> void:
 	hand.touched.connect(slime.interacted)
 	hand.menu_requested.connect(_open_menu)
 
+	menu = ContextMenu.new()
+	_connect_menu()
+	add_child(menu)
+
 	desktop.world_changed.connect(_apply_world)
 	var x_frac := _load()
+	appearance.refresh()
+	appearance.changed.connect(_apply_look)
+	_apply_look()
 	desktop.open()
 	hand.reset()
 	slime.place(Vector2(desktop.world.size.x * x_frac, desktop.world.end.y))
-
-	menu = ContextMenu.new(desktop.ui_scale)
-	_connect_menu()
-	add_child(menu)
 	if _first_run:
 		slime.say("Hi! Drag me, pet me,\nright-click me for snacks!", 8.0)
 
@@ -92,11 +98,21 @@ func quit() -> void:
 
 func _process(delta: float) -> void:
 	hand.sense(delta)
+	_follow_slime_across_screens()
 	hand.update(delta)
 	_save_t += delta
 	if _save_t > 30.0:
 		_save()
 	desktop.poll(delta)
+	appearance.poll(delta)
+
+
+## While the slime is carried onto another monitor, the window moves there.
+func _follow_slime_across_screens() -> void:
+	if hand.is_holding(slime):
+		var i := desktop.screen_at(hand.position)
+		if i >= 0 and i != desktop.screen:
+			desktop.move_to(i)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -109,18 +125,32 @@ func _read_cursor() -> Vector2:
 	return desktop.cursor()
 
 
-## The screen or the chosen size changed: tell everyone.
-func _apply_world() -> void:
+## The monitor, its scale or the chosen size changed: tell everyone. If the
+## window moved, `shift` keeps everything where it was on the desktop.
+func _apply_world(shift := Vector2.ZERO) -> void:
+	if shift != Vector2.ZERO:
+		hand.shift(shift)
+		slime.shift(shift)
+		pantry.shift(shift)
+		fx.shift(shift)
 	var world := desktop.world
 	var size := desktop.ui_scale * settings.size_mult()
 	slime.world = world
+	slime.reach = desktop.reach
 	slime.ui = desktop.ui_scale
-	slime.base_px = size
+	slime.base_px = size  # The slime eases to its new size (body.grow()).
 	fx.world = world
 	fx.ui = size
 	pantry.set_world(world, size)
 	hand.ui_scale = desktop.ui_scale
+	menu.style(appearance.palette, desktop.ui_scale)
 	slime.keep_inside()
+
+
+## Light or dark mode changed.
+func _apply_look() -> void:
+	slime.palette = appearance.palette
+	menu.style(appearance.palette, desktop.ui_scale)
 
 
 # ---------------------------------------------------------------- Menu
@@ -132,6 +162,7 @@ func _connect_menu() -> void:
 	menu.nap_chosen.connect(slime.toggle_sleep)
 	menu.color_chosen.connect(slime.set_color)
 	menu.size_chosen.connect(_set_size)
+	menu.theme_chosen.connect(appearance.choose)
 	menu.on_top_toggled.connect(func() -> void: desktop.set_on_top(not settings.on_top))
 	menu.next_screen_chosen.connect(_next_screen)
 	menu.quit_chosen.connect(quit)
@@ -139,7 +170,7 @@ func _connect_menu() -> void:
 
 
 func _open_menu(at: Vector2) -> void:
-	menu.open(at, slime.is_asleep(), settings.on_top, desktop.screen_count(), slime.color_index, settings.size_choice, slime.body_color())
+	menu.open(at, slime.is_asleep(), settings.on_top, desktop.screen_count(), settings, slime.color_index, slime.body_color())
 
 
 func _on_menu_used() -> void:

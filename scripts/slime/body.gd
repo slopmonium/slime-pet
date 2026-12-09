@@ -23,6 +23,9 @@ const STAND := Vector3(0.98, 1.2, 0.98)
 
 var soft := SoftBody.new()
 var world := Rect2(0, 0, 1280, 720)  # The play area, in window pixels.
+## Where it can be carried, beyond the play area: the other monitors' area
+## (window pixels; empty if there are none). See bounds().
+var reach := Rect2()
 var px := 1.0  # Current size (pixels per rest unit); grow() eases it.
 
 # --- Where it is (updated by read()) ---
@@ -48,6 +51,7 @@ var _lean := 0.0
 var _puff := 1.0
 var _stand := 1.0  # 1 standing on the floor, 0 in the air or held.
 var _wall_cd := 0.0
+var _held := false
 
 
 func setup() -> void:
@@ -82,8 +86,22 @@ func keep_inside() -> bool:
 
 
 func update_bounds() -> void:
-	soft.box_min = Vector3(world.position.x, -world.end.y, -100000.0)
-	soft.box_max = Vector3(world.end.x, -world.position.y, 100000.0)
+	var b := bounds()
+	soft.box_min = Vector3(b.position.x, -b.end.y, -100000.0)
+	soft.box_max = Vector3(b.end.x, -b.position.y, 100000.0)
+
+
+## The box it's kept in: the play area, or while it's held, everywhere it can
+## be carried (so it can be dragged past the window's edge onto another
+## monitor; the window then follows it there).
+func bounds() -> Rect2:
+	return world.merge(reach) if _held and reach.has_area() else world
+
+
+## Moves it by `offset` (screen pixels), keeping its motion.
+func shift(offset: Vector2) -> void:
+	soft.shift(Vector3(offset.x, -offset.y, 0.0))
+	read()
 
 
 ## Eases its size toward `size`.
@@ -116,7 +134,8 @@ func grab(at: Vector2) -> void:
 
 
 func drag_to(mouse: Vector2) -> void:
-	var m := mouse.clamp(world.position, world.end)
+	var b := world.merge(reach) if reach.has_area() else world
+	var m := mouse.clamp(b.position, b.end)
 	soft.move_grab(to_world(m, soft.com.z))
 
 
@@ -145,6 +164,7 @@ func reset_goals() -> void:
 ## Turns this frame's goals into the shape the jelly tries to hold. `held`:
 ## dangling from the cursor; `yaw`: which way it should face.
 func shape(delta: float, held: bool, yaw: float) -> void:
+	_held = held
 	update_bounds()
 	soft.scale = px
 	_stand = move_toward(_stand, 1.0 if grounded and not held else 0.0, delta * 5.0)

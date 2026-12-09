@@ -108,6 +108,15 @@ func teleport(center: Vector3) -> void:
 	com_vel = Vector3.ZERO
 
 
+## Moves everything by `d`, keeping its motion (and whatever is holding it).
+func shift(d: Vector3) -> void:
+	for i in n:
+		x[i] += d
+	com += d
+	_grab_target += d
+	_grab_prev += d
+
+
 func step(delta: float) -> void:
 	floor_impact = 0.0
 	wall_impact = 0.0

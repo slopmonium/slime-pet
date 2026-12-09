@@ -1,14 +1,21 @@
 class_name Settings
 extends RefCounted
 ## The user's choices: how big the slime is, whether it stays on top of other
-## windows, and which screen it lives on.
+## windows, which screen it lives on, and light or dark bubbles and menu.
 
 const SIZE_NAMES: PackedStringArray = ["Small", "Normal", "Big"]
 const SIZE_MULTS: PackedFloat32Array = [0.75, 1.0, 1.35]
 
+enum Look { SYSTEM, LIGHT, DARK }
+const LOOK_NAMES: PackedStringArray = ["Match system", "Light", "Dark"]
+
 var size_choice := 1
 var on_top := true
 var screen_index := -1  # -1 = the screen the window opened on.
+## Top left corner of that screen on the desktop, which finds the same monitor
+## again even if plugging monitors in or out changed the indices.
+var screen_origin: Variant = null  # Vector2i, or null.
+var look := Look.SYSTEM
 
 
 func size_mult() -> float:
@@ -17,3 +24,7 @@ func size_mult() -> float:
 
 func set_size(i: int) -> void:
 	size_choice = clampi(i, 0, SIZE_MULTS.size() - 1)
+
+
+func set_look(i: int) -> void:
+	look = clampi(i, 0, LOOK_NAMES.size() - 1) as Look

@@ -51,6 +51,17 @@ func is_dragging() -> bool:
 	return dragging != null
 
 
+func is_holding(obj: Object) -> bool:
+	return dragging == obj
+
+
+## The window moved by `-offset`: keeps tracking without a jump.
+func shift(offset: Vector2) -> void:
+	position += offset
+	_prev += offset
+	_press_pos += offset
+
+
 ## Reads the mouse; call first thing every frame.
 func sense(delta: float) -> void:
 	_prev = position

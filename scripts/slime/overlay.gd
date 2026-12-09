@@ -6,8 +6,6 @@ extends Node2D
 ## Everything is kept on screen, and `ui_rects` tells the click-through region
 ## where the bubbles are.
 
-const CARD_TEXT := Color(0.3, 0.24, 0.38)
-
 var ui_rects: Array[Rect2] = []
 
 var ui: float:
@@ -19,6 +17,9 @@ var world: Rect2:
 var px: float:
 	get:
 		return _s.body.px
+var pal: UiPalette:
+	get:
+		return _s.palette
 
 var _s: Slime
 var _stats_a := 0.0  # Stats card fade in/out.
@@ -91,12 +92,12 @@ func _draw() -> void:
 	var ci := self
 	var col := _s.body_color()
 	var font := ThemeDB.fallback_font
-	var edge := col.darkened(0.45)
+	var edge := pal.edge(col)
 	if _s.feelings.notice > 0.0:
 		var pop := 1.0 + sin(clampf((0.6 - _s.feelings.notice) / 0.2, 0.0, 1.0) * PI) * 0.4
 		var fs := int(22.0 * ui * pop)
 		var p := _notice_c + Vector2(-0.25 * fs, 0.0)
-		ci.draw_string_outline(font, p, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(6.0 * ui), Color.WHITE)
+		ci.draw_string_outline(font, p, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(6.0 * ui), pal.mark)
 		ci.draw_string(font, p, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.45, 0.3))
 
 	if _card.has_area():
@@ -108,11 +109,11 @@ func _draw() -> void:
 
 
 func _bubble_style(a: float, edge: Color) -> StyleBoxFlat:
-	_style.bg_color = Color(1.0, 0.99, 0.97, 0.95 * a)
+	_style.bg_color = Color(pal.paper, 0.95 * a)
 	_style.border_color = Color(edge, 0.7 * a)
 	_style.set_border_width_all(maxi(1, int(2.0 * ui)))
 	_style.set_corner_radius_all(int(12.0 * ui))
-	_style.shadow_color = Color(0, 0, 0, 0.15 * a)
+	_style.shadow_color = Color(pal.shadow, pal.shadow.a * a)
 	_style.shadow_size = int(4.0 * ui)
 	_style.shadow_offset = Vector2(0, 2.0 * ui)
 	_style.anti_aliasing = true
@@ -126,17 +127,17 @@ func _draw_speech(ci: CanvasItem, edge: Color, a: float) -> void:
 	ci.draw_colored_polygon(tail, Color(edge, 0.7 * a))
 	_bubble_style(a, edge).draw(ci.get_canvas_item(), r)
 	var inner := PackedVector2Array([tail[0] + Vector2(2.0 * ui, -2.0), tail[1] + Vector2(-2.0 * ui, -2.0), tail[2] + Vector2(0, -3.0 * ui)])
-	ci.draw_colored_polygon(inner, Color(1.0, 0.99, 0.97, 0.95 * a))
+	ci.draw_colored_polygon(inner, Color(pal.paper, 0.95 * a))
 	var font := ThemeDB.fallback_font
 	var fs := int(14.0 * ui)
 	var y := r.position.y + 8.0 * ui + font.get_ascent(fs)
-	ci.draw_multiline_string(font, Vector2(r.position.x, y), _s.speech.text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, -1, Color(CARD_TEXT, a))
+	ci.draw_multiline_string(font, Vector2(r.position.x, y), _s.speech.text, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, -1, Color(pal.ink, a))
 
 
 func _draw_thought(ci: CanvasItem, edge: Color, a: float) -> void:
 	var c := _thought_c
 	var r := 17.0 * ui
-	var fill := Color(1.0, 0.99, 0.97, 0.95 * a)
+	var fill := Color(pal.paper, 0.95 * a)
 	var line := Color(edge, 0.6 * a)
 	var top := _top()
 	for i in 2:
@@ -164,7 +165,7 @@ func _draw_thought(ci: CanvasItem, edge: Color, a: float) -> void:
 func _draw_card(ci: CanvasItem, r: Rect2, edge: Color, a: float) -> void:
 	_bubble_style(a, edge).draw(ci.get_canvas_item(), r)
 	var font := ThemeDB.fallback_font
-	var text := Color(CARD_TEXT, a)
+	var text := Color(pal.ink, a)
 	var x := r.position.x + 12.0 * ui
 	ci.draw_string(font, Vector2(x, r.position.y + 21.0 * ui), _s.mood(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 24.0 * ui, int(14.0 * ui), text)
 	var rows := [_s.needs.happiness, _s.needs.fullness, _s.needs.energy]
@@ -184,10 +185,10 @@ func _draw_card(ci: CanvasItem, r: Rect2, edge: Color, a: float) -> void:
 					bolt[j] = icon + bolt[j] * ui
 				ci.draw_colored_polygon(bolt, Color(1.0, 0.8, 0.25, a))
 		var bar := Rect2(x + 18.0 * ui, cy - 4.0 * ui, r.size.x - 42.0 * ui, 8.0 * ui)
-		ci.draw_rect(bar, Color(0.3, 0.2, 0.4, 0.12 * a))
+		ci.draw_rect(bar, Color(pal.track, pal.track.a * a))
 		var fill := bar
 		fill.size.x *= clampf(rows[i] / 100.0, 0.0, 1.0)
 		if fill.size.x > 0.5:
 			ci.draw_rect(fill, Color(bar_cols[i], a))
-	var eaten := "1 snack eaten" if _s.needs.snacks == 1 else "%d _s.needs.snacks eaten" % _s.needs.snacks
+	var eaten := "1 snack eaten" if _s.needs.snacks == 1 else "%d snacks eaten" % _s.needs.snacks
 	ci.draw_string(font, Vector2(x, r.end.y - 9.0 * ui), eaten, HORIZONTAL_ALIGNMENT_LEFT, -1, int(11.0 * ui), Color(text, 0.6 * a))
