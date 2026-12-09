@@ -39,9 +39,9 @@ func tick(delta: float) -> void:
 	_stats_a = move_toward(_stats_a, 1.0 if _s.show_stats else 0.0, delta * 6.0)
 
 
-## Top of the body, in local coordinates.
+## Top of the slime (its hat, if it's wearing one), in local coordinates.
 func _top() -> Vector2:
-	return _s.body.head() - _s.position
+	return _s.top() - _s.position
 
 
 ## Works out where the bubbles go (in local coordinates), kept on screen.

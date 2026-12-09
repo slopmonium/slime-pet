@@ -27,6 +27,7 @@ const SKIN_RECT := Rect2(-56.0, -32.0, 112.0, 76.0)
 ## to about 6.5 of them past the soft body's particles, outline included.)
 const PAD := 10.0
 const MAX_OUTLINE := 5.0  # Pixels.
+const SIGMA := 20.0  # Blend radius of the mesh bending, rest units (`sigma` in the shader).
 
 var belly_canvas: Node2D
 var face_canvas: Node2D
@@ -43,12 +44,21 @@ var _face_skin: SubViewport
 var _shadow := BlobShadow.new()
 var _stage := Stage3D.new()
 
+var _hat: HatModel = null
+var _around := Rect2()  # Round the body, for the stage (show_body()).
 var _body := MeshInstance3D.new()
 var _outline := MeshInstance3D.new()
 var _body_mat := ShaderMaterial.new()
 var _outline_mat := ShaderMaterial.new()
 var _mesh_origin: Variant = null  # The rest shape's centre of mass (null until setup()).
 var _mesh_detail := -1  # Subdivisions of the mesh built so far (-1: none yet).
+# What the shaders were last given, for surface_world().
+var _rest := PackedVector3Array()
+var _disp := PackedVector3Array()
+var _basis := Basis.IDENTITY
+var _origin := Vector3.ZERO
+var _morph := 0.0
+var _cube_offset := Vector3.ZERO
 
 
 func _init() -> void:
@@ -94,12 +104,16 @@ func setup(soft: SoftBody) -> void:
 		top = maxf(top, p.y)
 		bottom = minf(bottom, p.y)
 	_body_mat.set_shader_parameter("rest_span", Vector2(top, bottom))
+	_rest = soft.rest
+	_disp.resize(_rest.size())
+	_disp.fill(Vector3.ZERO)
+	_cube_offset = SlimeShape.cube_offset(soft.rest)
 	for mat in [_body_mat, _outline_mat]:
 		mat.set_shader_parameter("rest_pts", soft.rest)
 		mat.set_shader_parameter("cube_basis", SlimeShape.cube_basis())
 		mat.set_shader_parameter("cube_half", SlimeShape.CUBE_HALF)
 		mat.set_shader_parameter("cube_round", SlimeShape.CUBE_ROUND)
-		mat.set_shader_parameter("cube_offset", SlimeShape.cube_offset(soft.rest))
+		mat.set_shader_parameter("cube_offset", _cube_offset)
 
 
 ## (Re)builds the mesh at the quality's detail, once there's a rest shape.
@@ -131,11 +145,28 @@ func show_body(body: SlimeBody, color: Color) -> void:
 	var b := body.bounds()
 	sync(body.soft, color, Vector4(b.position.x, b.end.x, -b.end.y, -b.position.y))
 	# The shaders keep the mesh inside the bounds (its outline can poke out).
-	var around := body.rect.grow(PAD * body.px + 2.0).intersection(b.grow(MAX_OUTLINE + 2.0))
-	_stage.frame(around)
+	_around = body.rect.grow(PAD * body.px + 2.0).intersection(b.grow(MAX_OUTLINE + 2.0))
+	_stage.frame(_around)
 	var d := w.end.y - body.rect.end.y
 	var k := clampf(1.0 - d / (260.0 * body.px), 0.0, 1.0)
 	_shadow.show_at(Vector2(body.soft.com.x, w.end.y - 1.0), Vector2(body.rect.size.x * 0.5 * (0.55 + 0.45 * k), 4.5 * body.px), 0.16 * k)
+
+
+## Puts `model` (a hat) on the stage with the body, in place of any other;
+## null takes it off.
+func show_hat(model: HatModel) -> void:
+	if _hat != null:
+		_hat.queue_free()
+	_hat = model
+	if model != null:
+		_stage.add_3d(model)
+
+
+## Makes room on the stage for things drawn with the body (its hat), round
+## `r` (window pixels) as well. Call after show_body().
+func make_room(r: Rect2) -> void:
+	if r.has_area():
+		_stage.frame(_around.merge(r))
 
 
 ## Copies the soft body's current shape into the shaders. `bounds` is the
@@ -154,6 +185,10 @@ func sync(soft: SoftBody, col: Color, bounds: Vector4) -> void:
 	_body_mat.set_shader_parameter("color", rgb)
 	_outline_mat.set_shader_parameter("color", Vector3(dark.r, dark.g, dark.b))
 	_outline_mat.set_shader_parameter("width", clampf(1.7 * soft.scale, 1.4, MAX_OUTLINE))
+	_disp = disp
+	_basis = basis
+	_origin = soft.com
+	_morph = soft.morph
 
 	var want := clampf(snappedf(soft.scale * 2.0, 0.5), 1.5, 8.0)  # 2 texels per pixel up to 4x.
 	if want != skin_scale:
@@ -163,6 +198,24 @@ func sync(soft: SoftBody, col: Color, bounds: Vector4) -> void:
 
 	belly_canvas.queue_redraw()
 	face_canvas.queue_redraw()
+
+
+## Where a point of the rest shape (rest units around the centre of mass, y
+## up) is drawn right now, in the stage's world (pixels, y up): the same
+## bending the vertex shader gives the mesh (shaders/slime_deform.gdshaderinc),
+## for one point. Things that sit on the body (its hat) use it.
+func surface_world(p: Vector3) -> Vector3:
+	var k := 1.0 / (SIGMA * SIGMA)
+	var w_sum := 0.0
+	var d_sum := Vector3.ZERO
+	for i in _rest.size():
+		var w := exp(-(p - _rest[i]).length_squared() * k)
+		w_sum += w
+		d_sum += _disp[i] * w
+	var base := p
+	if _morph > 0.0:
+		base = p.lerp(SlimeShape.to_cube(p) + _cube_offset, _morph)
+	return _origin + _basis * (base + d_sum / maxf(w_sum, 1.0e-20))
 
 
 ## Where a point on the rest shape (rest units around the centre, y up) lands

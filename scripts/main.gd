@@ -19,6 +19,7 @@ extends Node2D
 ##   app/desktop_window.gd    the window (app/browser_window.gd on the web)
 ##   app/hand.gd              mouse and touch: petting, poking, dragging, throwing
 ##   app/context_menu.gd      the right-click menu
+##   app/hat_shop.gd          the hat shop window (from the menu)
 ##   app/appearance.gd        light or dark UI, following the OS
 ##   app/frame_pacer.gd       fewer frames while all is calm (util/render_quality.gd)
 ##   app/slime_effects.gd     the slime's signals -> particles
@@ -34,6 +35,7 @@ var desktop: DesktopWindow
 var click_through: ClickThrough  # Not in a browser.
 var hand: Hand
 var menu: ContextMenu
+var shop: HatShop
 var pantry: Pantry
 var toybox: Toybox
 var slime: Slime
@@ -84,12 +86,16 @@ func _ready() -> void:
 		menu.drop_desktop_items()
 	_connect_menu()
 	add_child(menu)
+	shop = HatShop.new()
+	shop.hat_chosen.connect(_wear_hat)
+	add_child(shop)
 
 	# Full frame rate while any of these is busy (app/frame_pacer.gd).
 	pacer = FramePacer.new([
 		hand.is_busy, slime.is_lively, pantry.is_busy,
 		func() -> bool: return toybox.ball() != null,
 		menu.is_visible,
+		shop.is_visible,  # Its pictures move.
 	])
 
 	desktop.world_changed.connect(_apply_world)
@@ -186,6 +192,7 @@ func _apply_world(shift := Vector2.ZERO) -> void:
 	toybox.set_world(world, size)
 	hand.ui_scale = desktop.ui_scale
 	menu.style(appearance.palette, desktop.ui_scale)
+	_refresh_shop()
 	slime.keep_inside()
 
 
@@ -193,6 +200,7 @@ func _apply_world(shift := Vector2.ZERO) -> void:
 func _apply_look() -> void:
 	slime.palette = appearance.palette
 	menu.style(appearance.palette, desktop.ui_scale)
+	_refresh_shop()
 
 
 ## The graphics quality changed (or the app is starting).
@@ -210,6 +218,7 @@ func _connect_menu() -> void:
 	menu.pet_chosen.connect(slime.pet)
 	menu.nap_chosen.connect(slime.toggle_sleep)
 	menu.color_chosen.connect(slime.set_color)
+	menu.hat_shop_chosen.connect(_open_shop)
 	menu.size_chosen.connect(_set_size)
 	menu.theme_chosen.connect(appearance.choose)
 	menu.quality_chosen.connect(_set_quality)
@@ -224,6 +233,22 @@ func _open_menu(at: Vector2) -> void:
 
 
 func _on_menu_used() -> void:
+	slime.interacted()
+	_save()
+
+
+func _open_shop() -> void:
+	shop.open(appearance.palette, desktop.ui_scale, slime.body_color(), slime.hat.id())
+
+
+## The shop is open: restyles it (new palette or UI scale).
+func _refresh_shop() -> void:
+	if shop != null and shop.visible:
+		_open_shop()
+
+
+func _wear_hat(id: String) -> void:
+	slime.wear_hat(id)
 	slime.interacted()
 	_save()
 

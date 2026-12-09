@@ -10,6 +10,7 @@ signal feed_chosen(kind: int)
 signal pet_chosen
 signal nap_chosen
 signal color_chosen(index: int)
+signal hat_shop_chosen
 signal size_chosen(index: int)
 signal theme_chosen(index: int)
 signal quality_chosen(index: int)
@@ -21,7 +22,7 @@ signal used  # After any choice but Quit.
 # Every item gets its own id. (Items added without one, like separators,
 # get their index as id, which could clash with these.)
 enum {
-	ID_PET = 1, ID_NAP, ID_ON_TOP, ID_NEXT_SCREEN, ID_QUIT,
+	ID_PET = 1, ID_NAP, ID_ON_TOP, ID_NEXT_SCREEN, ID_QUIT, ID_HAT_SHOP,
 	ID_FEED = 100, ID_COLOR = 200, ID_SIZE = 300, ID_THEME = 400, ID_QUALITY = 500, ID_OTHER = 900,
 }
 
@@ -58,6 +59,7 @@ func _init() -> void:
 	add_item("Nap", ID_NAP)
 	add_separator("", ID_OTHER + 2)
 	add_submenu_node_item("Color", _color, ID_OTHER + 3)
+	add_item("Hat Shop…", ID_HAT_SHOP)
 	add_submenu_node_item("Size", _size, ID_OTHER + 4)
 	add_submenu_node_item("Theme", _theme, ID_OTHER + 6)
 	add_submenu_node_item("Quality", _quality, ID_OTHER + 7)
@@ -128,6 +130,8 @@ func _on_id(id: int) -> void:
 				pet_chosen.emit()
 			ID_NAP:
 				nap_chosen.emit()
+			ID_HAT_SHOP:
+				hat_shop_chosen.emit()
 			ID_ON_TOP:
 				on_top_toggled.emit()
 			ID_NEXT_SCREEN:

@@ -15,6 +15,7 @@ extends Node2D
 ##   speech.gd        what it's saying or thinking
 ##   mood.gd          its mood (stats card) and facial expression
 ##   form.gd          its shape: itself, or a cube for a while (sugar cube)
+##   slime_hat.gd     the hat it's wearing, if any (hats/)
 ##   slime_view.gd, skin_painter.gd, overlay.gd   drawing it
 ##
 ## The parts reach each other only through this object (it's also their
@@ -37,6 +38,7 @@ signal blew_bubble(at: Vector2, radius: float)
 signal twirled(at: Vector2)
 signal shook(at: Vector2, half_width: float)  # Shook itself off: droplets fly.
 signal transformed(at: Vector2, radius: float)  # Turned into a cube, or back: poof!
+signal hat_changed(at: Vector2, radius: float)  # Put on a hat, or took it off.
 
 const COLOR_NAMES: PackedStringArray = ["Mint", "Sky", "Bubblegum", "Grape", "Lemon", "Tangerine", "Rainbow"]
 const COLORS := [
@@ -87,6 +89,7 @@ var brain: SlimeBrain
 var gaze: SlimeGaze
 var appetite: SlimeAppetite
 var view: SlimeView
+var hat: SlimeHat
 var _painter: SlimeSkinPainter
 var _overlay: SlimeOverlay
 
@@ -99,6 +102,7 @@ func _init() -> void:
 	appetite = SlimeAppetite.new(self)
 	_painter = SlimeSkinPainter.new(self)
 	_overlay = SlimeOverlay.new(self)
+	hat = SlimeHat.new(self)
 	body.landed.connect(brain.on_land)
 	body.hit_wall.connect(_on_hit_wall)
 	feelings.swallowed.connect(_on_swallowed)
@@ -143,8 +147,23 @@ func keep_inside() -> void:
 ## moving as it was.
 func shift(offset: Vector2) -> void:
 	body.shift(offset)
+	hat.shift(offset)
 	cursor += offset
 	_read_body()
+
+
+## Puts on the hat `id` (HatCatalog), or takes its hat off (""), with a
+## happy wiggle and a word about it.
+func wear_hat(id: String) -> void:
+	if id == hat.id():
+		return
+	hat.wear(id)
+	body.soft.wobble(4.0)
+	body.soft.squeeze(3.0)
+	feelings.happy = maxf(feelings.happy, 1.2)
+	if hat.design != null and not is_asleep():
+		say(hat.design.cheer, 2.5)
+	hat_changed.emit(Vector2(head().x, minf(head().y, hat.top_y()) + 10.0 * body.px), 44.0 * body.px)
 
 
 func set_color(i: int) -> void:
@@ -284,11 +303,17 @@ func body_color() -> Color:
 
 
 func hit(p: Vector2) -> bool:
-	return body.hit(p)
+	return body.hit(p) or hat.hit(p)
 
 
 func head() -> Vector2:
 	return body.head()
+
+
+## Top middle of the slime, hat and all.
+func top() -> Vector2:
+	var h := body.head()
+	return Vector2(h.x, minf(h.y, hat.top_y()))
 
 
 func mouth() -> Vector2:
@@ -317,12 +342,14 @@ func expression() -> String:
 func snapshot() -> Dictionary:
 	var d := needs.to_dict()
 	d["color"] = color_index
+	d["hat"] = hat.id()
 	return d
 
 
 func restore(d: Dictionary) -> void:
 	needs.from_dict(d)
 	color_index = clampi(int(d.get("color", 0)), 0, COLORS.size() - 1)
+	hat.wear(str(d.get("hat", "")))
 
 
 ## The areas that should catch the mouse: around the body and its bubbles.
@@ -331,6 +358,7 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 	# change every frame while the slime just sits there breathing.
 	var r := Shapes.snap_rect(body.rect.grow(6.0 * body.px), 8.0)
 	out.append(Shapes.chamfer_rect(r, minf(r.size.x, r.size.y) * 0.3))
+	hat.collect_regions(out)
 	for ur in _overlay.ui_rects:
 		out.append(Shapes.rect(Shapes.snap_rect(Rect2(ur.position + position, ur.size), 4.0)))
 
@@ -369,6 +397,8 @@ func _process(delta: float) -> void:
 
 	belly.tick(delta)
 	view.show_body(body, body_color())
+	hat.update(delta)  # Rides the body as it was just shown.
+	view.make_room(hat.rect())
 	_overlay.layout()
 	_overlay.queue_redraw()
 

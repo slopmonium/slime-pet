@@ -21,6 +21,7 @@ func _init(slime: Slime, fx: Fx) -> void:
 	slime.twirled.connect(_on_twirled)
 	slime.shook.connect(_on_shook)
 	slime.transformed.connect(_on_transformed)
+	slime.hat_changed.connect(_on_hat_changed)
 
 
 func _on_recolored() -> void:
@@ -61,3 +62,9 @@ func _on_transformed(at: Vector2, radius: float) -> void:
 	for i in 12:
 		_fx.sparkles(at + Vector2.from_angle(i * TAU / 12.0) * radius * 0.85, 1, Color(1.0, 1.0, 1.0))
 	_fx.sparkles(at, 6)
+
+
+## A sprinkle of sparkles round its head as a hat goes on or comes off.
+func _on_hat_changed(at: Vector2, radius: float) -> void:
+	for i in 8:
+		_fx.sparkles(at + Vector2.from_angle(PI + i * PI / 7.0) * radius, 1, Color(1.0, 0.95, 0.7))
