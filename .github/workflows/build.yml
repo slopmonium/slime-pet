@@ -4,7 +4,8 @@
 # 1. Checks build/slime.gdbuild (the list of engine classes left out of the
 #    templates) is up to date with the project.
 # 2. Builds size-minimised Godot export templates from source on each OS
-#    (build/build-template.sh, build/custom.py).
+#    (build/build-template.sh, build/custom.py), or takes them from the cache
+#    when nothing that goes into them has changed (see "Template cache").
 # 3. Exports the game with the official Godot editor and those templates,
 #    and smoke-tests the Linux build.
 # 4. On a v* tag, publishes a GitHub release with checksums and build
@@ -13,17 +14,40 @@
 # Supply chain: only GitHub-owned actions, each pinned to a full commit SHA
 # (Dependabot keeps them current). Godot's source is fetched by commit id, the
 # Godot editor, SCons and Emscripten are checked against pinned hashes
-# (build/versions.env, build/requirements.txt), and nothing else is downloaded. Tag builds don't
-# use the template cache, so releases are built from scratch.
+# (build/versions.env, build/requirements.txt), and nothing else is downloaded.
+#
+# Template cache: templates are cached under a hash of every file that goes
+# into them (the pinned Godot commit, build options, build profile and build
+# scripts), so a new release reuses them until one of those changes. GitHub
+# keeps a tag run's cache to that one tag, so tag runs only read the cache,
+# and runs on main fill it: a tag run can read main's cache. Cache entries
+# not used for 7 days are dropped, so a scheduled run on main reads them
+# twice a week (and rebuilds any that are missing). To force a fresh build,
+# delete the template-* entries under Actions > Caches.
 
 name: Build
 
-# Runs only for version tags (v1.2.3), which also publish a release. It can
-# still be started by hand from the Actions tab (Run workflow) to try a build
-# without releasing it.
+# Runs for version tags (v1.2.3), which also publish a release. On main it
+# runs only to build and cache templates: when a push changes what goes into
+# them, and on the schedule below (which builds nothing new while the cache
+# is current). It can also be started by hand from the Actions tab (Run
+# workflow) to try a build without releasing it.
 on:
   push:
     tags: ["v*"]
+    branches: [main]
+    # Only for pushes to main: GitHub doesn't apply path filters to tags.
+    paths:
+      - build/versions.env
+      - build/requirements.txt
+      - build/custom.py
+      - build/slime.gdbuild
+      - build/build-template.sh
+      - build/get-emsdk.sh
+      - .github/workflows/build.yml
+  schedule:
+    # Mondays and Thursdays, so no cached template goes 7 days unused.
+    - cron: "17 4 * * 1,4"
   workflow_dispatch:
 
 permissions:
@@ -94,9 +118,9 @@ jobs:
         with:
           persist-credentials: false
 
+      # A tag run finds main's entries here (it has no cache of its own).
       - name: Restore template from cache
         id: cache
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/templates
@@ -131,6 +155,7 @@ jobs:
           fi
           exit "$status"
 
+      # Not from tag runs: an entry saved there could only be used by that tag.
       - name: Save template to cache
         if: ${{ steps.cache.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -139,6 +164,7 @@ jobs:
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
       - name: Upload template
+        if: github.event_name != 'schedule'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: template-${{ matrix.platform }}
@@ -148,6 +174,8 @@ jobs:
 
   export:
     name: Export
+    # Scheduled runs only keep the template cache fresh.
+    if: github.event_name != 'schedule'
     needs: template
     runs-on: ubuntu-24.04
     timeout-minutes: 20
