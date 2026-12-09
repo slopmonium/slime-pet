@@ -1,0 +1,149 @@
+class_name Hand
+extends RefCounted
+## The user's hand: follows the mouse and turns what it does into actions on
+## the slime, its snacks and its bubbles.
+##
+##   click a bubble                 pops it
+##   press on a snack               picks it up (drag and throw it)
+##   press on the slime             it dents; release on it: a poke
+##   press on the slime and move    picks it up (drag and throw it)
+##   rub the cursor over the slime  pets it; rest the cursor there: stats card
+##   right-click                    asks for the menu
+
+signal drag_started
+signal touched  # Anything above: the user is playing with the slime.
+signal menu_requested(at: Vector2)
+
+const DRAG_START := 6.0  # Pixels the mouse must move before a press becomes a drag.
+const RUB_PER_PET := 150.0  # Pixels of rubbing per pet.
+
+var position := Vector2.ZERO
+var velocity := Vector2.ZERO
+var dragging: Variant = null  # The slime or a Food while the mouse holds it.
+var ui_scale := 1.0
+
+var _slime: Slime
+var _pantry: Pantry
+var _fx: Fx
+var _read_cursor: Callable
+var _prev := Vector2.ZERO
+var _press_pos := Vector2.ZERO
+var _press_on_slime := false
+var _rub := 0.0
+var _hover_t := 0.0
+
+
+## `read_cursor` returns the cursor position in window coordinates.
+func _init(slime: Slime, pantry: Pantry, fx: Fx, read_cursor: Callable) -> void:
+	_slime = slime
+	_pantry = pantry
+	_fx = fx
+	_read_cursor = read_cursor
+
+
+## Starts tracking from where the cursor is now.
+func reset() -> void:
+	position = _read_cursor.call()
+	_prev = position
+
+
+func is_dragging() -> bool:
+	return dragging != null
+
+
+## Reads the mouse; call first thing every frame.
+func sense(delta: float) -> void:
+	_prev = position
+	position = _read_cursor.call()
+	var v := (position - _prev) / maxf(delta, 0.001)
+	velocity = velocity.lerp(v, clampf(delta * 20.0, 0.0, 1.0))
+	_slime.cursor = position
+
+
+func handle(event: InputEvent) -> void:
+	var mb := event as InputEventMouseButton
+	if mb:
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_on_press(mb.position)
+			else:
+				_on_release(mb.position)
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			menu_requested.emit(mb.position)
+		return
+	var mm := event as InputEventMouseMotion
+	if mm and _press_on_slime and dragging == null:
+		if mm.position.distance_to(_press_pos) > DRAG_START * ui_scale:
+			_begin_drag(_slime, _press_pos)
+
+
+## Moves whatever is held, and pets the slime when the cursor rubs it.
+func update(delta: float) -> void:
+	_update_drag(delta)
+	_update_hover(delta)
+
+
+func _on_press(p: Vector2) -> void:
+	_press_pos = p
+	_press_on_slime = false
+	if _fx.pop_at(p):
+		touched.emit()
+		return
+	var f := _pantry.food_at(p, 6.0 * ui_scale)
+	if f:
+		_begin_drag(f, p)
+	elif _slime.hit(p):
+		touched.emit()
+		_press_on_slime = true
+		_slime.press(p)
+
+
+func _on_release(p: Vector2) -> void:
+	if dragging != null:
+		_end_drag()
+	elif _press_on_slime and _slime.hit(p):
+		_slime.poke()
+	_press_on_slime = false
+
+
+func _begin_drag(obj: Node2D, at: Vector2) -> void:
+	touched.emit()
+	dragging = obj
+	_press_on_slime = false
+	obj.grab(at)
+	drag_started.emit()
+
+
+func _update_drag(delta: float) -> void:
+	if dragging == null:
+		return
+	if not is_instance_valid(dragging) or dragging.is_queued_for_deletion():
+		dragging = null  # The snack got eaten out of your hand.
+		return
+	touched.emit()
+	dragging.drag_to(position, velocity, delta)
+
+
+func _end_drag() -> void:
+	if is_instance_valid(dragging):
+		dragging.release(velocity)
+	dragging = null
+
+
+func _update_hover(delta: float) -> void:
+	var over := dragging == null and _slime.hit(position)
+	_slime.hovered = over
+	if over:
+		_hover_t += delta
+		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+			if position != _prev:
+				touched.emit()
+				_slime.stroke(position, velocity)  # The jelly ripples under the cursor.
+			_rub += position.distance_to(_prev)  # Rub the slime to pet it.
+			if _rub > RUB_PER_PET * ui_scale:
+				_rub = 0.0
+				_slime.pet()
+	else:
+		_hover_t = 0.0
+		_rub = maxf(0.0, _rub - delta * 300.0)
+	_slime.show_stats = over and _hover_t > 0.6

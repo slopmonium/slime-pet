@@ -1,8 +1,7 @@
+class_name Fx
 extends Node2D
 ## Little particles: hearts, slime droplets, crumbs, sparkles, sleepy z's,
 ## music notes, and soap bubbles (which you can pop with a click).
-
-const Shapes := preload("res://scripts/shapes.gd")
 
 enum P { HEART, DROP, CRUMB, SPARKLE, ZZZ, NOTE, BUBBLE }
 

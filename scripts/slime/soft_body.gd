@@ -1,3 +1,4 @@
+class_name SoftBody
 extends RefCounted
 ## The slime's jelly body: a cloud of particles on its surface held together by
 ## "shape matching" (Müller et al., "Meshless Deformations Based on Shape
@@ -10,7 +11,7 @@ extends RefCounted
 ## really squashes on landing, splats against walls and sags when you hold it.
 ##
 ## Coordinates are the 3D world's: x right, y UP, z toward the viewer, and
-## 1 unit = 1 screen pixel. (slime.gd converts to and from screen space.)
+## 1 unit = 1 screen pixel. (body.gd converts to and from screen space.)
 
 const STEP := 1.0 / 120.0  # Fixed simulation step.
 const MAX_SPEED := 4500.0
@@ -21,7 +22,7 @@ var v := PackedVector3Array()  # Particle velocities.
 var n := 0
 var rest_center := Vector3.ZERO  # Where the centre of mass sits in the original rest points.
 
-# --- Knobs (slime.gd changes these as it moves and plays) ---
+# --- Knobs (body.gd changes these as it moves and plays) ---
 var scale := 1.0  # Pixels per rest unit.
 var target := Basis.IDENTITY  # Extra shape it's trying to make (squash, stretch, lean).
 var yaw := 0.0  # Which way it wants to face, in radians (used for spins).

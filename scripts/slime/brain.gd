@@ -1,0 +1,261 @@
+class_name SlimeBrain
+extends RefCounted
+## Decides what the slime does: a state machine (State pattern). Each state
+## object in states/ runs one kind of behaviour every frame; this class holds
+## what they share and the transitions between them. When it's bored, the
+## idle state picks an activity (activities/) from the catalog.
+
+enum State { IDLE, CROUCH, AIR, HELD, SLEEP, ACT }
+
+const GRAVITY := 2000.0
+
+var state := State.IDLE
+var state_time := 0.0  # Seconds in the current state.
+var think_t := 1.2  # Seconds (when idle) until it decides what to do next.
+var hop_chain := 0  # Hops still to do in a row.
+var chain_dir := 1.0
+var hop_v := Vector2.ZERO  # The hop it's crouching for.
+var target_food: Food = null  # The snack it's going for.
+var nap_queued := false  # Asked to nap mid-hop: sleeps once it lands.
+var activity: SlimeActivity = null
+var last_activity := ""
+
+# Set fresh every frame by the current activity.
+var face_hint := ""  # Expression it wants ("" = whatever it feels).
+var look_override := Vector2.INF  # Where it wants to look (INF = wherever).
+
+var _s: Slime
+var _states: Array[SlimeState] = []
+var _catalog: SlimeActivityCatalog
+var _thought_cd := 40.0
+
+
+func _init(slime: Slime) -> void:
+	_s = slime
+	_states.resize(State.size())
+	_states[State.IDLE] = IdleState.new(slime)
+	_states[State.CROUCH] = CrouchState.new(slime)
+	_states[State.AIR] = AirState.new(slime)
+	_states[State.HELD] = SlimeState.new(slime)  # Dangles from your cursor; the physics does the rest.
+	_states[State.SLEEP] = SleepState.new(slime)
+	_states[State.ACT] = ActState.new(slime)
+	_catalog = SlimeActivityCatalog.new(slime)
+
+
+func change(to: State) -> void:
+	state = to
+	state_time = 0.0
+	_states[to].enter()
+
+
+func begin_frame(delta: float) -> void:
+	state_time += delta
+	face_hint = ""
+	look_override = Vector2.INF
+
+
+func update(delta: float) -> void:
+	_states[state].update(delta)
+
+
+## Which way the body should face: toward what it's looking at, plus any
+## turn its activity makes.
+func yaw() -> float:
+	var turn := 0.0
+	if state != State.SLEEP and state != State.HELD:
+		turn = clampf(_s.gaze.look.x, -1.0, 1.0) * 0.4
+	return turn + (activity.yaw if activity else 0.0)
+
+
+func activity_name() -> String:
+	return activity.name if activity else ""
+
+
+## Now and then, when it has nothing better to do, a thought bubble shows
+## what it needs. Comes less often when it's left alone.
+func muse(delta: float) -> void:
+	_thought_cd -= delta * _s.attention.rate()
+	if _thought_cd <= 0.0:
+		_thought_cd = randf_range(30.0, 60.0)
+		if state == State.IDLE and not _s.hovered and not _s.speech.is_saying():
+			var needs := _s.needs
+			if needs.fullness < 30.0:
+				_s.think("food", 4.0)
+			elif needs.energy < 25.0:
+				_s.think("sleep", 4.0)
+			elif needs.happiness < 35.0:
+				_s.think("love", 4.0)
+
+
+## Makes it wait at least `seconds` before its next idle decision.
+func delay_next(seconds: float) -> void:
+	think_t = maxf(think_t, seconds)
+
+
+# ---------------------------------------------------------------- Activities
+
+
+func pick_activity() -> SlimeActivity:
+	return _catalog.pick(last_activity)
+
+
+func start_activity(a: SlimeActivity) -> void:
+	change(State.ACT)
+	activity = a
+	last_activity = a.name
+	a.start()
+
+
+func end_activity() -> void:
+	if activity == null:
+		return
+	activity = null
+	if state == State.ACT:
+		change(State.IDLE if _s.body.grounded else State.AIR)
+		think_t = randf_range(2.0, 5.0)
+
+
+## Jumps straight out of its activity (a pounce), with no pause afterwards.
+func leap_out_of_activity() -> void:
+	activity = null
+	change(State.AIR)
+
+
+# ---------------------------------------------------------------- Hopping
+
+
+func hop(dir: float, power: float) -> void:
+	var k := sqrt(_s.body.px)
+	var mood_k := 1.0
+	if _s.needs.energy < 25.0 or _s.needs.fullness < 15.0:
+		mood_k = 0.75
+	if _s.feelings.hyper > 0.0:
+		mood_k = 1.25
+	var vy := lerpf(430.0, 680.0, power) * k * mood_k
+	var vx := dir * lerpf(80.0, 230.0, power) * k * mood_k
+	start_hop(Vector2(vx, -vy))
+
+
+func hop_toward(f: Food) -> void:
+	# Aim the jump so it lands on the snack, or reaches up to it if you're
+	# holding it in the air.
+	var px := _s.body.px
+	var feet := _s.body.feet
+	var rise := feet.y - SlimeBody.HEIGHT * px * 0.5 - f.position.y
+	var vy := clampf(sqrt(2.0 * GRAVITY * maxf(rise, 40.0 * px)), 480.0 * sqrt(px), 1250.0)
+	var flight := vy / GRAVITY * (1.0 if rise > 60.0 * px else 2.0)
+	var vx := clampf((f.position.x - feet.x) / flight, -480.0, 480.0)
+	hop_chain = 0
+	start_hop(Vector2(vx, -vy))
+
+
+## Crouches, then jumps with velocity `v` (screen pixels/second, y down).
+func start_hop(v: Vector2) -> void:
+	hop_v = v
+	change(State.CROUCH)
+
+
+## Back on its feet after a hop or a throw.
+func settle() -> void:
+	change(State.IDLE)
+	if nap_queued:
+		nap_queued = false
+		go_to_sleep()
+		return
+	think_t = randf_range(0.12, 0.3) if hop_chain > 0 else randf_range(1.0, 3.5)
+	if _s.needs.energy < 25.0 or _s.needs.fullness < 20.0:
+		think_t *= 1.6
+	if is_instance_valid(target_food):
+		think_t = 0.15
+
+
+func on_land(fall_speed: float) -> void:
+	if state == State.HELD:
+		return
+	var px := _s.body.px
+	var impact := fall_speed / sqrt(px)
+	_s.landed.emit(Vector2(_s.body.feet.x, _s.world.end.y - 4.0 * px), impact)
+	if impact > 1500.0:
+		_s.feelings.dizzy = 2.4
+	if impact > 950.0 and state == State.AIR:
+		_s.body.soft.add_velocity(Vector3(0.0, fall_speed * 0.22, 0.0))  # Thrown hard: bounce!
+		return
+	if state == State.AIR:
+		settle()
+
+
+# ---------------------------------------------------------------- Sleep
+
+
+func toggle_sleep() -> void:
+	if state == State.SLEEP:
+		wake(false)
+	elif state == State.IDLE or state == State.CROUCH or (state == State.ACT and _s.body.grounded):
+		go_to_sleep()
+	elif state != State.HELD:
+		nap_queued = true
+
+
+func go_to_sleep() -> void:
+	if state == State.HELD or state == State.AIR:
+		return
+	end_activity()
+	change(State.SLEEP)
+	_s.speech.hush()
+	target_food = null
+
+
+func wake(startled: bool) -> void:
+	change(State.IDLE)
+	if startled:
+		_s.feelings.surprise = 0.8
+		_s.body.soft.squeeze(-4.0)
+	else:
+		_s.feelings.yawn = 1.3
+	think_t = randf_range(1.0, 2.0)
+
+
+# ---------------------------------------------------------------- Reactions
+
+
+## A snack appeared.
+func notice(f: Food) -> void:
+	if state == State.SLEEP:
+		if _s.needs.fullness < 50.0 or _s.needs.energy > 40.0:
+			wake(false)  # Smelled a snack!
+		else:
+			return
+	if state == State.ACT and _s.body.grounded and _s.appetite.wants(f):
+		end_activity()
+	if state == State.IDLE and _s.appetite.wants(f):
+		_s.feelings.notice = 0.6
+		target_food = f
+		think_t = 0.0
+
+
+func poked() -> void:
+	if activity and activity.on_poke():
+		return
+	if state == State.IDLE and _s.feelings.chew <= 0.0 and randf() < 0.4:
+		start_hop(Vector2(0.0, -380.0 * sqrt(_s.body.px)))  # A little bounce of joy.
+
+
+func grabbed() -> void:
+	if state == State.SLEEP:
+		wake(true)
+	end_activity()
+	nap_queued = false
+	change(State.HELD)
+	_s.feelings.surprise = 0.7
+	target_food = null
+	hop_chain = 0
+
+
+func thrown() -> void:
+	change(State.AIR)
+
+
+## Placed somewhere new (in the air or on the floor).
+func placed(in_air: bool) -> void:
+	end_activity()
+	change(State.AIR if in_air else State.IDLE)

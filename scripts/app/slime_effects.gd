@@ -1,0 +1,49 @@
+class_name SlimeEffects
+extends RefCounted
+## Turns what happens to the slime (its signals) into particles (fx.gd), so
+## the slime itself doesn't need to know how anything is shown (Observer).
+
+var _slime: Slime
+var _fx: Fx
+
+
+func _init(slime: Slime, fx: Fx) -> void:
+	_slime = slime
+	_fx = fx
+	slime.felt_love.connect(_fx.hearts)
+	slime.recolored.connect(_on_recolored)
+	slime.landed.connect(_on_landed)
+	slime.splatted.connect(_on_splatted)
+	slime.snored.connect(_fx.zzz)
+	slime.ate.connect(_on_ate)
+	slime.hummed.connect(_fx.note)
+	slime.blew_bubble.connect(_fx.bubble)
+	slime.twirled.connect(_on_twirled)
+
+
+func _on_recolored() -> void:
+	_fx.sparkles(_slime.head(), 8, _slime.body_color().lightened(0.5))
+
+
+func _on_landed(at: Vector2, impact: float) -> void:
+	if impact > 700.0:
+		_fx.drops(at, _slime.body_color(), int(clampf(impact / 250.0, 2.0, 9.0)), impact * 0.35)
+
+
+func _on_splatted(at: Vector2, speed: float) -> void:
+	if speed > 600.0:
+		_fx.drops(at, _slime.body_color(), 4, speed * 0.3)
+
+
+func _on_ate(kind: int) -> void:
+	match kind:
+		Food.Kind.COOKIE:
+			_fx.crumbs(_slime.mouth(), Color(0.84, 0.58, 0.32), 7)
+		Food.Kind.APPLE:
+			_fx.crumbs(_slime.mouth(), Color(1.0, 0.95, 0.8), 4)
+		Food.Kind.CANDY:
+			_fx.sparkles(_slime.head(), 6, Color(1.0, 0.6, 0.8))
+
+
+func _on_twirled(at: Vector2) -> void:
+	_fx.sparkles(at, 5)

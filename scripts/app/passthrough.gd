@@ -1,3 +1,4 @@
+class_name Passthrough
 extends RefCounted
 ## Builds the one polygon we give to Window.mouse_passthrough_polygon.
 ##

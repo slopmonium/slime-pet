@@ -1,3 +1,4 @@
+class_name SlimeShape
 extends RefCounted
 ## The slime's rest shape: the 2D gumdrop (round dome on top, flatter bottom
 ## with rounded edges) spun around its vertical axis. Sizes are in "rest units",

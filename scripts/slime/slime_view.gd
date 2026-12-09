@@ -1,16 +1,15 @@
+class_name SlimeView
 extends Node3D
 ## Draws the slime in 3D: the jelly mesh bent to follow the soft body, a dark
 ## outline around it, a soft shadow under it, and two "skin" textures painted
 ## onto its front: the belly contents (under the glossy highlights) and the
 ## face (over them).
 ##
-## Both are still drawn with ordinary 2D drawing calls (slime.gd connects to
-## `belly_canvas.draw` and `face_canvas.draw`) into small off-screen textures,
+## Both are still drawn with ordinary 2D drawing calls (skin_painter.gd,
+## through `belly_canvas.draw` and `face_canvas.draw`) into small off-screen textures,
 ## which the body shader projects onto the front of the rest shape. That way
 ## the face squashes, stretches and turns along with the body.
 
-const Shape := preload("res://scripts/slime_shape.gd")
-const SoftBody := preload("res://scripts/soft_body.gd")
 const BODY_SHADER := preload("res://shaders/slime_body.gdshader")
 const OUTLINE_SHADER := preload("res://shaders/slime_outline.gdshader")
 const SHADOW_SHADER := preload("res://shaders/blob_shadow.gdshader")
@@ -69,7 +68,7 @@ func _ready() -> void:
 
 
 func setup(soft: SoftBody) -> void:
-	var mesh := Shape.build_mesh(soft.rest_center)
+	var mesh := SlimeShape.build_mesh(soft.rest_center)
 	_body.mesh = mesh
 	_outline.mesh = mesh
 	var top := -INF
@@ -92,6 +91,16 @@ func _make_skin() -> SubViewport:
 	vp.add_child(Node2D.new())
 	add_child(vp)
 	return vp
+
+
+## Shows the body as it is now, in `color`, with its shadow on the floor
+## (darker the closer it is).
+func show_body(body: SlimeBody, color: Color) -> void:
+	var w := body.world
+	sync(body.soft, color, Vector4(w.position.x, w.end.x, -w.end.y, -w.position.y))
+	var d := w.end.y - body.rect.end.y
+	var k := clampf(1.0 - d / (260.0 * body.px), 0.0, 1.0)
+	set_shadow(body.soft.com.x, -w.end.y, body.rect.size.x * 0.5 * (0.55 + 0.45 * k), 4.5 * body.px, 0.16 * k)
 
 
 ## Copies the soft body's current shape into the shaders. `bounds` is the

@@ -1,3 +1,4 @@
+class_name Shapes
 extends RefCounted
 ## Small polygon helpers shared by the drawing code and the click-through region.
 

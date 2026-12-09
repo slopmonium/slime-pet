@@ -1,0 +1,330 @@
+class_name Slime
+extends Node2D
+## The slime. This is the one object the rest of the app talks to: a facade
+## over the parts it's made of, each with one job:
+##
+##   body.gd          its jelly body: physics, shape, where it is on screen
+##   brain.gd         what it's doing: a state machine (states/) that picks
+##                    activities (activities/) when it's bored
+##   needs.gd         hunger, happiness, energy, snacks eaten
+##   feelings.gd      short-lived feelings (happy, surprised, dizzy...), blinking
+##   attention.gd     how lively it is; it calms down when left alone
+##   appetite.gd      finding and eating snacks
+##   gaze.gd          where its eyes look
+##   belly.gd         snacks being digested
+##   speech.gd        what it's saying or thinking
+##   mood.gd          its mood (stats card) and facial expression
+##   slime_view.gd, skin_painter.gd, overlay.gd   drawing it
+##
+## The parts reach each other only through this object (it's also their
+## mediator), and it runs them in a fixed order every frame (_process).
+##
+## It doesn't draw particles itself: it reports what happens to it through
+## the signals below, and app/slime_effects.gd turns those into particles.
+##
+## `position` is the middle of the bottom of its body (its "feet") in window
+## pixels; it follows the body every frame.
+
+signal felt_love(at: Vector2, amount: int)  # Hearts.
+signal recolored  # Changed colour.
+signal landed(at: Vector2, impact: float)
+signal splatted(at: Vector2, speed: float)  # Hit a wall.
+signal snored(at: Vector2)
+signal ate(kind: int)
+signal hummed(at: Vector2)
+signal blew_bubble(at: Vector2, radius: float)
+signal twirled(at: Vector2)
+
+const COLOR_NAMES: PackedStringArray = ["Mint", "Sky", "Bubblegum", "Grape", "Lemon", "Tangerine", "Rainbow"]
+const COLORS := [
+	Color(0.37, 0.84, 0.63), Color(0.41, 0.74, 1.0), Color(1.0, 0.55, 0.77), Color(0.66, 0.55, 1.0),
+	Color(1.0, 0.83, 0.36), Color(1.0, 0.63, 0.36), Color(1.0, 1.0, 1.0),
+]
+const RAINBOW := 6
+
+# --- Set by the app ---
+var world := Rect2(0, 0, 1280, 720):  # Play area, in window pixels.
+	set(v):
+		world = v
+		if body:
+			body.world = v
+var base_px := 1.0  # Size before growing: screen scale * chosen size.
+var ui := 1.0  # Screen scale, for text and bubbles.
+var pantry: Pantry  # Where the snacks are.
+var cursor := Vector2(-99999, -99999)
+var hovered := false
+var show_stats := false
+
+var color_index := 0
+var time := 0.0  # Seconds since it started; drives breathing and animations.
+
+# --- Parts ---
+var body := SlimeBody.new()
+var needs := SlimeNeeds.new()
+var feelings := SlimeFeelings.new()
+var speech := SlimeSpeech.new()
+var attention := SlimeAttention.new()
+var belly := SlimeBelly.new()
+var brain: SlimeBrain
+var gaze: SlimeGaze
+var appetite: SlimeAppetite
+var view: SlimeView
+var _painter: SlimeSkinPainter
+var _overlay: SlimeOverlay
+
+var _greet := false
+
+
+func _init() -> void:
+	brain = SlimeBrain.new(self)
+	gaze = SlimeGaze.new(self)
+	appetite = SlimeAppetite.new(self)
+	_painter = SlimeSkinPainter.new(self)
+	_overlay = SlimeOverlay.new(self)
+	body.landed.connect(brain.on_land)
+	body.hit_wall.connect(_on_hit_wall)
+	feelings.swallowed.connect(_on_swallowed)
+
+
+func _ready() -> void:
+	add_child(_overlay)
+	view = SlimeView.new()
+	add_child(view)
+	body.setup()
+	view.setup(body.soft)
+	view.belly_canvas.draw.connect(func() -> void: _painter.draw_belly(view.belly_canvas, view.skin_scale))
+	view.face_canvas.draw.connect(func() -> void: _painter.draw_face(view.face_canvas, view.skin_scale))
+	body.update_bounds()
+	_read_body()
+
+
+# ---------------------------------------------------------------- Commands
+
+
+## Puts it at `at` (its feet), dropping it if that's in the air.
+func place(at: Vector2) -> void:
+	at = body.place(at, base_px * growth())
+	brain.placed(at.y < world.end.y - 1.0)
+	_read_body()
+	if _greet:
+		_greet = false
+		feelings.happy = 2.0
+		brain.start_hop(Vector2(0.0, -560.0 * sqrt(body.px)))
+
+
+## Moves it back on screen (after the play area changed).
+func keep_inside() -> void:
+	if body.keep_inside():
+		_read_body()
+
+
+func set_color(i: int) -> void:
+	color_index = clampi(i, 0, COLORS.size() - 1)
+	body.soft.wobble(5.0)
+	feelings.happy = maxf(feelings.happy, 0.8)
+	recolored.emit()
+
+
+## The mouse button went down on it: it dents under your finger.
+func press(at: Vector2) -> void:
+	feelings.press = 0.12
+	body.press(at)
+
+
+## Clicked.
+func poke() -> void:
+	if brain.state == SlimeBrain.State.SLEEP:
+		brain.wake(true)
+		return
+	if brain.state == SlimeBrain.State.HELD:
+		return
+	needs.cheer(1.0)
+	feelings.happy = maxf(feelings.happy, 0.8)
+	body.soft.squeeze(4.0)
+	felt_love.emit(head(), 1)
+	brain.poked()
+
+
+## Rubbed (or "Pet" from the menu).
+func pet() -> void:
+	if brain.state == SlimeBrain.State.HELD:
+		return
+	needs.cheer(4.0)
+	feelings.happy = 1.6
+	body.soft.squeeze(3.0)
+	brain.delay_next(1.5)
+	speech.forget("love")
+	felt_love.emit(head(), 1 if brain.state == SlimeBrain.State.SLEEP else 2)
+
+
+## The cursor is moving over it: the jelly ripples along with it.
+func stroke(at: Vector2, mouse_vel: Vector2) -> void:
+	body.stroke(at, mouse_vel)
+
+
+## A snack appeared.
+func notice(f: Food) -> void:
+	brain.notice(f)
+
+
+func toggle_sleep() -> void:
+	brain.toggle_sleep()
+
+
+func go_to_sleep() -> void:
+	brain.go_to_sleep()
+
+
+func grab(at: Vector2) -> void:
+	brain.grabbed()
+	body.grab(at)
+
+
+func drag_to(mouse: Vector2, _mouse_vel: Vector2, _delta: float) -> void:
+	body.drag_to(mouse)
+
+
+func release(mouse_vel: Vector2) -> void:
+	var v := mouse_vel.limit_length(2600.0)
+	body.release(v)
+	brain.thrown()
+	if v.length() > 900.0:
+		feelings.happy = 1.2  # Wheee!
+
+
+## Jumps with velocity `v` (screen pixels/second, y down). Tiring.
+func launch(v: Vector2) -> void:
+	body.launch(v)
+	needs.tire(0.25)
+
+
+func say(text: String, duration: float) -> void:
+	speech.say(text, duration)
+
+
+func think(kind: String, duration: float) -> void:
+	speech.think(kind, duration)
+
+
+## The user did something with it (or its snacks, or its menu).
+func interacted() -> void:
+	attention.interacted()
+
+
+## Catches its needs up after the app was closed for `seconds`.
+func time_away(seconds: float) -> void:
+	if seconds < 60.0:
+		return
+	needs.catch_up(seconds)
+	if seconds > 3.0 * 3600.0:
+		_greet = true
+		say("You're back!", 4.0)
+
+
+# ---------------------------------------------------------------- Queries
+
+
+func growth() -> float:
+	return needs.growth()
+
+
+func body_color() -> Color:
+	if color_index == RAINBOW:
+		return Color.from_hsv(fmod(time * 0.04, 1.0), 0.5, 1.0)
+	return COLORS[color_index]
+
+
+func hit(p: Vector2) -> bool:
+	return body.hit(p)
+
+
+func head() -> Vector2:
+	return body.head()
+
+
+func mouth() -> Vector2:
+	return body.mouth()
+
+
+func is_asleep() -> bool:
+	return brain.state == SlimeBrain.State.SLEEP
+
+
+func mood() -> String:
+	return SlimeMood.describe(self)
+
+
+func expression() -> String:
+	return SlimeMood.expression(self)
+
+
+## What gets saved between runs.
+func snapshot() -> Dictionary:
+	var d := needs.to_dict()
+	d["color"] = color_index
+	return d
+
+
+func restore(d: Dictionary) -> void:
+	needs.from_dict(d)
+	color_index = clampi(int(d.get("color", 0)), 0, COLORS.size() - 1)
+
+
+## The areas that should catch the mouse: around the body and its bubbles.
+func collect_regions(out: Array[PackedVector2Array]) -> void:
+	# A rounded box around the body, snapped to a grid so the region doesn't
+	# change every frame while the slime just sits there breathing.
+	var r := Shapes.snap_rect(body.rect.grow(6.0 * body.px), 8.0)
+	out.append(Shapes.chamfer_rect(r, minf(r.size.x, r.size.y) * 0.3))
+	for ur in _overlay.ui_rects:
+		out.append(Shapes.rect(Shapes.snap_rect(Rect2(ur.position + position, ur.size), 4.0)))
+
+
+# ---------------------------------------------------------------- Each frame
+
+
+func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
+	time += delta
+	brain.begin_frame(delta)
+	body.grow(delta, base_px * growth())
+	body.reset_goals()
+	attention.tick(delta)
+	needs.drain(delta, brain.state != SlimeBrain.State.SLEEP, feelings.hyper > 0.0)
+	speech.tick(delta)
+	feelings.tick(delta)
+	_overlay.tick(delta)
+	brain.muse(delta)
+
+	brain.update(delta)
+	if feelings.press > 0.0:
+		body.squash_goal = 0.85
+	if feelings.yawn > 0.0:
+		body.squash_goal = 1.0 + sin(clampf(1.3 - feelings.yawn, 0.0, 1.0) * PI) * 0.2
+	appetite.try_eat()
+	gaze.update(delta)
+
+	var held := brain.state == SlimeBrain.State.HELD
+	body.shape(delta, held, brain.yaw())
+	body.step(delta, held)  # May report a landing (brain.on_land) or a wall hit.
+	position = body.feet
+
+	belly.tick(delta)
+	view.show_body(body, body_color())
+	_overlay.layout()
+	_overlay.queue_redraw()
+
+
+func _read_body() -> void:
+	body.read()
+	position = body.feet
+
+
+func _on_hit_wall(speed: float, side: float) -> void:
+	var x := world.end.x if side > 0.0 else world.position.x
+	splatted.emit(Vector2(x, body.soft.com.y * -1.0), speed)
+
+
+func _on_swallowed(hearts: int) -> void:
+	if hearts > 0:
+		felt_love.emit(head(), hearts)

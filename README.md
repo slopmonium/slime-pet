@@ -51,6 +51,8 @@ When it's stuffed it turns down apples and cookies, but there's always room for 
 
 It also still wanders around, comes over to say hi to your cursor, and does happy wiggles.
 
+**It calms down when you're busy.** After 15 seconds without you touching it (a click, a drag, petting, feeding, popping a bubble or using its menu), it gradually gets less restless. The time between its idle activities and thought bubbles stretches out exponentially, by half again every 45 seconds, until it's doing things about a tenth as often. Interact with it and it's straight back to full energy. Blinking, breathing and looking around never slow down, so it still looks alive.
+
 **Care:** fullness lasts about 3 hours and energy about 40 minutes awake. When energy runs low the slime falls asleep for a few minutes on its own. A thought bubble shows what it wants. It also **grows a little with every snack**, up to 1.5× its starting size. Everything is saved, and it never starves while the app is closed: stats stop dropping at a floor, and it greets you when you come back.
 
 ## Platforms
@@ -72,7 +74,7 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 
 1. **The window** is borderless, transparent (`display/window/size/transparent` plus per-pixel transparency), always on top, and sized to the screen's *usable* area, so the slime's floor is the top of your taskbar or dock (`scripts/main.gd → _fit_to_screen`).
 2. **Click-through:** every frame, `scripts/main.gd → _update_passthrough` collects a shape for everything on screen (slime, snacks, speech bubbles, particles) and passes it to `Window.mouse_passthrough_polygon`. The OS only sends mouse events inside that polygon to the window. Everywhere else, clicks reach the app underneath.
-3. **One polygon, many things:** the OS takes a single polygon. `scripts/passthrough.gd` merges overlapping shapes, then joins separate ones with zero-width "bridges" (out along a line and back along the same line, which adds no area).
+3. **One polygon, many things:** the OS takes a single polygon. `scripts/app/passthrough.gd` merges overlapping shapes, then joins separate ones with zero-width "bridges" (out along a line and back along the same line, which adds no area).
 4. **On Windows** that polygon also *clips drawing* (Godot uses `SetWindowRgn`), which is why bubbles and particles are included in it too.
 5. **While you drag**, the whole window takes the mouse, so a fast flick can't escape the shape and drop the slime.
 6. The slime's eyes follow your cursor anywhere on screen because it reads the global mouse position (`DisplayServer.mouse_get_position()`) rather than waiting for mouse events.
@@ -80,7 +82,7 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 ### The 3D slime
 
 - **Camera:** an orthographic camera looks at the window so that one 3D unit is exactly one screen pixel (3D *y* points up, screen *y* points down). The slime is 3D; snacks, particles and speech bubbles are 2D and draw on top.
-- **Soft body** (`scripts/soft_body.gd`): the slime's body is 72 particles spread over its surface, held together by **shape matching** (Müller et al., 2005). Every physics step it finds the rotation, plus a little volume-preserving stretch, that best fits the particles to their rest shape. Then it pulls each particle part of the way back toward where that fit says it belongs. Each particle bumps into the floor and screen edges on its own, so landings, wall splats and dangling all come out of the simulation. It runs at a fixed 120 Hz and costs about 0.1 ms per frame.
+- **Soft body** (`scripts/slime/soft_body.gd`): the slime's body is 72 particles spread over its surface, held together by **shape matching** (Müller et al., 2005). Every physics step it finds the rotation, plus a little volume-preserving stretch, that best fits the particles to their rest shape. Then it pulls each particle part of the way back toward where that fit says it belongs. Each particle bumps into the floor and screen edges on its own, so landings, wall splats and dangling all come out of the simulation. It runs at a fixed 120 Hz and costs about 0.1 ms per frame.
   - A spring-damper on each particle's distance from its goal makes wobbles settle.
   - A strain limit stops a wild shake from pulling it into a noodle.
   - The body rights itself faster when it tips forward or back than when it tips sideways, so it swings when you shake it but keeps its face toward you.
@@ -90,7 +92,7 @@ Godot can't draw outside its own window, so the trick is to make the window the 
   - `slime_body.gdshader` paints it to look like the 2D cartoon, using flat cartoon colors rather than realistic lighting. It has a soft light patch, a darker bottom, a glow along the lower edge, and crisp glossy highlights that stay fixed to the "light" as the body turns.
   - `slime_outline.gdshader` is the dark outline: the same bent mesh pushed outward and drawn inside-out, so only a rim shows around the edge.
   - `blob_shadow.gdshader` is the soft shadow on the floor.
-- **Face and belly:** they're drawn with ordinary 2D drawing calls into a small off-screen texture (a `SubViewport`, `scripts/slime_view.gd`). The body shader wraps that texture onto the front of the slime, so the face squashes, stretches and turns with the body. When it peeks to the side, its face really goes around the side.
+- **Face and belly:** they're drawn with ordinary 2D drawing calls into a small off-screen texture (a `SubViewport`, `scripts/slime/slime_view.gd`). The body shader wraps that texture onto the front of the slime, so the face squashes, stretches and turns with the body. When it peeks to the side, its face really goes around the side.
 
 The renderer is *Compatibility* (OpenGL), which is the most reliable for transparent windows and the lightest on your GPU. The frame rate is capped at 60, and the project doesn't stop your screen from sleeping.
 
@@ -98,31 +100,47 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 
 | File | What's in it |
 | --- | --- |
-| `scripts/main.gd` | Window setup, the 3D camera, click-through, mouse handling, right-click menu, saving |
-| `scripts/slime.gd` | The slime's brain: behavior, idle activities, stats, faces, speech/thought bubbles, stats card |
-| `scripts/soft_body.gd` | The jelly physics (shape-matching soft body) |
-| `scripts/slime_shape.gd` | The rest shape (a gumdrop), its particles and its mesh |
-| `scripts/slime_view.gd` | Draws the slime: mesh, outline, shadow, and the face/belly texture |
+| `scripts/main.gd` | The composition root: creates the parts below and wires their signals together. Holds no game logic |
+| **`scripts/app/`** | **The desktop-pet shell** |
+| `desktop_window.gd` | Transparent window, screen choice, always-on-top, UI scale; signals `world_changed` |
+| `click_through.gd` | Collects shapes from everything clickable and updates the OS click-through polygon each frame |
+| `passthrough.gd` | Merges those shapes into the single click-through polygon |
+| `hand.gd` | The mouse: pokes, drags, petting, bubble pops, right-click; signals `touched` on every interaction |
+| `context_menu.gd` | The right-click menu. Only emits signals (`feed_chosen`, `color_chosen`, …) |
+| `settings.gd`, `save_store.gd` | Size/screen/on-top settings, and saving/loading them with the pet |
+| `slime_effects.gd` | Listens to the slime's signals (landed, ate, hummed…) and spawns particles. The slime never touches particles itself |
+| **`scripts/slime/`** | **The slime** |
+| `slime.gd` | `Slime`: a facade. Owns the parts below, runs them in order each frame, and is the only thing the outside world talks to |
+| `body.gd` | Position, bounds, landing/wall contacts, squash and lean goals; drives the soft body |
+| `soft_body.gd` | The jelly physics (shape-matching soft body) |
+| `slime_shape.gd`, `slime_view.gd` | The rest shape and mesh; drawing the mesh, outline, shadow and face/belly texture |
+| `needs.gd`, `feelings.gd`, `speech.gd`, `belly.gd` | Stats; short-lived emotions and blinking; speech/thought bubbles; snacks digesting inside |
+| `attention.gd` | How long since you last interacted, and the resulting pace for idle behaviour (the falloff) |
+| `brain.gd`, `states/` | The behaviour state machine (State pattern): idle, crouch, air, held, sleep, activity |
+| `activities/` | One file per idle activity (Strategy pattern), plus `catalog.gd`, which picks one by weight |
+| `gaze.gd`, `appetite.gd`, `mood.gd` | Where it looks; spotting and eating food; its mood text and face |
+| `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech bubble and stats card |
+| **`scripts/world/`** | **Things around the slime** |
+| `pantry.gd`, `food.gd` | The snacks on screen; one snack's physics, drawing and stats |
+| `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles |
+| `scripts/util/shapes.gd` | Small polygon helpers |
 | `shaders/*.gdshader*` | Mesh bending, cartoon shading, outline, shadow |
-| `scripts/food.gd` | Snacks: physics, dragging, drawing, and what each one does to the stats |
-| `scripts/fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles |
-| `scripts/passthrough.gd` | Builds the single click-through polygon |
-| `scripts/shapes.gd` | Small polygon helpers |
 | `build/` | How the release builds are made (see [Exporting](#exporting)). Godot ignores this folder |
 | `export_presets.cfg` | Export settings for Linux, Windows and macOS |
 
 ### Tweaking
 
-- How fast it gets hungry, sad or sleepy: `FULL_DECAY`, `HAPPY_DECAY`, `ENERGY_DECAY`, `ENERGY_REGEN` at the top of `slime.gd`.
+- How fast it gets hungry, sad or sleepy: `FULL_DECAY`, `HAPPY_DECAY`, `ENERGY_DECAY`, `ENERGY_REGEN` at the top of `slime/needs.gd`.
+- **How fast it calms down when ignored:** `grace`, `half_life` and `min_rate` in `slime/attention.gd`.
 - **How jiggly it is:** the knobs at the top of `soft_body.gd`.
   - `stiffness_hz`: lower is softer and slower to wobble.
   - `wobble_damping`: lower makes wobbles last longer.
   - `stretchiness`.
   - `max_strain`.
   - `hang_support`: how much it stretches when held.
-- Which activities it picks and how often: `_pick_activity()` and `_decide()` in `slime.gd`. Each activity is one `_act_...()` function there, if you want to add your own.
-- Base size and shape: `HALF_W`, `HEIGHT` and `BOTTOM_ROUNDNESS` in `slime_shape.gd`. There's also the in-game *Size* menu.
-- The look: colors in `COLORS` (`slime.gd`). Shading and highlights are in `shaders/slime_body.gdshader`.
+- Which activities it picks and how often: `weight()` in each file under `slime/activities/`, and `_decide()` in `slime/states/idle.gd`. To add an activity, extend `SlimeActivity` and add it to the list in `activities/catalog.gd`.
+- Base size and shape: `HALF_W`, `HEIGHT` and `BOTTOM_ROUNDNESS` in `slime/slime_shape.gd`. There's also the in-game *Size* menu.
+- The look: colors in `COLORS` (`slime/slime.gd`). Shading and highlights are in `shaders/slime_body.gdshader`.
 - Snack effects: `EFFECTS` in `food.gd`.
 - On a very weak GPU you can lower **Project Settings ▸ Rendering ▸ Anti Aliasing ▸ MSAA 3D** from 4× to 2× or off.
 

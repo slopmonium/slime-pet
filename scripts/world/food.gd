@@ -1,8 +1,7 @@
+class_name Food
 extends Node2D
 ## A snack. It falls, bounces and rolls; you can drag it around and throw it.
 ## The slime eats it when they touch.
-
-const Shapes := preload("res://scripts/shapes.gd")
 
 enum Kind { APPLE, COOKIE, CANDY, BERRY }
 
