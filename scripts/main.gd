@@ -36,6 +36,7 @@ var click_through: ClickThrough  # Not in a browser.
 var hand: Hand
 var menu: ContextMenu
 var shop: HatShop
+var _closing_tap := false  # Ignoring the rest of the press that closed the shop.
 var pantry: Pantry
 var toybox: Toybox
 var slime: Slime
@@ -148,6 +149,23 @@ func _follow_slime_across_screens() -> void:
 		var i := desktop.screen_at(hand.position)
 		if i >= 0 and i != desktop.screen:
 			desktop.move_to(i)
+
+
+## In a browser, a tap or click outside the shop (it gets those inside it)
+## closes it, and nothing else: the rest of that press is ignored.
+func _input(event: InputEvent) -> void:
+	var press: bool = (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.index == 0)
+	if not press:
+		if _closing_tap and (event is InputEventMouseMotion or event is InputEventScreenDrag):
+			get_viewport().set_input_as_handled()
+		return
+	if event.pressed and shop.visible and shop.is_floating():
+		shop.hide()
+		_closing_tap = true
+	if _closing_tap:
+		get_viewport().set_input_as_handled()
+		if not event.pressed and event is InputEventMouseButton:
+			_closing_tap = false  # The mouse button comes after the touch.
 
 
 func _unhandled_input(event: InputEvent) -> void:
