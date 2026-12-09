@@ -171,7 +171,7 @@ Delete it to start over with a brand-new slime.
 
 ### Ready-made builds
 
-Every push to `main` builds the game for Linux and Windows on GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)); the builds are attached to each run as artifacts. Pushing a tag like `v1.0.0`, or creating a release with a new `v*` tag on GitHub, also publishes them as a GitHub release, with a `SHA256SUMS.txt` and [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) you can check with `gh attestation verify <file> --repo slopmonium/slime-pet`.
+The game is built for Linux and Windows on GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) only when you push a tag like `v1.0.0` (or create a release with a new `v*` tag on GitHub), not on ordinary pushes. A tag build publishes a GitHub release, with a `SHA256SUMS.txt` and [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) you can check with `gh attestation verify <file> --repo slopmonium/slime-pet`. To try a build without releasing it, start the workflow by hand: **Actions ▸ Build ▸ Run workflow**; the builds are then attached to that run as artifacts.
 
 | Download | Run it |
 | --- | --- |

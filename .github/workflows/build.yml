@@ -18,11 +18,12 @@
 
 name: Build
 
+# Runs only for version tags (v1.2.3), which also publish a release. It can
+# still be started by hand from the Actions tab (Run workflow) to try a build
+# without releasing it.
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
