@@ -184,7 +184,7 @@ func on_land(fall_speed: float) -> void:
 	if impact > 1500.0:
 		_s.feelings.dizzy = 2.4
 	if impact > 950.0 and state == State.AIR:
-		_s.body.soft.add_velocity(Vector3(0.0, fall_speed * 0.22, 0.0))  # Thrown hard: bounce!
+		_s.body.bounce(fall_speed * 0.22)  # Thrown hard: bounce!
 		return
 	if state == State.AIR:
 		settle()

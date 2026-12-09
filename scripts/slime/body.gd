@@ -20,6 +20,16 @@ const HEIGHT := SlimeShape.HEIGHT  # Height at scale 1.
 ## The shape it holds while standing: a little taller than its rest shape, to
 ## make up for sagging under its own weight.
 const STAND := Vector3(0.98, 1.2, 0.98)
+## How long it must be off the floor before it drops its standing shape, so a
+## little bounce can't make it shrink and grow again (which would push it off
+## the floor again: a bounce that never stops).
+const STAND_AIR_TIME := 0.15
+## Damping of its up-and-down motion while it rests on the floor (per second),
+## so it comes to a stop after landing.
+const SETTLE := 14.0
+## Seconds after a jump or a bounce during which the floor doesn't hold it
+## down (that damping is off), so jumps keep their full height.
+const LAUNCH_GRACE := 0.2
 
 var soft := SoftBody.new()
 var world := Rect2(0, 0, 1280, 720)  # The play area, in window pixels.
@@ -52,6 +62,7 @@ var _puff := 1.0
 var _stand := 1.0  # 1 standing on the floor, 0 in the air or held.
 var _wall_cd := 0.0
 var _held := false
+var _launch_t := 0.0  # Seconds left of LAUNCH_GRACE.
 
 
 func setup() -> void:
@@ -157,6 +168,14 @@ func release(v: Vector2) -> void:
 func launch(v: Vector2) -> void:
 	soft.add_velocity(Vector3(v.x, -v.y, 0.0) - Vector3(0.0, soft.com_vel.y, 0.0))
 	soft.squeeze(-3.0)  # Springs up out of the crouch.
+	_launch_t = LAUNCH_GRACE
+
+
+## Bounces back up off the floor at `speed` pixels/second (after a hard
+## landing).
+func bounce(speed: float) -> void:
+	soft.add_velocity(Vector3(0.0, speed, 0.0))
+	_launch_t = LAUNCH_GRACE
 
 
 # ---------------------------------------------------------------- Each frame
@@ -176,7 +195,8 @@ func shape(delta: float, held: bool, yaw: float) -> void:
 	_held = held
 	update_bounds()
 	soft.scale = px
-	_stand = move_toward(_stand, 1.0 if grounded and not held else 0.0, delta * 5.0)
+	var standing := not held and (grounded or air_time < STAND_AIR_TIME)
+	_stand = move_toward(_stand, 1.0 if standing else 0.0, delta * 5.0)
 	_sq = lerpf(_sq, squash_goal, 1.0 - exp(-squash_rate * delta))
 	_lean = lerpf(_lean, lean_goal, 1.0 - exp(-10.0 * delta))
 	_puff = lerpf(_puff, puff_goal, 1.0 - exp(-8.0 * delta))
@@ -192,6 +212,8 @@ func shape(delta: float, held: bool, yaw: float) -> void:
 ## count while `held`).
 func step(delta: float, held: bool) -> void:
 	_wall_cd = maxf(0.0, _wall_cd - delta)
+	_launch_t = maxf(0.0, _launch_t - delta)
+	soft.ground_damping = SETTLE if grounded and not held and _launch_t <= 0.0 else 0.0
 	var fall_speed := -soft.com_vel.y
 	soft.step(delta)
 	read()

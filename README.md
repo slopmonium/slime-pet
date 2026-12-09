@@ -176,6 +176,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
   - `stretchiness`.
   - `max_strain`.
   - `hang_support`: how much it stretches when held.
+- **How quickly it settles after landing:** `SETTLE` in `slime/body.gd` (higher stops it sooner; it only damps the body's up-and-down motion while it's on the floor, so the jelly still wobbles).
 - Which activities it picks and how often: `weight()` in each file under `slime/activities/`, and `_decide()` in `slime/states/idle.gd`. To add an activity, extend `SlimeActivity` and add it to the list in `activities/catalog.gd`.
 - Base size and shape: `HALF_W`, `HEIGHT` and `BOTTOM_ROUNDNESS` in `slime/slime_shape.gd`. There's also the in-game *Size* menu.
 - The look: colors in `COLORS` (`slime/slime.gd`). Shading and highlights are in `shaders/slime_body.gdshader`.

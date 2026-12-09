@@ -38,6 +38,9 @@ var stretchiness := 0.2  # How much the fit may stretch/squash instead of only r
 var gravity := Vector3(0.0, -2000.0, 0.0)
 var max_strain := 20.0  # Furthest (rest units) a particle may stray from its goal before being reined in.
 var friction := 0.35  # Fraction of sliding speed lost per step when touching floor/walls.
+## Damps the whole body's up-and-down motion (per second), for while it rests
+## on the floor. Only the centre of mass is slowed: the jelly still wobbles.
+var ground_damping := 0.0
 var box_min := Vector3(0.0, -720.0, 0.0)  # Floor (y) and left wall (x).
 var box_max := Vector3(1280.0, 0.0, 0.0)  # Ceiling (y) and right wall (x).
 
@@ -250,6 +253,12 @@ func _substep(h: float) -> void:
 		cv += v[i]
 	c /= n
 	cv /= n
+	# Resting on the floor: the body as a whole settles instead of bobbing.
+	# (Changing cv moves every particle's velocity by the same amount below,
+	# so the jiggle relative to the centre is untouched.)
+	var cv_free := cv
+	if ground_damping > 0.0:
+		cv.y *= exp(-ground_damping * h)
 
 	# How the particles are arranged now, compared to the target shape.
 	var ax := Vector3.ZERO
@@ -286,7 +295,7 @@ func _substep(h: float) -> void:
 		var e := x[i] - _goal[i]
 		var vi := v[i] - e * a - (e - _e[i]) * (kd / h)
 		_e[i] = e
-		v[i] = cv + (vi - cv) * damp + gh + zfix
+		v[i] = cv + (vi - cv_free) * damp + gh + zfix
 
 	if holding:
 		var keep_rel := exp(-hold_drag * h)
