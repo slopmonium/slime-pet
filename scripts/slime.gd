@@ -157,7 +157,8 @@ func _ready() -> void:
 	add_child(view)
 	soft.setup(_points, Vector3(world.get_center().x, -world.end.y + _rc, 0.0), px)
 	view.setup(soft)
-	view.skin_canvas.draw.connect(_draw_skin)
+	view.belly_canvas.draw.connect(func() -> void: _draw_belly(view.belly_canvas, view.skin_scale))
+	view.face_canvas.draw.connect(func() -> void: _draw_face(view.face_canvas, view.skin_scale))
 	_update_bounds()
 	_read_body()
 
@@ -1086,7 +1087,6 @@ func _update_view() -> void:
 	var d := world.end.y - _rect.end.y
 	var k := clampf(1.0 - d / (260.0 * px), 0.0, 1.0)
 	view.set_shadow(soft.com.x, -world.end.y, _rect.size.x * 0.5 * (0.55 + 0.45 * k), 4.5 * px, 0.16 * k)
-	view.skin_canvas.queue_redraw()
 
 
 func _world(p: Vector2, z := 0.0) -> Vector3:
@@ -1117,15 +1117,9 @@ func _mouth() -> Vector2:
 
 
 # ---------------------------------------------------------------- Face & belly
-# Drawn with 2D calls into the skin texture, which the body shader wraps onto
-# the front of the 3D body. Coordinates are skin pixels; k = pixels per unit.
-
-
-func _draw_skin() -> void:
-	var ci := view.skin_canvas
-	var k := view.skin_scale
-	_draw_belly(ci, k)
-	_draw_face(ci, k)
+# Drawn with 2D calls into two skin textures (belly under the glossy
+# highlights, face over them), which the body shader wraps onto the front of
+# the 3D body. Coordinates are skin pixels; k = pixels per unit.
 
 
 ## A face point: u = -1..1 across, v = 0 (feet) .. 1 (top), plus the gaze.

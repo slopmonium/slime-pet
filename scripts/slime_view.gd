@@ -1,12 +1,13 @@
 extends Node3D
 ## Draws the slime in 3D: the jelly mesh bent to follow the soft body, a dark
-## outline around it, a soft shadow under it, and a "skin" texture with the
-## face and belly contents painted onto its front.
+## outline around it, a soft shadow under it, and two "skin" textures painted
+## onto its front: the belly contents (under the glossy highlights) and the
+## face (over them).
 ##
-## The face is still drawn with ordinary 2D drawing calls (slime.gd connects
-## to `skin_canvas.draw`) into a small off-screen texture, which the body
-## shader projects onto the front of the rest shape. That way the face
-## squashes, stretches and turns along with the body.
+## Both are still drawn with ordinary 2D drawing calls (slime.gd connects to
+## `belly_canvas.draw` and `face_canvas.draw`) into small off-screen textures,
+## which the body shader projects onto the front of the rest shape. That way
+## the face squashes, stretches and turns along with the body.
 
 const Shape := preload("res://scripts/slime_shape.gd")
 const SoftBody := preload("res://scripts/soft_body.gd")
@@ -14,13 +15,16 @@ const BODY_SHADER := preload("res://shaders/slime_body.gdshader")
 const OUTLINE_SHADER := preload("res://shaders/slime_outline.gdshader")
 const SHADOW_SHADER := preload("res://shaders/blob_shadow.gdshader")
 
-## The part of the rest shape the skin covers, in rest units around the
+## The part of the rest shape the skins cover, in rest units around the
 ## centre of mass, y up: x, y (bottom), width, height.
 const SKIN_RECT := Rect2(-56.0, -32.0, 112.0, 76.0)
 
-var skin: SubViewport
-var skin_canvas: Node2D
+var belly_canvas: Node2D
+var face_canvas: Node2D
 var skin_scale := 2.0  # Skin pixels per rest unit.
+
+var _belly_skin: SubViewport
+var _face_skin: SubViewport
 
 var _body := MeshInstance3D.new()
 var _outline := MeshInstance3D.new()
@@ -31,14 +35,10 @@ var _shadow_mat := ShaderMaterial.new()
 
 
 func _init() -> void:
-	skin = SubViewport.new()
-	skin.transparent_bg = true
-	skin.disable_3d = true
-	skin.render_target_update_mode = SubViewport.UPDATE_ALWAYS
-	skin.size = Vector2i(SKIN_RECT.size * skin_scale)
-	skin_canvas = Node2D.new()
-	skin.add_child(skin_canvas)
-	add_child(skin)
+	_belly_skin = _make_skin()
+	_face_skin = _make_skin()
+	belly_canvas = _belly_skin.get_child(0)
+	face_canvas = _face_skin.get_child(0)
 
 	_body_mat.shader = BODY_SHADER
 	_outline_mat.shader = OUTLINE_SHADER
@@ -64,7 +64,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_body_mat.set_shader_parameter("skin", skin.get_texture())
+	_body_mat.set_shader_parameter("belly", _belly_skin.get_texture())
+	_body_mat.set_shader_parameter("face", _face_skin.get_texture())
 
 
 func setup(soft: SoftBody) -> void:
@@ -79,6 +80,18 @@ func setup(soft: SoftBody) -> void:
 	_body_mat.set_shader_parameter("rest_span", Vector2(top, bottom))
 	for mat in [_body_mat, _outline_mat]:
 		mat.set_shader_parameter("rest_pts", soft.rest)
+
+
+## An off-screen, transparent 2D canvas the size of the skin.
+func _make_skin() -> SubViewport:
+	var vp := SubViewport.new()
+	vp.transparent_bg = true
+	vp.disable_3d = true
+	vp.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	vp.size = Vector2i(SKIN_RECT.size * skin_scale)
+	vp.add_child(Node2D.new())
+	add_child(vp)
+	return vp
 
 
 ## Copies the soft body's current shape into the shaders. `bounds` is the
@@ -100,7 +113,11 @@ func sync(soft: SoftBody, col: Color, bounds: Vector4) -> void:
 	var want := clampf(snappedf(soft.scale * 2.0, 0.5), 1.5, 6.0)
 	if want != skin_scale:
 		skin_scale = want
-		skin.size = Vector2i((SKIN_RECT.size * skin_scale).ceil())
+		for vp in [_belly_skin, _face_skin]:
+			vp.size = Vector2i((SKIN_RECT.size * skin_scale).ceil())
+
+	belly_canvas.queue_redraw()
+	face_canvas.queue_redraw()
 
 
 ## The soft shadow on the floor: centre x and floor y (world space), radius x

@@ -1,7 +1,8 @@
 shader_type spatial;
 // The slime's jelly body, drawn to look like the 2D cartoon: flat colours with
-// a soft light patch, a darker bottom, a glowing rim, glossy highlights and a
-// face/belly "skin" painted on the front. Colours are sRGB, mixed the same way
+// a soft light patch, a darker bottom, a glowing rim, glossy highlights, and
+// two "skins" painted on the front: the belly contents under the highlights
+// and the face over them. Colours are sRGB, mixed the same way
 // the 2D drawing code mixed them. (The Compatibility renderer passes an
 // unshaded material's colour straight to the screen, so no conversion.)
 render_mode unshaded, cull_back, depth_draw_opaque, skip_vertex_transform, shadows_disabled, fog_disabled;
@@ -9,7 +10,8 @@ render_mode unshaded, cull_back, depth_draw_opaque, skip_vertex_transform, shado
 #include "res://shaders/slime_deform.gdshaderinc"
 
 uniform vec3 color = vec3(0.37, 0.84, 0.63); // sRGB.
-uniform sampler2D skin : hint_default_transparent, filter_linear, repeat_disable;
+uniform sampler2D belly : hint_default_transparent, filter_linear, repeat_disable; // Seen through the jelly.
+uniform sampler2D face : hint_default_transparent, filter_linear, repeat_disable; // Drawn on top of the gloss.
 uniform vec4 skin_rect = vec4(-56.0, -32.0, 112.0, 76.0); // Rest units: x, y (bottom), width, height.
 uniform vec2 rest_span = vec2(41.0, -27.0); // Rest-shape top and bottom heights.
 uniform float shine = 1.0;
@@ -54,11 +56,11 @@ void fragment() {
 	float below = smoothstep(-0.15, -0.55, n.y);
 	base = mix(base, col + (1.0 - col) * 0.55, 0.35 * band * below);
 
-	// Face and belly, painted on the front.
+	// Belly contents, painted on the front.
 	vec2 uv = (rest_pos.xy - skin_rect.xy) / skin_rect.zw;
 	uv.y = 1.0 - uv.y;
 	float front = smoothstep(0.05, 0.3, rest_normal.z);
-	vec4 sk = texture(skin, uv) * front;
+	vec4 sk = texture(belly, uv) * front;
 	base = base * (1.0 - sk.a) + sk.rgb;
 
 	// Glossy highlights: a crisp ellipse and a little dot, fixed to the light.
@@ -67,6 +69,10 @@ void fragment() {
 	float hl = ellipse_mask(n.xy - h1.xy, 0.55, vec2(0.19, 0.095)) * step(0.0, n.z) * 0.8;
 	float dot2 = ellipse_mask(n.xy - h2.xy, 0.0, vec2(0.06, 0.06)) * step(0.0, n.z) * 0.7;
 	base = mix(base, vec3(1.0), max(hl, dot2) * shine);
+
+	// The face goes on last, so the highlights never cover it.
+	sk = texture(face, uv) * front;
+	base = base * (1.0 - sk.a) + sk.rgb;
 
 	ALBEDO = clamp(base, 0.0, 1.0);
 }
