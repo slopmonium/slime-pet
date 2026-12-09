@@ -261,5 +261,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Slime Buddy $TAG" --generate-notes \
-            packages/slime-buddy-* packages/SHA256SUMS.txt
+          files=(packages/slime-buddy-* packages/SHA256SUMS.txt)
+          # If the release was made on GitHub first (which also makes the tag),
+          # add the files to it. Files it already has are not replaced: the
+          # upload fails instead.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" --repo "$GITHUB_REPOSITORY" "${files[@]}"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Slime Buddy $TAG" --generate-notes "${files[@]}"
+          fi

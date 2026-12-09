@@ -137,7 +137,7 @@ Delete it to start over with a brand-new slime.
 
 ### Ready-made builds
 
-Every push to `main` builds the game for Linux and Windows on GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)); the builds are attached to each run as artifacts. Pushing a tag like `v1.0.0` also publishes them as a GitHub release, with a `SHA256SUMS.txt` and [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) you can check with `gh attestation verify <file> --repo slopmonium/slime-pet`.
+Every push to `main` builds the game for Linux and Windows on GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)); the builds are attached to each run as artifacts. Pushing a tag like `v1.0.0`, or creating a release with a new `v*` tag on GitHub, also publishes them as a GitHub release, with a `SHA256SUMS.txt` and [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) you can check with `gh attestation verify <file> --repo slopmonium/slime-pet`.
 
 | Download | Run it |
 | --- | --- |
