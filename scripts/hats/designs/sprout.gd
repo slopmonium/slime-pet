@@ -12,9 +12,9 @@ const LEAF_HALF := 15.5  # Half its breadth.
 const RISE := 0.14  # How far each leaf points up from level (radians), before it droops.
 const TIP := 0.4  # How far each leaf's top is turned toward you, so you see it.
 const LEAF_JOINTS := 3  # Nodes along each leaf, past the stem.
-## How stiff each leaf is along its length, base to tip: firm where it
+## How stiff each leaf is along its length, base to tip: firmest where it
 ## leaves the stem, so the pair keeps its shape, and floppy further out.
-const LEAF_STIFF: Array[float] = [0.78, 0.36, 0.22]
+const LEAF_STIFF: Array[float] = [0.4, 0.14, 0.08]
 
 
 func _init() -> void:
@@ -30,7 +30,7 @@ func _init() -> void:
 
 func build(rig: HatRig, mesh: HatMesh) -> void:
 	var plant := rig.add(HatPart.new())
-	plant.drag = 0.8  # Not much, so the leaves keep swinging a while.
+	plant.drag = 1.0  # Not much, so the leaves keep swinging a while.
 	# The stem is held firm and the leaves hang off its top. (A stem this
 	# short that could bend would swing the long leaves round much further
 	# than it moved itself, and they'd tug it back: the sprout would shake.)
