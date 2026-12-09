@@ -17,6 +17,10 @@ const STEP := 1.0 / 120.0  # Fixed simulation step.
 const MAX_SPEED := 4500.0
 
 var rest := PackedVector3Array()  # Rest shape at unit size, centred on its centre of mass.
+## Another shape it can turn into (same particles, also centred), and how far
+## it has: 0 is `rest`, 1 is `morph_rest`.
+var morph_rest := PackedVector3Array()
+var morph := 0.0
 var x := PackedVector3Array()  # Particle positions.
 var v := PackedVector3Array()  # Particle velocities.
 var n := 0
@@ -53,6 +57,8 @@ var floor_impact := 0.0  # Fastest particle that hit the floor since the last st
 var wall_impact := 0.0  # Fastest wall hit, signed (< 0 = left wall).
 var holding := false
 
+var _shape := PackedVector3Array()  # The rest shape right now: `rest` blended toward `morph_rest`.
+var _shape_morph := -1.0  # The `morph` that _shape was made for.
 var _aqq_inv := Basis.IDENTITY
 var _aqq_t_inv := Basis.IDENTITY
 var _q := PackedVector3Array()
@@ -85,20 +91,23 @@ func setup(points: PackedVector3Array, center: Vector3, px: float) -> void:
 	_e.resize(n)
 	_goal.resize(n)
 	_e.fill(Vector3.ZERO)
-	var cx := Vector3.ZERO
-	var cy := Vector3.ZERO
-	var cz := Vector3.ZERO
+	morph_rest = rest.duplicate()
+	morph = 0.0
+	_shape_morph = -1.0
+	_update_shape()
 	for i in n:
-		var q := rest[i]
-		cx += q * q.x
-		cy += q * q.y
-		cz += q * q.z
-		x[i] = center + q * px
+		x[i] = center + rest[i] * px
 		v[i] = Vector3.ZERO
-	_aqq_inv = Basis(cx, cy, cz).inverse()
 	com = center
 	com_vel = Vector3.ZERO
 	rot = Quaternion.IDENTITY
+
+
+## The other shape it can turn into (see `morph`): the same particles,
+## centred on their centre of mass.
+func set_morph_shape(points: PackedVector3Array) -> void:
+	morph_rest = points
+	_shape_morph = -1.0
 
 
 ## Moves the whole body (used when it's placed or the screen changes).
@@ -206,15 +215,17 @@ func body_to_world(p: Vector3) -> Vector3:
 	return com + Basis(rot) * (p * scale)
 
 
-## Each particle's offset from its rest spot, in rest units with the body's
-## rotation removed. The vertex shader blends these to bend the mesh.
+## Each particle's offset from its rest spot (in the shape it's in now, see
+## `morph`), in rest units with the body's rotation removed. The vertex
+## shader blends these to bend the mesh.
 func displacements() -> PackedVector3Array:
+	_update_shape()
 	var out := PackedVector3Array()
 	out.resize(n)
 	var inv := Basis(rot).transposed()
 	var k := 1.0 / scale
 	for i in n:
-		out[i] = inv * (x[i] - com) * k - rest[i]
+		out[i] = inv * (x[i] - com) * k - _shape[i]
 	return out
 
 
@@ -237,9 +248,28 @@ func screen_points() -> PackedVector2Array:
 	return out
 
 
-func _prepare_target() -> void:
+## Blends the rest shape toward `morph_rest`, if `morph` changed.
+func _update_shape() -> void:
+	if morph == _shape_morph:
+		return
+	_shape_morph = morph
+	_shape.resize(n)
+	var cx := Vector3.ZERO
+	var cy := Vector3.ZERO
+	var cz := Vector3.ZERO
 	for i in n:
-		_q[i] = target * (rest[i] * scale)
+		var q := rest[i].lerp(morph_rest[i], morph)
+		_shape[i] = q
+		cx += q * q.x
+		cy += q * q.y
+		cz += q * q.z
+	_aqq_inv = Basis(cx, cy, cz).inverse()
+
+
+func _prepare_target() -> void:
+	_update_shape()
+	for i in n:
+		_q[i] = target * (_shape[i] * scale)
 	# Inverse of sum(q q^T) for the current target shape: (s^2 T Aqq T^T)^-1.
 	var ti := target.inverse()
 	_aqq_t_inv = ti.transposed() * _aqq_inv * ti * (1.0 / (scale * scale))

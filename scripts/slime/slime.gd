@@ -14,6 +14,7 @@ extends Node2D
 ##   belly.gd         snacks being digested
 ##   speech.gd        what it's saying or thinking
 ##   mood.gd          its mood (stats card) and facial expression
+##   form.gd          its shape: itself, or a cube for a while (sugar cube)
 ##   slime_view.gd, skin_painter.gd, overlay.gd   drawing it
 ##
 ## The parts reach each other only through this object (it's also their
@@ -35,6 +36,7 @@ signal hummed(at: Vector2)
 signal blew_bubble(at: Vector2, radius: float)
 signal twirled(at: Vector2)
 signal shook(at: Vector2, half_width: float)  # Shook itself off: droplets fly.
+signal transformed(at: Vector2, radius: float)  # Turned into a cube, or back: poof!
 
 const COLOR_NAMES: PackedStringArray = ["Mint", "Sky", "Bubblegum", "Grape", "Lemon", "Tangerine", "Rainbow"]
 const COLORS := [
@@ -80,6 +82,7 @@ var feelings := SlimeFeelings.new()
 var speech := SlimeSpeech.new()
 var attention := SlimeAttention.new()
 var belly := SlimeBelly.new()
+var form := SlimeForm.new()
 var brain: SlimeBrain
 var gaze: SlimeGaze
 var appetite: SlimeAppetite
@@ -99,6 +102,7 @@ func _init() -> void:
 	body.landed.connect(brain.on_land)
 	body.hit_wall.connect(_on_hit_wall)
 	feelings.swallowed.connect(_on_swallowed)
+	form.changed.connect(_on_form_changed)
 
 
 func _ready() -> void:
@@ -340,6 +344,9 @@ func _process(delta: float) -> void:
 	brain.begin_frame(delta)
 	body.grow(delta, base_px * growth())
 	body.reset_goals()
+	form.tick(delta)
+	if form.is_cube():
+		body.cube_goal = 1.0
 	attention.tick(delta)
 	needs.drain(delta, brain.state != SlimeBrain.State.SLEEP, feelings.hyper > 0.0)
 	speech.tick(delta)
@@ -374,6 +381,16 @@ func _read_body() -> void:
 func _on_hit_wall(speed: float, side: float) -> void:
 	var x := world.end.x if side > 0.0 else world.position.x
 	splatted.emit(Vector2(x, body.soft.com.y * -1.0), speed)
+
+
+func _on_form_changed(cube: bool) -> void:
+	body.soft.squeeze(6.0 if cube else -5.0)
+	body.soft.wobble(5.0)
+	if cube:
+		feelings.surprise = 1.0
+	else:
+		feelings.happy = 1.2
+	transformed.emit(body.rect.get_center(), maxf(body.rect.size.x, body.rect.size.y) * 0.5)
 
 
 func _on_swallowed(hearts: int) -> void:

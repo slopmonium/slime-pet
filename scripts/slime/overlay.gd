@@ -149,7 +149,10 @@ func _draw_thought(ci: CanvasItem, edge: Color, a: float) -> void:
 	ci.draw_circle(c, r, fill)
 	match _s.speech.thought:
 		"food", "full":
-			Food.draw_food(ci, Food.Kind.APPLE, c + Vector2(0, 1.5 * ui), 8.0 * ui, 0.0, Color(1, 1, 1, a))
+			# The snack it's waiting for, if one is hanging there.
+			var waiting := _s.appetite.nearest(true, false) if _s.speech.thought == "food" else null
+			var kind := waiting.kind if waiting != null else Food.Kind.APPLE
+			Food.draw_food(ci, kind, c + Vector2(0, 1.5 * ui), 8.0 * ui, 0.0, Color(1, 1, 1, a))
 			if _s.speech.thought == "full":
 				var no := Color(0.88, 0.2, 0.25, a)
 				ci.draw_arc(c, 12.0 * ui, 0.0, TAU, 24, no, 2.5 * ui, true)

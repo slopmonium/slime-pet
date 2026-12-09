@@ -96,6 +96,10 @@ func setup(soft: SoftBody) -> void:
 	_body_mat.set_shader_parameter("rest_span", Vector2(top, bottom))
 	for mat in [_body_mat, _outline_mat]:
 		mat.set_shader_parameter("rest_pts", soft.rest)
+		mat.set_shader_parameter("cube_basis", SlimeShape.cube_basis())
+		mat.set_shader_parameter("cube_half", SlimeShape.CUBE_HALF)
+		mat.set_shader_parameter("cube_round", SlimeShape.CUBE_ROUND)
+		mat.set_shader_parameter("cube_offset", SlimeShape.cube_offset(soft.rest))
 
 
 ## (Re)builds the mesh at the quality's detail, once there's a rest shape.
@@ -146,6 +150,7 @@ func sync(soft: SoftBody, col: Color, bounds: Vector4) -> void:
 		mat.set_shader_parameter("body_basis", basis)
 		mat.set_shader_parameter("body_origin", soft.com)
 		mat.set_shader_parameter("bounds", bounds)
+		mat.set_shader_parameter("cube", soft.morph)
 	_body_mat.set_shader_parameter("color", rgb)
 	_outline_mat.set_shader_parameter("color", Vector3(dark.r, dark.g, dark.b))
 	_outline_mat.set_shader_parameter("width", clampf(1.7 * soft.scale, 1.4, MAX_OUTLINE))

@@ -71,6 +71,7 @@ func _ready() -> void:
 	add_child(fx)
 	slime.pantry = pantry
 	slime.toys = toybox
+	pantry.snack_released.connect(slime.notice)  # It goes for a snack once you let go.
 	effects = SlimeEffects.new(slime, fx)
 	_connect_toys()
 
@@ -86,7 +87,7 @@ func _ready() -> void:
 
 	# Full frame rate while any of these is busy (app/frame_pacer.gd).
 	pacer = FramePacer.new([
-		hand.is_busy, slime.is_lively, pantry.has_snacks,
+		hand.is_busy, slime.is_lively, pantry.is_busy,
 		func() -> bool: return toybox.ball() != null,
 		menu.is_visible,
 	])

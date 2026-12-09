@@ -224,19 +224,22 @@ func wake(startled: bool) -> void:
 # ---------------------------------------------------------------- Reactions
 
 
-## A snack appeared.
+## A snack appeared, or you let go of one.
 func notice(f: Food) -> void:
 	if state == State.SLEEP:
 		if _s.needs.fullness < 50.0 or _s.needs.energy > 40.0:
 			wake(false)  # Smelled a snack!
 		else:
 			return
-	if state == State.ACT and _s.body.grounded and _s.appetite.wants(f):
+	var go := _s.appetite.wants(f) and _s.appetite.can_reach(f)
+	if state == State.ACT and _s.body.grounded and go:
 		end_activity()
 	if state == State.IDLE and _s.appetite.wants(f):
 		_s.feelings.notice = 0.6
-		target_food = f
+		target_food = f if go else null
 		think_t = 0.0
+		if not go:
+			_s.think("food", 3.0)  # It's hanging up there: it asks you for it.
 
 
 ## You picked up or threw its ball: it comes to play, if it's free (or as

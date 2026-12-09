@@ -43,6 +43,8 @@ func _decide() -> void:
 	brain.target_food = null
 	if s.appetite.nearest() != null and not s.speech.is_thinking() and randf() < 0.4:
 		s.think("full", 3.0)  # Too full to eat right now.
+	elif s.appetite.nearest(true, false) != null and not s.speech.is_thinking() and randf() < 0.5:
+		s.think("food", 3.0)  # It wants the snack hanging up there: hand it over!
 	if needs.energy < 12.0:
 		brain.go_to_sleep()
 		return

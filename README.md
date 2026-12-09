@@ -30,7 +30,9 @@ To make a standalone app you can double-click (no Godot needed), see [Exporting]
 | **Drag its ball** | Pick it up and throw it. The slime watches you hold it, then chases after it |
 | **Right-click** it | The menu: Feed, Pet, Nap, Color, Size, Theme, Quality, Always on top, Move to next screen, Quit |
 
-**Feeding:** *Feed ▸ Apple / Cookie / Candy / Rainbow Berry* drops a snack near the slime. It spots it, hops over and gobbles it up. You can watch the snack dissolve inside its belly. You can also drag a snack around, toss it at the slime, or hold it up in the air and watch the slime jump for it.
+**Feeding:** *Feed ▸ Apple / Cookie / Candy / Rainbow Berry / Sugar Cube* puts a snack in the air near the slime, where it hangs, bobbing gently, until you pick it up, however long that takes. The slime looks at it and, if it's hungry for it, asks for it with a thought bubble, but waits for you. Once you let go, the snack drops, and the slime hops over and gobbles it up. You can watch the snack dissolve inside its belly. You can also drag a snack around, toss it at the slime, or hold it up in the air and watch the slime jump for it.
+
+**Sugar Cube:** eating one turns the slime into a jelly cube for 30 seconds, with a blocky pixel-art face and a checked surface. It still squishes, hops and dangles like a cube of jelly, then sparkles back into its usual shape. Another sugar cube restarts the 30 seconds.
 
 - 🍎 **Apple:** filling.
 - 🍪 **Cookie:** filling, makes it happier.
@@ -67,7 +69,7 @@ It also still wanders around, comes over to say hi to your cursor, and does happ
 - **High DPI:** it follows your display scaling (125%, 150%, 200%, Retina...), so it, its bubbles and its menu are the same size and stay sharp on every monitor. Carry it onto a monitor with a different scale and it smoothly resizes as it arrives. The *Size* menu works on top of that.
 - **Dark mode:** the speech and thought bubbles, the stats card and the menu go dark when your system is set to dark mode, and switch as soon as you change it. *Theme ▸ Light / Dark* overrides it.
 
-**Graphics quality:** *Quality* in the menu sets how hard your graphics card works. Below High, the frame rate drops once things have been calm for a moment and jumps straight back as soon as anything happens. Calm means the slime sitting or sleeping, nothing in your hand, the cursor off it, and no snacks or ball out.
+**Graphics quality:** *Quality* in the menu sets how hard your graphics card works. Below High, the frame rate drops once things have been calm for a moment and jumps straight back as soon as anything happens. Calm means the slime sitting or sleeping, nothing in your hand, the cursor off it, no ball out, and no snack falling or rolling (one hanging in the air waiting for you counts as calm).
 
 | Quality | Edges | Mesh | Frames per second | When calm |
 | --- | --- | --- | --- | --- |
@@ -157,12 +159,13 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `slime.gd` | `Slime`: a facade. Owns the parts below, runs them in order each frame, and is the only thing the outside world talks to |
 | `body.gd` | Position, bounds, landing/wall contacts, squash and lean goals; drives the soft body |
 | `soft_body.gd` | The jelly physics (shape-matching soft body) |
-| `slime_shape.gd`, `slime_view.gd` | The rest shape and mesh; drawing the mesh and outline (on a 3D stage), the shadow and the face/belly texture |
+| `slime_shape.gd`, `slime_view.gd` | The rest shape and mesh, and the cube it can turn into; drawing the mesh and outline (on a 3D stage), the shadow and the face/belly texture |
 | `needs.gd`, `feelings.gd`, `speech.gd`, `belly.gd` | Stats; short-lived emotions and blinking; speech/thought bubbles; snacks digesting inside |
 | `attention.gd` | How long since you last interacted, and the resulting pace for idle behaviour (the falloff) |
 | `brain.gd`, `states/` | The behaviour state machine (State pattern): idle, crouch, air, held, sleep, activity |
 | `activities/` | One file per idle activity (Strategy pattern), plus `catalog.gd`, which picks one by weight |
 | `gaze.gd`, `appetite.gd`, `mood.gd` | Where it looks; spotting and eating food; its mood text and face |
+| `form.gd` | Which shape it's in: its own, or (for a while after a sugar cube) a cube |
 | `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech bubble and stats card |
 | **`scripts/world/`** | **Things around the slime** |
 | `pantry.gd`, `food.gd` | The snacks on screen; one snack's physics, drawing and stats |
@@ -193,6 +196,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 - Base size and shape: `HALF_W`, `HEIGHT` and `BOTTOM_ROUNDNESS` in `slime/slime_shape.gd`. There's also the in-game *Size* menu.
 - The look: colors in `COLORS` (`slime/slime.gd`). Shading and highlights are in `shaders/slime_body.gdshader`.
 - Snack effects: `EFFECTS` in `food.gd`.
+- **The cube form:** how long it lasts, `CUBE_TIME` in `slime/form.gd`; its size, turn, tilt and how rounded its edges are, the `CUBE_*` constants in `slime/slime_shape.gd`; its checks, `cube_pixels` in `shaders/slime_body.gdshader`; its face, `_draw_pixel_face()` in `slime/skin_painter.gd`.
 - **Graphics quality presets** (multisampling, mesh detail, frame rates): `preset()` in `util/render_quality.gd`. How long things must be calm before the frame rate drops: `SETTLE` in `app/frame_pacer.gd`, and what counts as busy is the list of checks given to it in `main.gd`.
 
 The save file lives in Godot's user folder:

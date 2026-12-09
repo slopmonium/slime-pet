@@ -49,6 +49,9 @@ func draw_belly(ci: CanvasItem, k: float) -> void:
 
 
 func draw_face(ci: CanvasItem, k: float) -> void:
+	if _s.body.cube > 0.5:
+		_draw_pixel_face(ci, k)
+		return
 	var le := _fp(-0.36, 0.5)
 	var re := _fp(0.36, 0.5)
 	var m := _fp(0.0, 0.33)
@@ -142,6 +145,61 @@ func draw_face(ci: CanvasItem, k: float) -> void:
 			ci.draw_line(m + Vector2(-2.8, 0.5) * k, m + Vector2(2.8, -0.3) * k, INK, 2.0 * k, true)
 		_:
 			ci.draw_arc(m + Vector2(0, -2.6 * k), 3.6 * k, 0.35, PI - 0.35, 10, INK, 2.0 * k, true)
+
+
+## Its face as a cube: blocky, like pixel art. Each "pixel" is `q` skin
+## pixels (the cube's front is smaller than the gumdrop's, so the face shrinks
+## onto it: q is about half a square of the cube's checks once it's there), and
+## things are placed in pixels around the eyes and mouth.
+func _draw_pixel_face(ci: CanvasItem, k: float) -> void:
+	var q := 5.0 * k
+	var le := _fp(-0.34, 0.52)
+	var re := _fp(0.34, 0.52)
+	var m := _fp(0.0, 0.3)
+	var kind := _s.expression()
+	var happy := kind in ["happy", "chew", "wheee", "content", "sing"]
+	var shut := kind in ["sleep", "yawn", "tired", "melt", "puff", "blow"] or _s.feelings.blink > 0.0
+	var px := func(at: Vector2, x: float, y: float, w: float, h: float, col: Color) -> void:
+		ci.draw_rect(Rect2(at + Vector2(x, y) * q, Vector2(w, h) * q), col)
+
+	if kind in BLUSH_FACES or _s.needs.happiness > 85.0:
+		for e: Vector2 in [le, re]:
+			px.call(e, -1.0 if e == le else 0.0, 1.5, 2.0, 1.0, BLUSH)
+	for e: Vector2 in [le, re]:
+		if happy:  # ^ ^
+			px.call(e, -1.5, 0.0, 1.0, 1.0, INK)
+			px.call(e, -0.5, -1.0, 1.0, 1.0, INK)
+			px.call(e, 0.5, 0.0, 1.0, 1.0, INK)
+		elif shut:
+			px.call(e, -1.0, 0.0, 2.0, 1.0, INK)
+		elif kind == "dizzy":
+			px.call(e, -1.0, -1.0, 2.0, 2.0, INK)
+			px.call(e, -0.5, -0.5, 1.0, 1.0, Color(1, 1, 1, 0.9))
+		else:
+			var tall := 3.0 if kind == "surprised" else 2.0
+			px.call(e, -1.0, -tall * 0.5, 2.0, tall, INK)
+			px.call(e, 0.0, -tall * 0.5, 1.0, 1.0, Color(1, 1, 1, 0.95))
+
+	match kind:
+		"happy", "wheee", "sing":
+			px.call(m, -1.0, -0.5, 2.0, 1.5, MOUTH)
+			px.call(m, -0.5, 0.5, 1.0, 0.5, TONGUE)
+		"chew":
+			px.call(m, -0.5, -0.5, 1.0, 1.0 if sin(_s.time * 20.0) > 0.0 else 0.5, MOUTH)
+		"surprised", "yawn":
+			px.call(m, -0.5, -0.5, 1.0, 1.5, MOUTH)
+		"sleep", "blow":
+			px.call(m, -0.5, -0.5, 1.0, 1.0, MOUTH)
+		"sad":
+			px.call(m, -1.0, 0.0, 2.0, 0.5, INK)
+			px.call(m, -1.5, 0.5, 0.5, 0.5, INK)
+			px.call(m, 1.0, 0.5, 0.5, 0.5, INK)
+		"tired", "puff", "focused", "dizzy", "melt":
+			px.call(m, -1.0, 0.0, 2.0, 0.5, INK)
+		_:  # A little smile.
+			px.call(m, -1.5, -0.5, 0.5, 0.5, INK)
+			px.call(m, -1.0, 0.0, 2.0, 0.5, INK)
+			px.call(m, 1.0, -0.5, 0.5, 0.5, INK)
 
 
 func _draw_eye(ci: CanvasItem, c: Vector2, scale: float, open: float, k: float) -> void:

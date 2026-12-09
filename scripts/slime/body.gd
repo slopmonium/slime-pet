@@ -53,7 +53,11 @@ var air_time := 0.0
 var squash_goal := 1.0  # < 1 squashed, > 1 stretched tall.
 var lean_goal := 0.0  # Sideways shear of the top, per unit of height.
 var puff_goal := 1.0  # Overall size (puffing up its cheeks).
+var cube_goal := 0.0  # 1: be a cube (slime_shape.gd).
 var squash_rate := 14.0  # How fast it squashes toward the goal.
+
+## How far it has turned into the cube (0 its own shape, 1 a cube).
+var cube := 0.0
 
 var _points := SlimeShape.particle_points()
 var _sq := 1.0
@@ -68,6 +72,7 @@ var _launch_t := 0.0  # Seconds left of LAUNCH_GRACE.
 func setup() -> void:
 	rc = SlimeShape.centroid(_points).y
 	soft.setup(_points, Vector3(world.get_center().x, -world.end.y + rc, 0.0), px)
+	soft.set_morph_shape(SlimeShape.cube_points(soft.rest))
 
 
 ## Puts it at `at` (its feet, clamped to the play area) at size `size`.
@@ -79,6 +84,8 @@ func place(at: Vector2, size: float) -> Vector2:
 	at.x = clampf(at.x, world.position.x + hw, maxf(world.position.x + hw, world.end.x - hw))
 	at.y = clampf(at.y, world.position.y + HEIGHT * px, world.end.y)
 	soft.setup(_points, Vector3(at.x, -at.y + rc * px * STAND.y, 0.0), px)
+	soft.set_morph_shape(SlimeShape.cube_points(soft.rest))
+	soft.morph = smoothstep(0.0, 1.0, cube)
 	return at
 
 
@@ -186,6 +193,7 @@ func reset_goals() -> void:
 	squash_goal = 1.0
 	lean_goal = 0.0
 	puff_goal = 1.0
+	cube_goal = 0.0
 	squash_rate = 14.0
 
 
@@ -200,11 +208,15 @@ func shape(delta: float, held: bool, yaw: float) -> void:
 	_sq = lerpf(_sq, squash_goal, 1.0 - exp(-squash_rate * delta))
 	_lean = lerpf(_lean, lean_goal, 1.0 - exp(-10.0 * delta))
 	_puff = lerpf(_puff, puff_goal, 1.0 - exp(-8.0 * delta))
+	cube = move_toward(cube, cube_goal, delta * 2.5)
+	soft.morph = smoothstep(0.0, 1.0, cube)
 	var base := Vector3.ONE.lerp(STAND, _stand)
 	var sy := base.y * _sq * _puff
 	var sx := base.x / sqrt(_sq) * _puff
 	soft.target = Basis(Vector3(sx, 0.0, 0.0), Vector3(_lean * sy, sy, 0.0), Vector3(0.0, 0.0, sx))
-	soft.yaw = yaw
+	# A cube turns its head only half as far: it's already turned (see
+	# SlimeShape.CUBE_YAW), and turning further would hide its face.
+	soft.yaw = yaw * (1.0 - 0.5 * soft.morph)
 	soft.upright = 3.0 if held else 6.0
 
 

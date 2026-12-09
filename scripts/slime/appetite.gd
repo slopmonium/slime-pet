@@ -16,9 +16,15 @@ func wants(f: Food) -> bool:
 	return _s.needs.has_room_for(f.kind)
 
 
-## The snack nearest to it across the screen (only ones it wants, if
-## `only_wanted`), or null.
-func nearest(only_wanted := false) -> Food:
+## Whether it can go and get `f`. A snack still hanging where it appeared is
+## waiting for you to hand it over (it only eats one if it bumps into it).
+func can_reach(f: Food) -> bool:
+	return is_instance_valid(f) and not f.frozen
+
+
+## The snack nearest to it across the screen, or null: only ones it wants,
+## if `only_wanted`, and only ones it can go and get, if `only_reachable`.
+func nearest(only_wanted := false, only_reachable := true) -> Food:
 	if _s.pantry == null:
 		return null
 	var best: Food = null
@@ -27,7 +33,7 @@ func nearest(only_wanted := false) -> Food:
 		if not is_instance_valid(node):
 			continue
 		var f := node as Food
-		if f == null or f.eaten or (only_wanted and not wants(f)):
+		if f == null or f.eaten or (only_wanted and not wants(f)) or (only_reachable and not can_reach(f)):
 			continue
 		var d := absf(f.position.x - _s.body.feet.x)
 		if d < best_d:
@@ -74,6 +80,8 @@ func eat(f: Food) -> void:
 	s.speech.forget("food")
 	if kind == Food.Kind.CANDY:
 		s.feelings.hyper = 25.0
+	if kind == Food.Kind.SUGAR_CUBE:
+		s.form.become_cube()
 	s.ate.emit(kind)
 	if kind == Food.Kind.BERRY:
 		var choices := range(Slime.COLORS.size()).filter(func(i: int) -> bool: return i != s.color_index)

@@ -32,7 +32,7 @@ func update(delta: float) -> void:
 	elif _s.cursor.distance_to(eye) < 700.0 * _s.ui:
 		focus = _s.cursor
 	else:
-		var f := _s.appetite.nearest()
+		var f := _s.appetite.nearest(false, false)
 		if f != null:
 			focus = f.position
 		elif _s.toys != null and _s.toys.ball() != null and brain.state != SlimeBrain.State.SLEEP:

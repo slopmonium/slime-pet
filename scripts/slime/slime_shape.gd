@@ -4,6 +4,14 @@ extends RefCounted
 ## with rounded edges) spun around its vertical axis. Sizes are in "rest units",
 ## which are pixels at scale 1. Here the feet (bottom centre) are at y = 0;
 ## callers shift everything so the centre of mass is at the origin.
+##
+## Also the cube it turns into after a sugar cube: every point of the gumdrop
+## goes straight out from the centre onto the cube's surface, so the face ends
+## up on the front of the cube. Its edges and corners are rounded off a little
+## (it's a superellipsoid), which keeps them smooth on screen. The cube is
+## turned a little and tipped toward you, so you see its top and a side as well
+## (the camera looks straight on, and a cube seen square-on would be a flat
+## square).
 
 const HALF_W := 50.0
 const HEIGHT := 68.0
@@ -15,6 +23,11 @@ const PARTICLES := 72  # Must match PARTICLES in shaders/slime_common.gdshaderin
 const EYE_HEIGHT := 0.5 * HEIGHT
 const MOUTH_HEIGHT := 0.33 * HEIGHT
 const BELLY_HEIGHT := 0.25 * HEIGHT
+
+const CUBE_HALF := 37.0  # Half the cube's side, about the gumdrop's volume.
+const CUBE_YAW := 0.42  # Turned this far (radians)...
+const CUBE_TIP := 0.3  # ...and tipped toward you this far.
+const CUBE_ROUND := 10.0  # Higher = sharper edges and corners (6 = soft, 20 = nearly sharp).
 
 
 ## The point on the surface in direction `dir` from the widest point's centre.
@@ -58,6 +71,40 @@ static func particle_points() -> PackedVector3Array:
 		var a := golden * i
 		pts.append(surface(Vector3(cos(a) * r, y, sin(a) * r)))
 	return pts
+
+
+## How the cube is turned.
+static func cube_basis() -> Basis:
+	return Basis(Vector3.RIGHT, CUBE_TIP) * Basis(Vector3.UP, CUBE_YAW)
+
+
+## Where point `p` (relative to the rest shape's centre of mass) lands on the
+## cube, before the whole cube is re-centred (cube_offset()). Mirrored in
+## shaders/slime_deform.gdshaderinc.
+static func to_cube(p: Vector3) -> Vector3:
+	var a := p.abs()
+	var q := p / maxf(maxf(a.x, maxf(a.y, a.z)), 1.0e-6)  # On a sharp cube, -1..1.
+	var k := CUBE_ROUND
+	var s := pow(pow(absf(q.x), k) + pow(absf(q.y), k) + pow(absf(q.z), k), 1.0 / k)
+	return cube_basis() * (q / s * CUBE_HALF)
+
+
+## What to add to to_cube() so that `rest` (the particles' rest points)
+## turned into the cube are centred on their centre of mass, like `rest`.
+static func cube_offset(rest: PackedVector3Array) -> Vector3:
+	var c := Vector3.ZERO
+	for p in rest:
+		c += to_cube(p)
+	return -c / rest.size()
+
+
+## The particles' rest points turned into the cube (centred).
+static func cube_points(rest: PackedVector3Array) -> PackedVector3Array:
+	var off := cube_offset(rest)
+	var out := PackedVector3Array()
+	for p in rest:
+		out.append(to_cube(p) + off)
+	return out
 
 
 static func centroid(pts: PackedVector3Array) -> Vector3:

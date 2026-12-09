@@ -1,7 +1,9 @@
 class_name Pantry
 extends Node2D
-## The snacks lying around (this node is their parent): drops new ones in,
+## The snacks lying around (this node is their parent): puts new ones out,
 ## finds the one under the cursor, and keeps them inside the play area.
+
+signal snack_released(f: Food)  # You let go of a snack (dropped or threw it).
 
 var world := Rect2(0, 0, 1280, 720)
 var ui := 1.0  # Size of the snacks: screen scale * chosen size.
@@ -11,11 +13,16 @@ func snacks() -> Array[Node]:
 	return get_children()
 
 
-func has_snacks() -> bool:
-	return get_child_count() > 0
+## Whether any snack is on the move (falling, rolling, carried).
+func is_busy() -> bool:
+	for f: Food in get_children():
+		if f.is_moving():
+			return true
+	return false
 
 
-## Drops a new snack of `kind` from above, to one side of `near_x`.
+## Puts out a new snack of `kind` in the air, to one side of `near_x`. It
+## hangs there until you pick it up.
 func spawn(kind: int, near_x: float) -> Food:
 	var f := Food.new()
 	f.kind = kind
@@ -28,8 +35,8 @@ func spawn(kind: int, near_x: float) -> Food:
 		x = near_x - side * dist
 	x = clampf(x, 30.0 * f.ui, world.size.x - 30.0 * f.ui)
 	f.position = Vector2(x, maxf(40.0, world.end.y - 380.0 * f.ui))
-	f.vel = Vector2(randf_range(-60.0, 60.0), -150.0)
-	f.spin = randf_range(-4.0, 4.0)
+	f.frozen = true
+	f.released.connect(func() -> void: snack_released.emit(f))
 	add_child(f)
 	return f
 
@@ -55,6 +62,9 @@ func set_world(w: Rect2, size: float) -> void:
 			continue
 		f.world = w
 		f.ui = size
+		if f.frozen:  # Keep a hanging snack inside, where you can reach it.
+			var r := Vector2.ONE * f.radius
+			f.position = f.position.clamp(w.position + r, w.end - r)
 
 
 ## The window moved by `-offset`: keeps the snacks where they are on the desktop.

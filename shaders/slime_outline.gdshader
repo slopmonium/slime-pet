@@ -13,7 +13,9 @@ void vertex() {
 	rest_normal = NORMAL;
 	vec3 wp;
 	vec3 wn;
-	deform(VERTEX, NORMAL, wp, wn);
+	vec3 cp;
+	deform(VERTEX, NORMAL, wp, wn, cp);
+	cube_pos = cp;
 	wp = keep_in_bounds(wp, 0.0);
 	// Push out in the screen plane only, so the rim has the same width all round.
 	vec2 push = wn.xy;

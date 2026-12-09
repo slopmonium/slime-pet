@@ -20,6 +20,7 @@ func _init(slime: Slime, fx: Fx) -> void:
 	slime.blew_bubble.connect(_fx.bubble)
 	slime.twirled.connect(_on_twirled)
 	slime.shook.connect(_on_shook)
+	slime.transformed.connect(_on_transformed)
 
 
 func _on_recolored() -> void:
@@ -53,3 +54,10 @@ func _on_twirled(at: Vector2) -> void:
 func _on_shook(at: Vector2, half_width: float) -> void:
 	for side: float in [-1.0, 1.0]:
 		_fx.drops(at + Vector2(side * half_width, 0.0), _slime.body_color(), 1, 380.0 * _fx.ui)
+
+
+## Poof: a ring of sparkles as it turns into a cube or back.
+func _on_transformed(at: Vector2, radius: float) -> void:
+	for i in 12:
+		_fx.sparkles(at + Vector2.from_angle(i * TAU / 12.0) * radius * 0.85, 1, Color(1.0, 1.0, 1.0))
+	_fx.sparkles(at, 6)

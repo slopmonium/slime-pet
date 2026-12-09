@@ -1,21 +1,25 @@
 class_name Food
 extends Node2D
-## A snack. It falls, bounces and rolls; you can drag it around and throw it.
-## The slime eats it when they touch.
+## A snack. A new one hangs in the air where it appeared until you pick it
+## up; after that it falls, bounces and rolls, and you can drag it around and
+## throw it. The slime eats it when they touch.
 
-enum Kind { APPLE, COOKIE, CANDY, BERRY }
+signal released  # You let go of it.
 
-const NAMES: PackedStringArray = ["Apple", "Cookie", "Candy", "Rainbow Berry"]
+enum Kind { APPLE, COOKIE, CANDY, BERRY, SUGAR_CUBE }
+
+const NAMES: PackedStringArray = ["Apple", "Cookie", "Candy", "Rainbow Berry", "Sugar Cube"]
 ## What each snack does to the slime's stats.
 const EFFECTS := [
 	{"full": 22.0, "happy": 4.0, "energy": 3.0},
 	{"full": 16.0, "happy": 9.0, "energy": 2.0},
 	{"full": 6.0, "happy": 12.0, "energy": 22.0},
 	{"full": 8.0, "happy": 8.0, "energy": 5.0},
+	{"full": 4.0, "happy": 10.0, "energy": 6.0},  # And it turns into a cube for a while.
 ]
 const BASE_RADIUS := 10.0
 const GRAVITY := 1800.0
-const LIFETIME := 90.0  # Seconds an untouched snack waits before fading away.
+const LIFETIME := 90.0  # Seconds a dropped snack lies untouched before fading away.
 
 var kind := Kind.APPLE
 var ui := 1.0
@@ -25,6 +29,8 @@ var spin := 0.0
 var ang := 0.0
 var held := false
 var eaten := false
+## Hangs where it appeared, bobbing gently, until you first pick it up.
+var frozen := false
 
 var _age := 0.0
 var _rest := 0.0
@@ -39,7 +45,7 @@ var radius: float:
 func _process(delta: float) -> void:
 	delta = minf(delta, 0.05)
 	_age += delta
-	if not held:
+	if not held and not frozen:  # One still hanging there waits for you as long as it takes.
 		_rest += delta
 		_move(delta)
 	if _rest > LIFETIME:
@@ -75,9 +81,20 @@ func _move(delta: float) -> void:
 		vel.y = absf(vel.y) * 0.5
 
 
+## Whether it's on the move (falling, rolling, carried), rather than lying
+## still or hanging where it appeared.
+func is_moving() -> bool:
+	if held:
+		return true
+	if frozen:
+		return false
+	return vel.length_squared() > 4.0 or position.y + radius < world.end.y - 0.5
+
+
 func grab(at: Vector2) -> void:
 	_grab_off = position - at
 	held = true
+	frozen = false
 	vel = Vector2.ZERO
 	_rest = 0.0
 	_fade = 1.0
@@ -94,6 +111,7 @@ func release(mouse_vel: Vector2) -> void:
 	vel = mouse_vel.limit_length(2200.0)
 	spin = clampf(mouse_vel.x * 0.01, -12.0, 12.0)
 	_rest = 0.0
+	released.emit()
 
 
 func consume() -> void:
@@ -111,7 +129,8 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 func _draw() -> void:
 	var pop := minf(_age * 5.0, 1.0)
 	var s := 0.3 + 0.7 * pop + sin(pop * PI) * 0.3
-	draw_food(self, kind, Vector2.ZERO, radius * s, ang, Color(1, 1, 1, _fade))
+	var bob := Vector2(0.0, sin(_age * 2.6) * 2.5 * ui) if frozen else Vector2.ZERO
+	draw_food(self, kind, bob, radius * s, ang, Color(1, 1, 1, _fade))
 
 
 ## Draws a snack of any kind. Also used for the snacks inside the slime's
@@ -127,6 +146,8 @@ static func draw_food(ci: CanvasItem, k: int, c: Vector2, r: float, rot: float, 
 			_candy(ci, r, mod)
 		Kind.BERRY:
 			_berry(ci, r, mod)
+		Kind.SUGAR_CUBE:
+			_sugar_cube(ci, r, mod)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -180,3 +201,27 @@ static func _berry(ci: CanvasItem, r: float, m: Color) -> void:
 		ci.draw_circle(p * r, r * 0.07, Color(1, 1, 1, 0.7) * m)
 	ci.draw_colored_polygon(Shapes.star(Vector2(0, -r * 0.95), r * 0.45, r * 0.18, 5), Color(0.35, 0.72, 0.36) * m)
 	ci.draw_colored_polygon(Shapes.star(Vector2(-r * 0.4, -r * 0.35), r * 0.3, r * 0.08, 4), Color(1, 1, 1, 0.95) * m)
+
+
+## A little sugar cube, seen from above a corner: three faces, sparkly grains.
+static func _sugar_cube(ci: CanvasItem, r: float, m: Color) -> void:
+	var o := maxf(1.2, r * 0.13)
+	var w := r * 0.9  # Half the width of the outline hexagon.
+	var top := Vector2(0.0, -r)
+	var mid := Vector2.ZERO
+	var bottom := Vector2(0.0, r)
+	var tl := Vector2(-w, -r * 0.5)
+	var tr := Vector2(w, -r * 0.5)
+	var bl := Vector2(-w, r * 0.5)
+	var br := Vector2(w, r * 0.5)
+	var hexagon := PackedVector2Array([top, tr, br, bottom, bl, tl])
+	var grown := PackedVector2Array()
+	for p in hexagon:
+		grown.append(p * (1.0 + o / r))
+	ci.draw_colored_polygon(grown, Color(0.52, 0.55, 0.7) * m)
+	ci.draw_colored_polygon(PackedVector2Array([top, tr, mid, tl]), Color(1.0, 1.0, 1.0) * m)
+	ci.draw_colored_polygon(PackedVector2Array([tl, mid, bottom, bl]), Color(0.88, 0.9, 0.97) * m)
+	ci.draw_colored_polygon(PackedVector2Array([mid, tr, br, bottom]), Color(0.77, 0.8, 0.92) * m)
+	for g: Vector2 in [Vector2(-0.3, -0.55), Vector2(0.25, -0.62), Vector2(-0.55, 0.15), Vector2(-0.3, 0.55), Vector2(0.45, 0.1), Vector2(0.3, 0.5)]:
+		ci.draw_rect(Rect2(g * r - Vector2.ONE * r * 0.06, Vector2.ONE * r * 0.12), Color(0.68, 0.72, 0.86) * m)
+	ci.draw_colored_polygon(Shapes.star(Vector2(r * 0.55, -r * 0.8), r * 0.32, r * 0.08, 4), Color(1, 1, 1, 0.95) * m)
