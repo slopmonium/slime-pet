@@ -1,0 +1,119 @@
+# Player's guide
+
+Everything your slime can do, and how to look after it. For the short version, see the [README](../README.md).
+
+## Interacting
+
+| Do this | What happens |
+| --- | --- |
+| **Rub** the cursor back and forth over it | Petting. The jelly ripples under your cursor, then hearts, blushing, and happiness goes up |
+| **Hover** over it | A card with its mood, happiness, fullness and energy |
+| **Click** it | A poke. It dents under your click and giggles, or wakes up if asleep |
+| **Drag** it | Pick it up by the scruff. It dangles and swings below the cursor. Fling it and it splats off the screen edges (too hard and it gets dizzy). Carry it onto another monitor and it moves there |
+| **Click a bubble** it blew | Pop! |
+| **Drag its ball** | Pick it up and throw it. The slime watches you hold it, then chases after it |
+| **Right-click** it | The menu: Feed, Pet, Nap, Color, Hat Shop, Size, Theme, Quality, Always on top, Move to next screen, Quit |
+
+## Snacks
+
+*Feed ▸ Apple / Cookie / Candy / Rainbow Berry / Sugar Cube* puts a snack in the air near the slime, where it hangs, bobbing gently, until you pick it up, however long that takes. The slime looks at it and, if it's hungry for it, asks for it with a thought bubble, but waits for you. Once you let go, the snack drops, and the slime hops over and gobbles it up. You can watch the snack dissolve inside its belly. You can also drag a snack around, toss it at the slime, or hold it up in the air and watch the slime jump for it.
+
+- 🍎 **Apple:** filling.
+- 🍪 **Cookie:** filling, makes it happier.
+- 🍬 **Candy:** a sugar rush. Lots of energy, and extra-bouncy hopping and dancing for a while.
+- 🫐 **Rainbow Berry:** changes its color!
+
+When it's stuffed it turns down apples and cookies, but there's always room for dessert (candy and berries).
+
+**Sugar Cube:** eating one turns the slime into a jelly cube for 30 seconds, with a blocky pixel-art face and a checked surface. It still squishes, hops and dangles like a cube of jelly, then sparkles back into its usual shape. Another sugar cube restarts the 30 seconds.
+
+## Hats
+
+*Hat Shop…* opens a little shop window with every hat on a turning slime head. Click one and the slime puts it on (click *No Hat* to take it off). It keeps wearing it between runs. The hats are 3D, like the slime, and sit on its head as it's drawn, so they ride every squash, tilt and turn. They're not glued on: a hat hops up off the head when the slime lands, tips and rocks back when it's jerked about, and leans downhill when it's tilted. The stiff hats stay solid. The soft ones (both witch hats and the sprout) are jelly like the slime: the whole hat sways as the head moves, squashes when it lands and stretches when it leaps, and their floppy parts flop and swing back slowly, at about the slime's own wobble.
+
+- 🤠 **Cowboy Hat:** stiff felt, with a wide brim curled up at the sides.
+- 🎩 **Top Hat:** stiff, tall and dapper.
+- 🧙 **Witch Hat:** a big, floppy brim that drapes and flaps, and a tall, crooked crown that sways and flops over.
+- 🪄 **Pale Witch Hat:** weathered and pale, with a rumpled crown whose top flops over so the tip hangs, a silver vine band, and a broad, dark-lined brim, well past the slime's sides, that sags at the sides, drapes over the head and flaps as it moves.
+- 🌱 **Sprout:** a seedling growing out of its head, with a stout stem and two long leaves that droop and flap.
+- 🥳 **Party Hat:** a striped cone with a springy pom-pom.
+- 👑 **Royal Crown:** gold points, pearls and gems.
+- 🧶 **Beanie:** knitted, with a ribbed cuff and a bouncy pom-pom.
+- 🚁 **Propeller Cap:** the propeller turns slowly, and spins up when the slime zooms around.
+
+## Things it does on its own
+
+What it picks depends on its mood and energy.
+
+| | |
+| --- | --- |
+| 🎵 **Dance** | Bops to a beat, swaying side to side and humming music notes (only when it's happy) |
+| 🫧 **Blow bubbles** | Puffs its cheeks, blows soap bubbles and watches them float off. Click them to pop them |
+| 🫠 **Melt** | Relaxes into a puddle for a few seconds, then pops back into shape (poke it to hurry it up) |
+| 🙆 **Stretch** | Reaches up as tall as it can, wiggles, and flops back down. Sometimes with a yawn |
+| 🌀 **Twirl** | A little hop with a full 3D spin |
+| 🏀 **Boing** | Bounces in place, higher each time |
+| 🐾 **Pounce** | Crouches, wiggles its bottom with a determined look... and pounces at your cursor |
+| 👀 **Peek around** | Turns to look one way, then the other |
+| ⚽ **Play ball** | Pops a beach ball out of the top of its head, then hops after it, bounces it off its head and kicks it around |
+| 💦 **Shake off** | Shakes itself like a wet dog, flinging droplets everywhere |
+| 🐌 **Slither** | Flattens out and inches along the floor like a slug, turning back at the walls |
+
+**The ball** is yours to play with too: drag it, throw it at the slime and it bounces off the jelly. It doesn't hang around forever. It fades away after 25 seconds with nobody touching it, or after 90 seconds without *you* touching it, however much the slime plays with it. While a ball is lying around, the slime keeps an eye on it and is much more likely to go and play with it.
+
+It also still wanders around, comes over to say hi to your cursor, and does happy wiggles.
+
+## Care
+
+Fullness lasts about 3 hours and energy about 40 minutes awake. When energy runs low the slime falls asleep for a few minutes on its own. A thought bubble shows what it wants. It also **grows a little with every snack**, up to 1.5× its starting size. Everything is saved, and it never starves while the app is closed: stats stop dropping at a floor, and it greets you when you come back.
+
+**It calms down when you're busy.** After 15 seconds without you touching it (a click, a drag, petting, feeding, popping a bubble or using its menu), it gradually gets less restless. The time between its idle activities and thought bubbles stretches out exponentially, by half again every 45 seconds, until it's doing things about a tenth as often. Interact with it and it's straight back to full energy. Blinking, breathing and looking around never slow down, so it still looks alive.
+
+## Monitors, high DPI and dark mode
+
+- **Several monitors:** carry the slime off the edge of one monitor onto the next and it moves there, wherever your display settings put that monitor (beside, above, below). *Move to next screen* also works, going left to right. It remembers which monitor it was on by where that monitor sits, so it finds it again after monitors are plugged in or out. If its monitor is unplugged, it moves to the nearest one left.
+- **High DPI:** it follows your display scaling (125%, 150%, 200%, Retina...), so it, its bubbles and its menu are the same size and stay sharp on every monitor. Carry it onto a monitor with a different scale and it smoothly resizes as it arrives. The *Size* menu works on top of that.
+- **Dark mode:** the speech and thought bubbles, the stats card and the menu go dark when your system is set to dark mode, and switch as soon as you change it. *Theme ▸ Light / Dark* overrides it.
+
+## Graphics quality
+
+*Quality* in the menu sets how hard your graphics card works. Below High, the frame rate drops once things have been calm for a moment and jumps straight back as soon as anything happens. Calm means the slime sitting or sleeping, nothing in your hand, the cursor off it, no ball out, and no snack falling or rolling (one hanging in the air waiting for you counts as calm).
+
+| Quality | Edges | Mesh | Frames per second | When calm |
+| --- | --- | --- | --- | --- |
+| High | Smoothest (4× multisampling) | Full | 60 | 60 |
+| Medium (default) | Smooth (2×) | Full | 60 | 30 |
+| Low | Smooth (2×) | A quarter of the points | 30 | 20 |
+
+## The web version
+
+Every release also goes up on GitHub Pages: https://slopmonium.github.io/slime-pet/. It runs in any recent desktop or mobile browser with WebGL 2 (Chrome, Edge, Firefox, Safari 15+). A browser can't put a window on your real desktop, so the page draws a small one: a wallpaper, a couple of app windows and a taskbar, with the slime hopping along the top of the taskbar. It follows your browser's dark mode (it gets a night sky) and resizes with the page.
+
+Everything works as on the desktop, except:
+
+- **On a phone or tablet:** drag, throw and tap work the same. **Touch and hold** (anywhere) and let go for the menu. There's no hovering on a touchscreen, so pet it with *Pet* from the menu, and the stats card doesn't show.
+- No *Always on top*, *Move to next screen* or *Quit* (close the tab), and no click-through.
+- Its stats are saved in the browser (IndexedDB), when you switch away from the tab and every 30 seconds.
+- The UI's light/dark mode is read when the page loads. The page's wallpaper switches straight away, but the slime's bubbles and menu only catch up on a reload (or pick *Theme* in the menu).
+
+## Platform notes
+
+- **Linux (X11):** transparency needs a compositor (every mainstream desktop has one); without it the background is black. Dark mode is read through the XDG desktop portal (part of GNOME, KDE and most desktops).
+- **Linux (Wayland):** runs through XWayland, because Godot's native Wayland driver doesn't support click-through yet. With fractional scaling, how sharp it looks depends on whether your compositor lets X11 apps scale themselves (GNOME: `xwayland-native-scaling`; KDE: *Apply scaling themselves*).
+- **Windows:** to have your slime there every time you log in, put it in your Startup folder (`Win+R` → `shell:startup`).
+
+## Your save file
+
+The save file lives in Godot's user folder:
+- Windows: `%APPDATA%\Godot\app_userdata\Slime Buddy\`
+- macOS: `~/Library/Application Support/Godot/app_userdata/Slime Buddy/`
+- Linux: `~/.local/share/godot/app_userdata/Slime Buddy/`
+
+Delete it to start over with a brand-new slime.
+
+## Known limitations
+
+- It walks along the bottom of the screen, not on top of other windows: Godot can't see where other apps' windows are without a native plugin.
+- It shows up in the taskbar / Alt-Tab like any other app.
+- It lives on one monitor at a time. You can carry it across, but while it's halfway across, the part over the other monitor isn't drawn (one window can only cover one monitor). It doesn't hop or get thrown across on its own: the screen edges are still walls.
+- On Linux (X11) there is one UI scale for the whole desktop, as X11 has no per-monitor scaling.

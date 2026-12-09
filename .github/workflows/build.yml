@@ -86,7 +86,7 @@ jobs:
       - name: Compare with the committed profile
         run: |
           if ! git diff --exit-code build/slime.gdbuild; then
-            echo "::error file=build/slime.gdbuild::The project uses engine classes that build/slime.gdbuild leaves out (or no longer needs some it keeps). Regenerate it as described in the README and commit it."
+            echo "::error file=build/slime.gdbuild::The project uses engine classes that build/slime.gdbuild leaves out (or no longer needs some it keeps). Regenerate it as described in docs/building.md and commit it."
             exit 1
           fi
 

@@ -1,0 +1,98 @@
+# How it works
+
+A tour of the code: the transparent window trick, the soft-body slime, the hats, and where everything lives. To change how the slime behaves, see [Tweaking](tweaking.md).
+
+## The window
+
+Godot can't draw outside its own window, so the trick is to make the window the whole screen and then make most of it "not there":
+
+1. **The window** is borderless, transparent (`display/window/size/transparent` plus per-pixel transparency), always on top, and sized to the screen's *usable* area, so the slime's floor is the top of your taskbar or dock (`scripts/app/desktop_window.gd`).
+2. **Click-through:** every frame, `scripts/app/click_through.gd` collects a shape for everything on screen (slime, snacks, ball, speech bubbles, particles) and passes it to `Window.mouse_passthrough_polygon`. The OS only sends mouse events inside that polygon to the window. Everywhere else, clicks reach the app underneath.
+3. **One polygon, many things:** the OS takes a single polygon. `scripts/app/passthrough.gd` merges overlapping shapes, then joins separate ones with zero-width "bridges" (out along a line and back along the same line, which adds no area).
+4. **On Windows** that polygon also *clips drawing* (Godot uses `SetWindowRgn`), which is why bubbles and particles are included in it too.
+5. **While you drag**, the whole window takes the mouse, so a fast flick can't escape the shape and drop the slime.
+6. The slime's eyes follow your cursor anywhere on screen because it reads the global mouse position (`DisplayServer.mouse_get_position()`) rather than waiting for mouse events.
+
+## Monitors, scaling and dark mode
+
+- **Monitor layout** (`scripts/app/monitor_layout.gd`): each monitor's rectangle on the desktop, its usable area and its UI scale, re-read every 2 seconds so changes (resolution, scaling, taskbar, monitors plugged in, unplugged or rearranged) are followed.
+- **Crossing monitors:** a window can only sit on one monitor, so the window moves instead. While you hold the slime, its collision box covers every monitor's area rather than just the window's, so it can be pulled past the edge. As soon as the cursor is over another monitor, `main.gd` asks `desktop_window.gd` to move the window there, and everything placed in window pixels (the slime's particles, snacks, particles, the hand) is shifted by the window's movement, so nothing jumps on the desktop. The slime's size then eases to the new monitor's scale.
+- **UI scale** (`scripts/app/display_scale.gd`) follows the OS's setting. On **Windows** that's per monitor (its effective DPI). Godot only declares itself *system* DPI aware, which would make Windows blur the window on monitors with a different scale, so CI patches the exported `.exe`'s manifest to *per-monitor (v2)* DPI aware ([`build/windows-dpi-manifest.py`](../build/windows-dpi-manifest.py)). On **macOS**, Godot measures every screen in pixels of the sharpest one, so one scale fits all. **X11** has one setting for the whole desktop: `GDK_SCALE` or `QT_SCALE_FACTOR` if set, else `Xft.dpi` (read with `xrdb`), else a guess from the monitor's pixel density.
+- **Dark mode** (`scripts/app/appearance.gd`, colours in `scripts/util/ui_palette.gd`): `DisplayServer.is_dark_mode()`, with Godot's theme-change callback plus a re-check every 2 seconds. The menu's checkmarks and arrows are small SVGs rendered at the monitor's scale in the current palette, so they stay sharp.
+
+## The 3D slime
+
+- **Only the slime is 3D, and only where it is:** the window itself draws only 2D. The slime is rendered off-screen on a small *stage* that follows it around (`scripts/util/stage_3d.gd`). The stage is its own viewport, a little bigger than the slime, with an orthographic camera set up so that one 3D unit is exactly one screen pixel (3D *y* points up, screen *y* points down). Its picture is drawn into the window on whole pixels, behind the snacks, particles and bubbles, which are 2D. This saves the GPU from clearing, multisampling and resolving a screen-sized 3D buffer every frame. In a test on a 1920×1080 screen with Mesa's software renderer (llvmpipe), GPU time per frame went from 23 ms to 8 ms at the same quality (4 ms on *Low*).
+- **Soft body** (`scripts/slime/soft_body.gd`): the slime's body is 72 particles spread over its surface, held together by **shape matching** (Müller et al., 2005). Every physics step it finds the rotation, plus a little volume-preserving stretch, that best fits the particles to their rest shape. Then it pulls each particle part of the way back toward where that fit says it belongs. Each particle bumps into the floor and screen edges on its own, so landings, wall splats and dangling all come out of the simulation. It runs at a fixed 120 Hz and costs about 0.1 ms per frame.
+  - A spring-damper on each particle's distance from its goal makes wobbles settle.
+  - A strain limit stops a wild shake from pulling it into a noodle.
+  - The body rights itself faster when it tips forward or back than when it tips sideways, so it swings when you shake it but keeps its face toward you.
+- **Behavior moves it only through physics:** a hop is a kick of velocity. Squash, stretch, lean, puffing up and melting change the *target shape* the jelly tries to hold. Turning and twirling change which way it wants to face.
+- **Rendering** (`shaders/`):
+  - `slime_deform.gdshaderinc` bends a smooth mesh of the rest shape (2,562 vertices) to follow the particles. Each vertex moves by a smoothly weighted blend of the nearby particles' offsets. Its normal is bent by the same blend's derivative, so the lighting follows the squish.
+  - `slime_body.gdshader` paints it to look like the 2D cartoon, using flat cartoon colors rather than realistic lighting. It has a soft light patch, a darker bottom, a glow along the lower edge, and crisp glossy highlights that stay fixed to the "light" as the body turns.
+  - `slime_outline.gdshader` is the dark outline: the same bent mesh pushed outward and drawn inside-out, so only a rim shows around the edge.
+  - `blob_shadow.gdshader` is the soft shadow on the floor, drawn in 2D (`scripts/util/blob_shadow.gd`).
+- **Face and belly:** they're drawn with ordinary 2D drawing calls into a small off-screen texture (a `SubViewport`, `scripts/slime/slime_view.gd`). The body shader wraps that texture onto the front of the slime, so the face squashes, stretches and turns with the body. When it peeks to the side, its face really goes around the side.
+
+## Hats
+
+- **Where a hat sits** (`scripts/slime/slime_hat.gd`): every frame it finds four points around the head (left, right, front, back) at the height where the hat's band goes, bent exactly as the mesh is drawn (`SlimeView.surface_world()`, the vertex shader's bending done on the CPU for four points). They give the hat's *seat*: where it is, which way is up and which way it faces. The seat rises if the top of the head stretches higher (so the head never pokes through), and it can't tip far toward or away from you (you'd be looking into the hat). A hat worn at an angle rests on the low edge of its band, not its middle, so it never sinks into the head.
+- **How it moves** (`scripts/hats/hat_rig.gd`): the hat rests on the seat but isn't glued to it. It lifts off when the head drops away faster than gravity (the bounce after a landing), then a spring settles it back. It tilts with a lag, driven by the head's jerks and by gravity, and rocks back. A soft hat (`soft`, set in its design) is jelly as well: two damped springs, pushed by how the head speeds up and slows down, give its top's sway and how squashed it is, at 3 and 4 Hz (the slime's body wobbles at 5). The shaders bend the whole mesh by them, the band staying put. This runs at a fixed 120 Hz, with the seat moving smoothly between frames.
+- **Soft parts** (`scripts/hats/hat_part.gd`): brims, the witch's crown, pom-poms and leaves are trees of nodes. Some nodes are pinned to the hat. Like the slime's own jelly, every other node has a damped spring pulling it back to its spot on the hat, set by how fast it wobbles: its stiffness picks 2 to 5 Hz, never faster than the slime, so parts sway and flop instead of buzzing. Each node's spring pulls toward its own spot on the hat rather than off its parent, so sagging tips don't drag the rest down. The springs hold the shape up against gravity only as far as the hat feels its weight: sitting still it looks as designed, in the air (where everything falls together) a brim doesn't flip up, and on landing it flops down. A firm part (the cowboy hat's brim) doesn't wobble at all: its nodes start each step on their spots and only give way where the head pushes into them. Each node also keeps its distance from its parent, and brims are rings of spokes with links around each ring, so they move like cloth; those are solved with **position-based dynamics** (Müller et al., 2007). Each node's turn (which bends the mesh) is built on its parent's, so a curved crown doesn't twist flat however it's swung, and no joint bends more than about 45° from rest, so a whipped tip can't fold back on itself. Nodes are pushed out of the slime's body (`scripts/hats/hat_body.gd`), so a brim drapes over the head instead of sinking into it. The body's shape is fitted each frame through the middle of its sides and the top of its head as they're drawn. It's an ellipsoid over the gumdrop's dome, squashing and stretching with it, and squares off into a rounded box when the slime is a cube, so brims clear its corners. Once a hat has been still for half a second its parts stop simulating and ride along rigidly, and a jolt or quick turn of the head wakes them, so a resting hat costs next to nothing.
+- **Drawing** (`shaders/hat*.gdshader*`): each hat is one mesh (`scripts/hats/hat_mesh.gd`, built from surfaces of revolution, bent into shape). Each vertex follows up to four of the rig's nodes by weight (*linear blend skinning*, done in the vertex shader from uniform arrays). A soft hat's jelly then bends it in hat space: the higher up, the further it sways, and a squash lowers it and bulges it out. The hat is drawn on the slime's 3D stage, so the two hide each other where they should. It's drawn in the same cartoon style, with a soft light/shade edge, a glint on shiny things and an inside-out outline.
+- **The shop** (`scripts/app/hat_shop.gd`, `scripts/hats/hat_showcase.gd`): on the desktop it's a normal window of its own; in a browser it floats inside the page, and a tap outside it closes it. It fits the screen: as many cards to a row as fit (two to five, shrinking them a little if that fits one more), and if they're still too tall it scrolls (drag it or use the mouse wheel). A card is picked when you let go of it without dragging, so scrolling on a phone doesn't pick one. All the hats are drawn by one small 3D stage, each on its own turning, bobbing slime head, and the shop draws that picture over its cards.
+
+## Rendering and frame rate
+
+The renderer is *Compatibility* (OpenGL), which is the most reliable for transparent windows and the lightest on your GPU. The frame rate is at most 60, lower while all is calm (`scripts/app/frame_pacer.gd`, see [Graphics quality](guide.md#graphics-quality)), and the project doesn't stop your screen from sleeping.
+
+## Files
+
+| File | What's in it |
+| --- | --- |
+| `scripts/main.gd` | The composition root: creates the parts below and wires their signals together. Holds no game logic |
+| **`scripts/app/`** | **The desktop-pet shell** |
+| `desktop_window.gd` | Transparent window on one monitor, moving between monitors, following changes to them, always-on-top; signals `world_changed` |
+| `browser_window.gd` | The same for the web version: the window is the canvas, which the page sizes to fit above its taskbar |
+| `monitor_layout.gd`, `display_scale.gd` | Where the monitors are and their usable areas; each one's UI scale |
+| `appearance.gd` | Light or dark UI, following the OS (or the *Theme* menu) |
+| `click_through.gd` | Collects shapes from everything clickable and updates the OS click-through polygon each frame |
+| `passthrough.gd` | Merges those shapes into the single click-through polygon |
+| `hand.gd` | The mouse (and touch): pokes, drags, petting, bubble pops, right-click or touch and hold; signals `touched` on every interaction |
+| `context_menu.gd` | The right-click menu. Only emits signals (`feed_chosen`, `color_chosen`, …) |
+| `hat_shop.gd` | The hat shop window: a card for each hat; signals `hat_chosen` |
+| `settings.gd`, `save_store.gd` | Size/screen/on-top/theme/quality settings, and saving/loading them with the pet |
+| `frame_pacer.gd` | Sets the frame rate: full while anything is busy (it's given checks to ask), lower once all has been calm for a moment |
+| `slime_effects.gd` | Listens to the slime's signals (landed, ate, hummed…) and spawns particles. The slime never touches particles itself |
+| **`scripts/slime/`** | **The slime** |
+| `slime.gd` | `Slime`: a facade. Owns the parts below, runs them in order each frame, and is the only thing the outside world talks to |
+| `body.gd` | Position, bounds, landing/wall contacts, squash and lean goals; drives the soft body |
+| `soft_body.gd` | The jelly physics (shape-matching soft body) |
+| `slime_shape.gd`, `slime_view.gd` | The rest shape and mesh, and the cube it can turn into; drawing the mesh and outline (on a 3D stage), the shadow and the face/belly texture |
+| `needs.gd`, `feelings.gd`, `speech.gd`, `belly.gd` | Stats; short-lived emotions and blinking; speech/thought bubbles; snacks digesting inside |
+| `attention.gd` | How long since you last interacted, and the resulting pace for idle behaviour (the falloff) |
+| `brain.gd`, `states/` | The behaviour state machine (State pattern): idle, crouch, air, held, sleep, activity |
+| `activities/` | One file per idle activity (Strategy pattern), plus `catalog.gd`, which picks one by weight |
+| `gaze.gd`, `appetite.gd`, `mood.gd` | Where it looks; spotting and eating food; its mood text and face |
+| `form.gd` | Which shape it's in: its own, or (for a while after a sugar cube) a cube |
+| `slime_hat.gd` | The hat it's wearing: where it sits on the head, its hit area, and handing it to the view |
+| `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech bubble and stats card |
+| **`scripts/hats/`** | **Hats** |
+| `hat_catalog.gd`, `designs/` | Every hat (one file each, extending `HatDesign` in `hat_design.gd`): name, where it sits, its parts and its mesh |
+| `hat_rig.gd`, `hat_part.gd`, `hat_body.gd` | A hat's physics: sitting on the head (lift and tilt), its soft parts, and the body they stay out of |
+| `hat_mesh.gd`, `hat_model.gd` | Building a hat's mesh; drawing it, bent by its rig |
+| `hat_showcase.gd` | The shop's pictures: every hat on a little turning head, on one 3D stage |
+| **`scripts/world/`** | **Things around the slime** |
+| `pantry.gd`, `food.gd` | The snacks on screen; one snack's physics, drawing and stats |
+| `toybox.gd`, `ball.gd` | The slime's ball (at most one); the ball's physics, drawing, dragging and fading away |
+| `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles |
+| `scripts/util/shapes.gd` | Small polygon helpers |
+| `scripts/util/ui_palette.gd` | The UI's light and dark colours |
+| `scripts/util/render_quality.gd` | The *Quality* presets: multisampling, mesh detail, frame rates |
+| `scripts/util/stage_3d.gd` | A small 3D scene drawn into the 2D window, covering just the rectangle it's given |
+| `scripts/util/blob_shadow.gd` | A soft shadow ellipse |
+| `shaders/*.gdshader*` | Mesh bending, cartoon shading, outline, shadow; hats (skinning, shading, outline) |
+| `build/` | How the release builds are made (see [Building](building.md)). Godot ignores this folder |
+| `web/shell.html` | The web version's page: the pretend desktop, laying out the game's canvas above the taskbar, the loading screen, and starting the game |
+| `export_presets.cfg` | Export settings for Linux, Windows, macOS and the web |
