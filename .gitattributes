@@ -1,0 +1,3 @@
+# Normalize line endings to LF everywhere, including Windows checkouts: the
+# build scripts and build/versions.env are read by bash.
+* text=auto eol=lf

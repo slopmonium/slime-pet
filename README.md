@@ -108,6 +108,8 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `scripts/fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles |
 | `scripts/passthrough.gd` | Builds the single click-through polygon |
 | `scripts/shapes.gd` | Small polygon helpers |
+| `build/` | How the release builds are made (see [Exporting](#exporting)). Godot ignores this folder |
+| `export_presets.cfg` | Export settings for Linux, Windows and macOS |
 
 ### Tweaking
 
@@ -133,11 +135,64 @@ Delete it to start over with a brand-new slime.
 
 ## Exporting
 
-1. In Godot: **Editor ▸ Manage Export Templates ▸ Download and Install**.
-2. **Project ▸ Export ▸ Add…** and pick your platform (Windows Desktop, macOS or Linux).
-3. Click **Export Project**, untick **Export With Debug**, and save it somewhere.
+### Ready-made builds
 
-On Windows you get a `.exe` you can drop into your Startup folder (`Win+R` → `shell:startup`) so your slime is there every time you log in.
+Every push to `main` builds the game for Linux, Windows and macOS on GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)); the builds are attached to each run as artifacts. Pushing a tag like `v1.0.0` also publishes them as a GitHub release, with a `SHA256SUMS.txt` and [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) you can check with `gh attestation verify <file> --repo slopmonium/slime-pet`.
+
+| Download | Run it |
+| --- | --- |
+| `slime-buddy-linux-x86_64.tar.gz` | Unpack and run `slime-buddy.x86_64` |
+| `slime-buddy-windows-x86_64.zip` | Unpack and run `slime-buddy.exe`. It isn't code-signed, so SmartScreen may ask first (**More info ▸ Run anyway**). Drop it in your Startup folder (`Win+R` → `shell:startup`) to have your slime there every time you log in |
+| `slime-buddy-macos-universal.zip` | Unpack and open `Slime Buddy.app` (Apple silicon and Intel). It's ad-hoc signed but not notarized, so the first time, right-click it and choose **Open** (or run `xattr -dr com.apple.quarantine "Slime Buddy.app"`) |
+
+Each is a single executable (an app bundle on macOS) with the game packed inside. The Linux one is about 19 MB.
+
+### Exporting from the editor
+
+`export_presets.cfg` points each platform at a custom export template in `build/templates/` (see below). To export with Godot's standard templates instead, install them (**Editor ▸ Manage Export Templates ▸ Download and Install**), then in **Project ▸ Export** clear the preset's **Custom Template ▸ Release** field and click **Export Project** (untick **Export With Debug**).
+
+### How the builds are made small
+
+A normal Godot export template contains the whole engine: Vulkan, physics, navigation, audio, video, XR, networking and hundreds of node types. The pet uses very little of that, so CI compiles its own templates from Godot's source with everything else left out:
+
+- [`build/custom.py`](build/custom.py): the SCons build options. Size-optimised with link-time optimisation; only the OpenGL (Compatibility) renderer; no physics, navigation, XR, audio, gamepads or Wayland; only the GDScript, font, simple text and SVG modules.
+- [`build/slime.gdbuild`](build/slime.gdbuild): a Godot [build profile](https://docs.godotengine.org/en/stable/contributing/development/compiling/optimizing_for_size.html) listing the engine classes the game never uses (about 260 class trees), so they aren't compiled in. It's generated from the project by [`build/detect_classes.gd`](build/detect_classes.gd), which works like the editor's **Project ▸ Tools ▸ Engine Compilation Configuration Editor ▸ Detect from Project** but keeps a class whenever in doubt.
+- Imported textures are stored as PNG rather than WebP (`rendering/textures/lossless_compression/force_png`), so the WebP module can stay out. The SVG module stays in: the right-click menu's arrows and checkmarks are SVG icons drawn at startup, and it only costs about 140 KB.
+
+The result: the Linux build is about 19 MB, where Godot's standard Linux template alone is 73 MB.
+
+**If you change the code to use an engine class the game didn't use before** (a new node type, say), regenerate the profile and commit it; CI fails until you do:
+
+```sh
+godot --headless --path . --import
+godot --headless --path . --script res://build/detect_classes.gd -- build/slime.gdbuild
+```
+
+If you start using a whole feature that `custom.py` switches off (physics, sound...), turn it back on there.
+
+### Building the templates yourself
+
+You need Python 3.9+, Git, and your platform's compiler: GCC on Linux, Visual Studio (C++ workload) on Windows (run the script from Git Bash), or Xcode on macOS. Then:
+
+```sh
+python -m pip install --require-hashes --only-binary :all: --no-deps -r build/requirements.txt
+build/build-template.sh linuxbsd ../godot-build build/templates   # or windows, or macos
+godot --headless --path . --export-release Linux dist/linux/slime-buddy.x86_64
+```
+
+The script fetches Godot's source at the exact commit pinned in [`build/versions.env`](build/versions.env) and builds it with the two files above. With so little to compile, the Linux template builds in about 4 minutes on 4 cores.
+
+### Supply chain
+
+The pipeline downloads as little as possible, and pins everything it does download:
+
+- Godot's source is fetched by commit id (the one the `4.7.2-stable` tag points to), not by tag or branch name, and checked after checkout.
+- The official Godot editor used for exporting is checked against the SHA-512 from the release's `SHA512-SUMS.txt`.
+- SCons is the only Python package, installed with `--require-hashes --only-binary :all: --no-deps` from a wheel pinned by SHA-256.
+- No third-party GitHub Actions: only GitHub's own (`actions/*`), each pinned to a full commit SHA. Dependabot proposes updates after a 7-day cooldown.
+- No prebuilt third-party SDKs: ANGLE, AccessKit, Vulkan/MoltenVK, D3D12 and SDL are all disabled rather than downloaded. Everything else compiled in comes from Godot's own source tree.
+- Workflow tokens are read-only except in the release job, checkouts don't keep credentials, no workflow runs on `pull_request_target`, and no untrusted text is expanded into shell commands.
+- Release builds (tags) compile the templates from scratch instead of using the CI cache.
 
 ## Known limitations
 

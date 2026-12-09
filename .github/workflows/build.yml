@@ -1,0 +1,245 @@
+# Builds Slime Buddy for Linux, Windows and macOS.
+#
+# 1. Checks build/slime.gdbuild (the list of engine classes left out of the
+#    templates) is up to date with the project.
+# 2. Builds size-minimised Godot export templates from source on each OS
+#    (build/build-template.sh, build/custom.py).
+# 3. Exports the game with the official Godot editor and those templates,
+#    and smoke-tests the Linux build.
+# 4. On a v* tag, publishes a GitHub release with checksums and build
+#    provenance attestations.
+#
+# Supply chain: only GitHub-owned actions, each pinned to a full commit SHA
+# (Dependabot keeps them current). Godot's source is fetched by commit id, the
+# Godot editor and SCons are checked against pinned hashes (build/versions.env,
+# build/requirements.txt), and nothing else is downloaded. Tag builds don't
+# use the template cache, so releases are built from scratch.
+
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+defaults:
+  run:
+    # Explicit bash runs with -eo pipefail, on every OS (Git Bash on Windows).
+    shell: bash
+
+jobs:
+  build-profile:
+    name: Check build profile
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get Godot editor
+        run: |
+          godot=$(bash build/get-godot-editor.sh "$RUNNER_TEMP/godot")
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+
+      - name: Regenerate build/slime.gdbuild
+        run: |
+          "$GODOT" --headless --path . --import
+          "$GODOT" --headless --path . --script res://build/detect_classes.gd -- build/slime.gdbuild
+
+      - name: Compare with the committed profile
+        run: |
+          if ! git diff --exit-code build/slime.gdbuild; then
+            echo "::error file=build/slime.gdbuild::The project uses engine classes that build/slime.gdbuild leaves out (or no longer needs some it keeps). Regenerate it as described in the README and commit it."
+            exit 1
+          fi
+
+  template:
+    name: Template (${{ matrix.platform }})
+    needs: build-profile
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest supported Ubuntu, for an old glibc baseline (as Godot's CI).
+          - platform: linuxbsd
+            os: ubuntu-22.04
+          - platform: windows
+            os: windows-2025
+          - platform: macos
+            os: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Restore template from cache
+        id: cache
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/templates
+          key: template-${{ matrix.platform }}-${{ matrix.os }}-${{ hashFiles('build/versions.env', 'build/requirements.txt', 'build/custom.py', 'build/slime.gdbuild', 'build/build-template.sh') }}
+
+      - name: Set up Python
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Install SCons
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          python -m pip install --disable-pip-version-check --require-hashes --only-binary :all: --no-deps -r build/requirements.txt
+
+      - name: Build template
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        # Godot's source goes next to the checkout, not in it.
+        run: bash build/build-template.sh "$PLATFORM" ../godot-build build/templates
+
+      - name: Save template to cache
+        if: ${{ steps.cache.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/templates
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Upload template
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: template-${{ matrix.platform }}
+          path: build/templates/
+          if-no-files-found: error
+          retention-days: 7
+
+  export:
+    name: Export
+    needs: template
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download templates
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: template-*
+          path: build/templates
+          merge-multiple: true
+
+      - name: Get Godot editor
+        run: |
+          godot=$(bash build/get-godot-editor.sh "$RUNNER_TEMP/godot")
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+
+      - name: Export
+        run: |
+          chmod +x build/templates/godot.linuxbsd.template_release.x86_64
+          mkdir -p dist/linux dist/windows dist/macos
+          "$GODOT" --headless --path . --import
+          "$GODOT" --headless --path . --export-release Linux dist/linux/slime-buddy.x86_64
+          "$GODOT" --headless --path . --export-release Windows dist/windows/slime-buddy.exe
+          "$GODOT" --headless --path . --export-release macOS dist/macos/slime-buddy-macos.zip
+          ls -l dist/*
+
+      - name: Smoke test (Linux)
+        run: |
+          # Runs the game for 240 frames without a display. Godot exits 0 even
+          # after script errors, so look for them in the output too.
+          timeout 120 dist/linux/slime-buddy.x86_64 --headless --quit-after 240 2>&1 | tee smoke.log
+          if grep -E "SCRIPT ERROR|^ERROR|Parse Error" smoke.log; then
+            echo "::error::The Linux build logged errors on startup."
+            exit 1
+          fi
+
+      - name: Package
+        run: |
+          mkdir -p packages
+          tar -C dist/linux -czf packages/slime-buddy-linux-x86_64.tar.gz slime-buddy.x86_64
+          (cd dist/windows && zip -q -X ../../packages/slime-buddy-windows-x86_64.zip slime-buddy.exe)
+          cp dist/macos/slime-buddy-macos.zip packages/slime-buddy-macos-universal.zip
+          (cd packages && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - name: Upload Linux build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: slime-buddy-linux-x86_64
+          path: packages/slime-buddy-linux-x86_64.tar.gz
+          if-no-files-found: error
+
+      - name: Upload Windows build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: slime-buddy-windows-x86_64
+          path: packages/slime-buddy-windows-x86_64.zip
+          if-no-files-found: error
+
+      - name: Upload macOS build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: slime-buddy-macos-universal
+          path: packages/slime-buddy-macos-universal.zip
+          if-no-files-found: error
+
+      - name: Upload release files
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: packages/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: export
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # Create the release.
+      id-token: write # Sign the provenance attestations...
+      attestations: write # ...and store them.
+    steps:
+      - name: Download release files
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: packages
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            packages/slime-buddy-linux-x86_64.tar.gz
+            packages/slime-buddy-windows-x86_64.zip
+            packages/slime-buddy-macos-universal.zip
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Slime Buddy $TAG" --generate-notes \
+            packages/slime-buddy-linux-x86_64.tar.gz \
+            packages/slime-buddy-windows-x86_64.zip \
+            packages/slime-buddy-macos-universal.zip \
+            packages/SHA256SUMS.txt

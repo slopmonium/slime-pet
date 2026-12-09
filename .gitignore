@@ -4,3 +4,7 @@
 !.godot/editor/
 .godot/editor/*
 !.godot/editor/project_metadata.cfg
+
+# Build outputs (see build/ and .github/workflows/build.yml).
+/build/templates/
+/dist/
