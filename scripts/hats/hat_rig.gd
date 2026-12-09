@@ -118,9 +118,9 @@ func shift(d: Vector3) -> void:
 	_pack()
 
 
-## Runs `delta` seconds with the head giving `seat`; `body` maps the unit
-## sphere onto the slime's body (parts stay out of it).
-func update(delta: float, seat: Transform3D, body: Transform3D) -> void:
+## Runs `delta` seconds with the head giving `seat`; parts stay out of the
+## slime's `body`.
+func update(delta: float, seat: Transform3D, body: HatBody) -> void:
 	scale = seat.basis.x.length()
 	if not _placed or seat.origin.distance_to(_seat.origin) > 400.0 * scale:
 		reset(seat)  # First time, or the slime was put somewhere else.
@@ -171,7 +171,7 @@ func _settle(delta: float, vel: Vector3) -> void:
 			p.freeze(_part_pose(p))
 
 
-func _step(h: float, seat: Transform3D, body: Transform3D) -> void:
+func _step(h: float, seat: Transform3D, body: HatBody) -> void:
 	var b := seat.basis.orthonormalized()
 	var up := b.y
 	# Lift: off the head only when it drops away faster than gravity.

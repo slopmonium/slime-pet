@@ -5,7 +5,7 @@ extends RefCounted
 
 ## A fresh design for each hat.
 static func all() -> Array[HatDesign]:
-	return [CowboyHat.new(), TopHat.new(), WitchHat.new(), Sprout.new(), PartyHat.new(), RoyalCrown.new(), Beanie.new(), PropellerCap.new()]
+	return [CowboyHat.new(), TopHat.new(), WitchHat.new(), PaleWitchHat.new(), Sprout.new(), PartyHat.new(), RoyalCrown.new(), Beanie.new(), PropellerCap.new()]
 
 
 ## The design for `id`, or null (no hat, or one this version doesn't have).

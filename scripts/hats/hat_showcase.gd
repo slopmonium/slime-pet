@@ -88,8 +88,8 @@ func _process(delta: float) -> void:
 			continue
 		var lean := Basis.from_euler(d.lean)
 		var seat := head * Transform3D(lean, Vector3(0.0, HatRig.rest_on_rim(lean, _rigs[i].rim), 0.0))
-		var body := head * Transform3D(Basis.from_scale(SlimeHat.BODY_RADII), Vector3(0.0, SlimeHat.BODY_CENTER - d.seat * SlimeShape.HEIGHT, 0.0))
-		_rigs[i].update(delta, seat, body)
+		var feet := head * Transform3D(Basis.IDENTITY, Vector3(0.0, -d.seat * SlimeShape.HEIGHT, 0.0))
+		_rigs[i].update(delta, seat, HatBody.new(feet * SlimeShape.dome()))
 		_hats[i].show_rig(_rigs[i], _outline)
 
 

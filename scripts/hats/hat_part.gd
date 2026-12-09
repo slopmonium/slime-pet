@@ -5,13 +5,16 @@ extends RefCounted
 ## (position-based dynamics: Müller et al., "Position Based Dynamics", 2007):
 ##
 ## * Pinned nodes ride on the hat exactly.
-## * Every other node hangs off a parent node (and that one's parent), like
-##   a branch. It keeps its distance from the parent and bends back toward
-##   its rest direction, by its own stiffness (0 limp .. 1 rigid). A chain
-##   is a branch with one node after another; a brim is a fan of them.
+## * Every other node hangs off a parent node, like a branch. It keeps its
+##   distance from the parent and bends back toward its rest direction, as
+##   turned with the parent's bit of the hat, by its own stiffness (0 limp
+##   .. 1 rigid). Those turns are carried down the branch from the pinned
+##   nodes, so a branch resists twisting as well as bending: a crooked crown
+##   can't swivel its tip round. A chain is a branch with one node after
+##   another; a brim is a fan of them.
 ## * Links are extra distance constraints between any two nodes (around a
 ##   brim, so it moves like cloth rather than loose spokes).
-## * Nodes stay out of the slime's body (an ellipsoid), so a brim drapes
+## * Nodes stay out of the slime's body (hat_body.gd), so a brim drapes
 ##   over the head rather than sinking into it.
 ##
 ## Rest positions are in hat units (the slime's rest units) in hat space:
@@ -23,10 +26,15 @@ extends RefCounted
 ## (shaders/hat_skin.gdshaderinc).
 
 const ITERATIONS := 4
+## Furthest any node bends from its rest direction (as turned with its
+## parent), radians: so a whipped branch can't fold back on itself, which
+## would leave no clear way to turn the mesh round the fold.
+const MAX_BEND := 0.8
+const _COS_MAX_BEND := cos(MAX_BEND)
+const _SIN_MAX_BEND := sin(MAX_BEND)
 
 var rest := PackedVector3Array()
-var parent := PackedInt32Array()  # -1: pinned.
-var grand := PackedInt32Array()
+var parent := PackedInt32Array()  # -1: pinned. Always an earlier node.
 var stiffness := PackedFloat32Array()
 var reach := PackedFloat32Array()  # How far the hat extends around each node (hat units), for its hit area.
 var drag := 1.2  # Air drag, per second.
@@ -48,12 +56,10 @@ var _link_k := PackedFloat32Array()
 var _link_share := PackedVector2Array()  # How much of a link's fix each end takes (a pinned end none).
 var _k := PackedFloat32Array()  # Stiffness per pass.
 var _p := PackedVector3Array()  # Predicted positions.
-# For this step (predict()): each free node's rest direction from its
-# parent, and its parent's from the grandparent, turned with the hat; and
-# its distance from its parent.
-var _dir := PackedVector3Array()
-var _parent_dir := PackedVector3Array()
-var _len := PackedFloat32Array()
+var _rest_dir := PackedVector3Array()  # Each free node's direction from its parent, at rest.
+var _len := PackedFloat32Array()  # ...and its distance from it this step (pixels).
+var _turn := Quaternion.IDENTITY  # The hat's turn this step (pinned nodes').
+var _frame: Array[Quaternion] = []  # Each node's turn as this pass found it.
 # While the hat is asleep (freeze()): each node's place and turn on the hat.
 var _local := PackedVector3Array()
 var _local_rot: Array[Quaternion] = []
@@ -64,7 +70,7 @@ var _local_rot: Array[Quaternion] = []
 func add(at: Vector3, from := -1, stiff := 1.0, reach_here := 2.0) -> int:
 	rest.append(at)
 	parent.append(from)
-	grand.append(parent[from] if from >= 0 and parent[from] >= 0 else -1)
+	_rest_dir.append((at - rest[from]).normalized() if from >= 0 else Vector3.ZERO)
 	stiffness.append(stiff)
 	reach.append(reach_here)
 	_k.append(1.0 - pow(1.0 - clampf(stiff, 0.0, 0.999), 1.0 / ITERATIONS))
@@ -90,14 +96,6 @@ func is_pinned(i: int) -> bool:
 	return parent[i] < 0
 
 
-## The direction a free node's parent hangs from (for bending): from the
-## grandparent if there is one, or from where the parent would be pinned.
-func _parent_dir_rest(i: int) -> Vector3:
-	var p := parent[i]
-	var g := grand[i]
-	return rest[p] - (rest[g] if g >= 0 else rest[p] - (rest[i] - rest[p]))
-
-
 ## Puts every node at its rest spot on a hat placed by `pose`, standing still.
 func reset(pose: Transform3D) -> void:
 	var n := rest.size()
@@ -105,14 +103,14 @@ func reset(pose: Transform3D) -> void:
 	v.resize(n)
 	_p.resize(n)
 	rot.resize(n)
-	_dir.resize(n)
-	_parent_dir.resize(n)
+	_frame.resize(n)
 	_len.resize(n)
 	var q := pose.basis.get_rotation_quaternion()
 	for i in n:
 		x[i] = pose * rest[i]
 		v[i] = Vector3.ZERO
 		rot[i] = q
+		_frame[i] = q
 
 
 func shift(d: Vector3) -> void:
@@ -125,7 +123,7 @@ func shift(d: Vector3) -> void:
 ## unit).
 func predict(h: float, pose: Transform3D, gravity: Vector3, scale: float) -> void:
 	var air := exp(-drag * h)
-	var turn := pose.basis.get_rotation_quaternion()
+	_turn = pose.basis.get_rotation_quaternion()
 	for i in rest.size():
 		if is_pinned(i):
 			var to := pose * rest[i]
@@ -134,50 +132,50 @@ func predict(h: float, pose: Transform3D, gravity: Vector3, scale: float) -> voi
 		else:
 			v[i] = (v[i] + gravity * h) * air
 			_p[i] = x[i] + v[i] * h
-			var off := rest[i] - rest[parent[i]]
-			_dir[i] = turn * off.normalized()
-			_parent_dir[i] = turn * _parent_dir_rest(i).normalized()
-			_len[i] = off.length() * scale
+			_len[i] = rest[i].distance_to(rest[parent[i]]) * scale
 
 
 ## One pass over the constraints. `scale` is the hat's size (pixels per
-## hat unit). With `collide`, nodes are then pushed out of the slime's body:
-## `body` maps the unit sphere onto it. (This is the hot loop of a hat's
-## physics, hence the local copies.)
-func solve(scale: float, body: Transform3D, collide: bool) -> void:
+## hat unit). With `collide`, nodes are then pushed out of the slime's
+## `body`. (This is the hot loop of a hat's physics, hence the local copies.)
+func solve(scale: float, body: HatBody, collide: bool) -> void:
 	var pos := _p
 	var par := parent
-	var gp := grand
 	var lens := _len
-	var dirs := _dir
-	var pdirs := _parent_dir
+	var dirs := _rest_dir
 	var ks := _k
+	var frame := _frame
 	for i in par.size():
 		var p := par[i]
 		if p < 0:
+			frame[i] = _turn
 			continue
 		var len := lens[i]
 		var at_p := pos[p]
-		# Bend back: the rest direction, turned as the parent's link turned.
-		var dir := dirs[i]
-		var g := gp[i]
-		if g >= 0:
-			var now := at_p - pos[g]
-			var l2 := now.length_squared()
-			if l2 > 1.0e-9:
-				dir = Quaternion(pdirs[i], now / sqrt(l2)) * dir
+		# Bend back: its rest direction, turned as its parent's bit has.
+		var base := frame[p]
+		var dir := base * dirs[i]
 		var at := pos[i]
 		at += (at_p + dir * len - at) * ks[i]
-		# Keep its distance from the parent (which takes half the fix, unless pinned).
+		# Its link's direction, bent no further than MAX_BEND...
 		var d := at - at_p
 		var dist := d.length()
-		if dist > 1.0e-6:
-			var fix := d * ((dist - len) / dist)
-			if par[p] < 0:
-				at -= fix
-			else:
-				at -= fix * 0.5
-				pos[p] = at_p + fix * 0.5
+		var now := d / dist if dist > 1.0e-6 else dir
+		var c := now.dot(dir)
+		if c < _COS_MAX_BEND:
+			var side := now - dir * c
+			var sl := side.length()
+			now = dir * _COS_MAX_BEND + side * (_SIN_MAX_BEND / sl) if sl > 1.0e-6 else dir
+		# ...and its rest length long (the parent takes half the fix, unless
+		# it's pinned). It turns as the parent did, plus the least turn that
+		# lines its link up.
+		var fix := d - now * len
+		if par[p] < 0:
+			at -= fix
+		else:
+			at -= fix * 0.5
+			pos[p] = at_p + fix * 0.5
+		frame[i] = Quaternion(dir, now) * base
 		pos[i] = at
 	var la := _link_a
 	var lb := _link_b
@@ -193,13 +191,9 @@ func solve(scale: float, body: Transform3D, collide: bool) -> void:
 		pos[a] -= fix * share.x
 		pos[b] += fix * share.y
 	if collide:
-		var inv := body.affine_inverse()
 		for i in par.size():
-			if par[i] < 0:
-				continue
-			var local := inv * pos[i]
-			if local.length_squared() < 1.0:
-				pos[i] = body * local.normalized()
+			if par[i] >= 0:
+				pos[i] = body.push_out(pos[i])
 	_p = pos
 
 
@@ -210,14 +204,19 @@ func finish(h: float, turn: Quaternion) -> void:
 		if not is_pinned(i):
 			v[i] = (_p[i] - x[i]) / h
 		x[i] = _p[i]
+	# Each node turns as its parent did (a parent is always added before its
+	# children), then by the least turn that lines its link up again. Built
+	# down the branch like this, neighbouring nodes don't twist apart round
+	# a curved chain, which would flatten the mesh between them.
 	for i in rest.size():
 		var p := parent[i]
 		if p < 0:
 			rot[i] = turn
 			continue
-		var was := turn * (rest[i] - rest[p]).normalized()
+		var base := rot[p]
+		var was := base * _rest_dir[i]
 		var now := x[i] - x[p]
-		rot[i] = (Quaternion(was, now.normalized()) * turn) if now.length_squared() > 1.0e-9 else turn
+		rot[i] = (Quaternion(was, now.normalized()) * base) if now.length_squared() > 1.0e-9 else base
 
 
 ## Remembers where every node is on the hat (placed by `pose`), so it can

@@ -32,24 +32,25 @@ To make a standalone app you can double-click (no Godot needed), see [Exporting]
 
 **Feeding:** *Feed ▸ Apple / Cookie / Candy / Rainbow Berry / Sugar Cube* puts a snack in the air near the slime, where it hangs, bobbing gently, until you pick it up, however long that takes. The slime looks at it and, if it's hungry for it, asks for it with a thought bubble, but waits for you. Once you let go, the snack drops, and the slime hops over and gobbles it up. You can watch the snack dissolve inside its belly. You can also drag a snack around, toss it at the slime, or hold it up in the air and watch the slime jump for it.
 
-**Sugar Cube:** eating one turns the slime into a jelly cube for 30 seconds, with a blocky pixel-art face and a checked surface. It still squishes, hops and dangles like a cube of jelly, then sparkles back into its usual shape. Another sugar cube restarts the 30 seconds.
-
-**Hats:** *Hat Shop…* opens a little shop window with every hat on a turning slime head. Click one and the slime puts it on (click *No Hat* to take it off). It keeps wearing it between runs. The hats are 3D, like the slime, and sit on its head as it's drawn, so they ride every squash, tilt and turn. They're not glued on: a hat hops up off the head when the slime lands, tips and rocks back when it's jerked about, and leans downhill when it's tilted. The softer parts are floppy:
-- 🤠 **Cowboy Hat:** a wide brim curled up at the sides that flexes a little.
-- 🎩 **Top Hat:** stiff, tall and dapper.
-- 🧙 **Witch Hat:** a big, floppy brim that drapes and flaps, and a tall, crooked crown that sways and flops over.
-- 🌱 **Sprout:** a seedling growing out of its head, with a stout stem and two long leaves that droop and flap.
-- 🥳 **Party Hat:** a striped cone with a springy pom-pom.
-- 👑 **Royal Crown:** gold points, pearls and gems.
-- 🧶 **Beanie:** knitted, with a ribbed cuff and a bouncy pom-pom.
-- 🚁 **Propeller Cap:** the propeller turns slowly, and spins up when the slime zooms around.
-
 - 🍎 **Apple:** filling.
 - 🍪 **Cookie:** filling, makes it happier.
 - 🍬 **Candy:** a sugar rush. Lots of energy, and extra-bouncy hopping and dancing for a while.
 - 🫐 **Rainbow Berry:** changes its color!
 
 When it's stuffed it turns down apples and cookies, but there's always room for dessert (candy and berries).
+
+**Sugar Cube:** eating one turns the slime into a jelly cube for 30 seconds, with a blocky pixel-art face and a checked surface. It still squishes, hops and dangles like a cube of jelly, then sparkles back into its usual shape. Another sugar cube restarts the 30 seconds.
+
+**Hats:** *Hat Shop…* opens a little shop window with every hat on a turning slime head. Click one and the slime puts it on (click *No Hat* to take it off). It keeps wearing it between runs. The hats are 3D, like the slime, and sit on its head as it's drawn, so they ride every squash, tilt and turn. They're not glued on: a hat hops up off the head when the slime lands, tips and rocks back when it's jerked about, and leans downhill when it's tilted. The softer parts are floppy:
+- 🤠 **Cowboy Hat:** a wide brim curled up at the sides that flexes a little.
+- 🎩 **Top Hat:** stiff, tall and dapper.
+- 🧙 **Witch Hat:** a big, floppy brim that drapes and flaps, and a tall, crooked crown that sways and flops over.
+- 🪄 **Pale Witch Hat:** weathered and pale, with a rumpled crown whose top flops over so the tip hangs, a silver vine band, and a broad, dark-lined brim, well past the slime's sides, that sags at the sides, drapes over the head and flaps as it moves.
+- 🌱 **Sprout:** a seedling growing out of its head, with a stout stem and two long leaves that droop and flap.
+- 🥳 **Party Hat:** a striped cone with a springy pom-pom.
+- 👑 **Royal Crown:** gold points, pearls and gems.
+- 🧶 **Beanie:** knitted, with a ribbed cuff and a bouncy pom-pom.
+- 🚁 **Propeller Cap:** the propeller turns slowly, and spins up when the slime zooms around.
 
 **Things it does on its own** when nothing else is going on (what it picks depends on its mood and energy):
 
@@ -150,7 +151,7 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 
 - **Where a hat sits** (`scripts/slime/slime_hat.gd`): every frame it finds four points around the head (left, right, front, back) at the height where the hat's band goes, bent exactly as the mesh is drawn (`SlimeView.surface_world()`, the vertex shader's bending done on the CPU for four points). They give the hat's *seat*: where it is, which way is up and which way it faces. The seat rises if the top of the head stretches higher (so the head never pokes through), and it can't tip far toward or away from you (you'd be looking into the hat). A hat worn at an angle rests on the low edge of its band, not its middle, so it never sinks into the head.
 - **How it moves** (`scripts/hats/hat_rig.gd`): the hat rests on the seat but isn't glued to it. It lifts off when the head drops away faster than gravity (the bounce after a landing), then a spring settles it back. It tilts with a lag, driven by the head's jerks and by gravity, and rocks back. This runs at a fixed 120 Hz, with the seat moving smoothly between frames.
-- **Soft parts** (`scripts/hats/hat_part.gd`): brims, the witch's crown, pom-poms and leaves are trees of nodes solved with **position-based dynamics** (Müller et al., 2007). Some nodes are pinned to the hat. Each other node keeps its distance from its parent and bends back toward its rest direction, by its own stiffness. Brims are rings of spokes with links around each ring, so they move like cloth. Nodes are pushed out of an ellipsoid around the slime's body, so a brim drapes over the head instead of sinking into it. Once a hat has been still for half a second its parts stop simulating and ride along rigidly, and a jolt or quick turn of the head wakes them, so a resting hat costs next to nothing.
+- **Soft parts** (`scripts/hats/hat_part.gd`): brims, the witch's crown, pom-poms and leaves are trees of nodes solved with **position-based dynamics** (Müller et al., 2007). Some nodes are pinned to the hat. Each other node keeps its distance from its parent and bends back toward its rest direction, by its own stiffness. Brims are rings of spokes with links around each ring, so they move like cloth. Each node's turn (which bends the mesh) is built on its parent's, so a curved crown doesn't twist flat however it's swung, and no joint bends more than about 45° from rest, so a whipped tip can't fold back on itself. Nodes are pushed out of the slime's body (`scripts/hats/hat_body.gd`), so a brim drapes over the head instead of sinking into it. The body's shape is fitted each frame through the middle of its sides and the top of its head as they're drawn. It's an ellipsoid over the gumdrop's dome, squashing and stretching with it, and squares off into a rounded box when the slime is a cube, so brims clear its corners. Once a hat has been still for half a second its parts stop simulating and ride along rigidly, and a jolt or quick turn of the head wakes them, so a resting hat costs next to nothing.
 - **Drawing** (`shaders/hat*.gdshader*`): each hat is one mesh (`scripts/hats/hat_mesh.gd`, built from surfaces of revolution, bent into shape). Each vertex follows up to four of the rig's nodes by weight (*linear blend skinning*, done in the vertex shader from uniform arrays). The hat is drawn on the slime's 3D stage, so the two hide each other where they should. It's drawn in the same cartoon style, with a soft light/shade edge, a glint on shiny things and an inside-out outline.
 - **The shop** (`scripts/app/hat_shop.gd`, `scripts/hats/hat_showcase.gd`): on the desktop it's a normal window of its own; in a browser it floats inside the page. All the hats are drawn by one small 3D stage, each on its own turning, bobbing slime head, and the shop draws that picture over its cards.
 
@@ -189,7 +190,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech bubble and stats card |
 | **`scripts/hats/`** | **Hats** |
 | `hat_catalog.gd`, `designs/` | Every hat (one file each, extending `HatDesign` in `hat_design.gd`): name, where it sits, its parts and its mesh |
-| `hat_rig.gd`, `hat_part.gd` | A hat's physics: sitting on the head (lift and tilt), and its soft parts |
+| `hat_rig.gd`, `hat_part.gd`, `hat_body.gd` | A hat's physics: sitting on the head (lift and tilt), its soft parts, and the body they stay out of |
 | `hat_mesh.gd`, `hat_model.gd` | Building a hat's mesh; drawing it, bent by its rig |
 | `hat_showcase.gd` | The shop's pictures: every hat on a little turning head, on one 3D stage |
 | **`scripts/world/`** | **Things around the slime** |
@@ -222,7 +223,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 - The look: colors in `COLORS` (`slime/slime.gd`). Shading and highlights are in `shaders/slime_body.gdshader`.
 - Snack effects: `EFFECTS` in `food.gd`.
 - **The cube form:** how long it lasts, `CUBE_TIME` in `slime/form.gd`; its size, turn, tilt and how rounded its edges are, the `CUBE_*` constants in `slime/slime_shape.gd`; its checks, `cube_pixels` in `shaders/slime_body.gdshader`; its face, `_draw_pixel_face()` in `slime/skin_painter.gd`.
-- **Hats:** add one by extending `HatDesign` in `scripts/hats/designs/` and listing it in `hat_catalog.gd`. In its `build()`, add pieces with `HatMesh.lathe()` and soft parts with `HatDesign.soft_brim()`, `pom_pom()` or your own `HatPart`. How a hat lifts and tilts: the constants at the top of `hats/hat_rig.gd`. How floppy a part is: the stiffness of each node (in its design). Where it sits: `seat`, `lean` and `rim` in its design. Shading: `shaders/hat.gdshader`.
+- **Hats:** add one by extending `HatDesign` in `scripts/hats/designs/` and listing it in `hat_catalog.gd`. In its `build()`, add pieces with `HatMesh.lathe()` and soft parts with `HatDesign.soft_brim()`, `pom_pom()` or your own `HatPart`. A crown that curls over can be swept along a curved spine through the lathe's `warp`, as `pale_witch_hat.gd` does. How a hat lifts and tilts: the constants at the top of `hats/hat_rig.gd`. How floppy a part is: the stiffness of each node (in its design). Where it sits: `seat`, `lean` and `rim` in its design. Shading: `shaders/hat.gdshader`.
 - **Graphics quality presets** (multisampling, mesh detail, frame rates): `preset()` in `util/render_quality.gd`. How long things must be calm before the frame rate drops: `SETTLE` in `app/frame_pacer.gd`, and what counts as busy is the list of checks given to it in `main.gd`.
 
 The save file lives in Godot's user folder:

@@ -11,10 +11,7 @@ const OUTLINE := 1.7  # Outline width per pixel of size, like the body's.
 ## beyond that you'd be looking into it or under it.
 const MAX_TIP := 0.25
 const MAX_OUTLINE := 5.0
-## The body, for the hat's parts to stay out of: an ellipsoid (rest units)
-## round the gumdrop, centred this high above the feet...
-const BODY_CENTER := 29.0
-const BODY_RADII := Vector3(49.0, 39.0, 49.0)  # ...this big.
+const BAND_CHECKS := 12  # Points round the band kept out of the body.
 
 var design: HatDesign = null
 var rig: HatRig = null
@@ -64,7 +61,8 @@ func shift(offset: Vector2) -> void:
 func update(delta: float) -> void:
 	if rig == null:
 		return
-	rig.update(delta, seat(), _body())
+	var shape := _body()
+	rig.update(delta, seat(shape), shape)
 	_model.show_rig(rig, clampf(OUTLINE * _s.body.px, 1.4, MAX_OUTLINE))
 	_model.visible = true
 	_hull = Geometry2D.convex_hull(rig.screen_points(_rigid))
@@ -76,9 +74,10 @@ func update(delta: float) -> void:
 ## middle of the band, placed among four points round the head at the
 ## band's height (left, right, front and back), which it turns and tips
 ## with, and pushed up if the top of the head stretches up further than
-## that (so the head doesn't poke through). It doesn't squash with the
-## head, only grows with it.
-func seat() -> Transform3D:
+## that, or the band would sink into the body's `shape` (a head squashed
+## wide, or a cube's flat top), so the head doesn't poke through. It
+## doesn't squash with the head, only grows with it.
+func seat(shape: HatBody) -> Transform3D:
 	var body := _s.body
 	var y_feet := design.seat * SlimeShape.HEIGHT
 	var y := y_feet - body.rc
@@ -101,7 +100,16 @@ func seat() -> Transform3D:
 	middle += up * maxf(rise, 0.0)
 	var lean := Basis.from_euler(design.lean)
 	var on_head := Transform3D(Basis(x, up, z).scaled_local(Vector3.ONE * body.px), middle)
-	return on_head * Transform3D(lean, Vector3(0.0, HatRig.rest_on_rim(lean, _rim()), 0.0))
+	var placed := on_head * Transform3D(lean, Vector3(0.0, HatRig.rest_on_rim(lean, _rim()), 0.0))
+	# Where the hat meets the head at rest (which a narrow base, like the
+	# sprout's, sits inside), kept out of the head as it is now.
+	var meet := SlimeShape.radius_at(y_feet)
+	var clear := 0.0
+	for k in BAND_CHECKS:
+		var a := TAU * k / BAND_CHECKS
+		clear = maxf(clear, shape.clearance(placed * (Vector3(cos(a), 0.0, sin(a)) * meet), up))
+	placed.origin += up * clear
+	return placed
 
 
 ## The radius of the band the hat rests on (hat units).
@@ -109,12 +117,25 @@ func _rim() -> float:
 	return design.rim if design.rim > 0.0 else SlimeShape.radius_at(design.seat * SlimeShape.HEIGHT)
 
 
-## The slime's body as the unit sphere stretched, turned and moved.
-func _body() -> Transform3D:
-	var soft := _s.body.soft
-	var b := Basis(soft.rot)
-	var at := soft.com + b * Vector3(0.0, BODY_CENTER - _s.body.rc, 0.0) * soft.scale
-	return Transform3D(b.scaled_local(BODY_RADII * soft.scale), at)
+## The slime's body as it's drawn right now, for the hat's soft parts to
+## stay out of. At rest its top is an ellipsoid (SlimeShape.dome()); this
+## fits one through the middle of its four sides and the top of its head as
+## they are now, so it squashes, stretches and tips with the body, and
+## squares it off as the slime turns into a cube (whose corners a brim must
+## clear too).
+func _body() -> HatBody:
+	var view := _s.view
+	var dome := SlimeShape.dome()
+	var y := dome.origin.y - _s.body.rc
+	var r := SlimeShape.HALF_W
+	var left := view.surface_world(Vector3(-r, y, 0.0))
+	var right := view.surface_world(Vector3(r, y, 0.0))
+	var front := view.surface_world(Vector3(0.0, y, r))
+	var back := view.surface_world(Vector3(0.0, y, -r))
+	var middle := (left + right + front + back) * 0.25
+	var top := view.surface_world(Vector3(0.0, SlimeShape.HEIGHT - _s.body.rc, 0.0))
+	var fit := Basis((right - left) * 0.5, top - middle, (front - back) * 0.5)
+	return HatBody.new(Transform3D(fit, middle), lerpf(2.0, SlimeShape.CUBE_ROUND, _s.body.soft.morph))
 
 
 ## Round the hat on screen (window pixels), or nothing without one.

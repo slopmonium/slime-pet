@@ -232,22 +232,30 @@ static func on(n: int) -> Callable:
 		return [Vector4(n, 0.0, 0.0, 0.0), Vector4(1.0, 0.0, 0.0, 0.0)]
 
 
-## Follows a chain of nodes (rig numbers `nodes`, rest spots `at`): blends
-## the two ends of the link nearest the vertex, by how far along it it is.
+## Follows a chain of nodes (rig numbers `nodes`, rest spots `at`): finds
+## how far along the chain the vertex is (by the link nearest it) and
+## blends the nodes round there, mostly the nearest, with quadratic B-spline
+## weights. So where the chain bends the mesh rounds the corner instead of
+## creasing at the joint.
 static func along(nodes: PackedInt32Array, at: PackedVector3Array) -> Callable:
 	return func(p: Vector3) -> Array:
 		var best := INF
-		var bi := 0
-		var bt := 0.0
+		var u := 0.0  # How far along: node i at i.
 		for i in at.size() - 1:
 			var seg := at[i + 1] - at[i]
 			var t := clampf((p - at[i]).dot(seg) / maxf(seg.length_squared(), 1.0e-9), 0.0, 1.0)
 			var d := p.distance_squared_to(at[i] + seg * t) - 1.0e-4 * i
 			if d < best:
 				best = d
-				bi = i
-				bt = t
-		return [Vector4(nodes[bi], nodes[bi + 1], 0.0, 0.0), Vector4(1.0 - bt, bt, 0.0, 0.0)]
+				u = i + t
+		var n := Vector4.ZERO
+		var w := Vector4.ZERO
+		var first := clampi(roundi(u) - 1, 0, maxi(at.size() - 3, 0))
+		for k in mini(3, at.size()):
+			var d := absf(u - (first + k))
+			n[k] = nodes[first + k]
+			w[k] = 0.75 - d * d if d <= 0.5 else (0.5 * (1.5 - d) * (1.5 - d) if d < 1.5 else 0.0)
+		return [n, w]
 
 
 ## Follows a grid of rings and spokes round y (a brim): `node(ring, spoke)`

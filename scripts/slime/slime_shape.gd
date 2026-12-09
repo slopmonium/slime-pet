@@ -73,6 +73,13 @@ static func particle_points() -> PackedVector3Array:
 	return pts
 
 
+## The top of the gumdrop (above its widest point) is exactly an ellipsoid:
+## this maps the unit sphere onto it, in rest units with the feet at y = 0.
+static func dome() -> Transform3D:
+	var widest := HEIGHT * BOTTOM
+	return Transform3D(Basis.from_scale(Vector3(HALF_W, HEIGHT - widest, HALF_W)), Vector3(0.0, widest, 0.0))
+
+
 ## How the cube is turned.
 static func cube_basis() -> Basis:
 	return Basis(Vector3.RIGHT, CUBE_TIP) * Basis(Vector3.UP, CUBE_YAW)
