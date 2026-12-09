@@ -48,10 +48,14 @@ cd "$src"
 # Make sure no editor code can end up in the template (as Godot's own CI does).
 rm -rf editor
 export BUILD_NAME=slime_buddy
-# These two must be on the command line: SConstruct reads target from there
-# before it loads custom.py, and production=yes resets lto to its
-# command-line value (else "auto", which means none with MSVC).
-opts=(target=template_release lto=full profile="$profile" build_profile="$build_profile" progress=no)
+# Some options only take effect from the command line:
+# - target: SConstruct reads it before it loads custom.py.
+# - lto: production=yes resets it to its command-line value ("auto" if
+#   absent, which means none with MSVC).
+# - d3d12, metal: each platform's defaults (D3D12 on Windows, Metal on macOS)
+#   override values from custom.py.
+opts=(target=template_release lto=full d3d12=no metal=no
+	profile="$profile" build_profile="$build_profile" progress=no)
 
 case "$platform" in
 linuxbsd)

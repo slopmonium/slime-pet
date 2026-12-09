@@ -16,10 +16,10 @@ optimize = "size_extra"  # -Os / /O1, and no forced inlining.
 deprecated = "no"  # No compatibility shims for removed APIs.
 
 # Rendering: only the Compatibility renderer (OpenGL 3.3 / ES 3.0).
+# build-template.sh also passes d3d12=no and metal=no on the command line,
+# because the Windows and macOS defaults for those override this file.
 opengl3 = "yes"
 vulkan = "no"
-d3d12 = "no"
-metal = "no"
 angle = "no"  # ANGLE needs prebuilt third-party libraries; native GL is used.
 
 # Engine features the pet doesn't use.
@@ -53,3 +53,6 @@ fontconfig = "no"
 udev = "no"
 alsa = "no"  # No audio: the engine falls back to its dummy audio driver.
 pulseaudio = "no"
+
+# Windows: no WinRT (it's only used for text-to-speech).
+winrt = "no"
