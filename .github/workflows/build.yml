@@ -109,8 +109,15 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
         env:
           PLATFORM: ${{ matrix.platform }}
-        # Godot's source goes next to the checkout, not in it.
-        run: bash build/build-template.sh "$PLATFORM" ../godot-build build/templates
+        # Godot's source goes next to the checkout, not in it. On failure, the
+        # end of the log is also shown as an error annotation on the run.
+        run: |
+          status=0
+          bash build/build-template.sh "$PLATFORM" ../godot-build build/templates 2>&1 | tee template.log || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "::error title=Template build failed::$(tail -n 40 template.log | tr -d '\r' | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+          fi
+          exit "$status"
 
       - name: Save template to cache
         if: ${{ steps.cache.outputs.cache-hit != 'true' && !startsWith(github.ref, 'refs/tags/') }}
@@ -155,9 +162,17 @@ jobs:
           chmod +x build/templates/godot.linuxbsd.template_release.x86_64
           mkdir -p dist/linux dist/windows dist/macos
           "$GODOT" --headless --path . --import
-          "$GODOT" --headless --path . --export-release Linux dist/linux/slime-buddy.x86_64
-          "$GODOT" --headless --path . --export-release Windows dist/windows/slime-buddy.exe
-          "$GODOT" --headless --path . --export-release macOS dist/macos/slime-buddy-macos.zip
+          export_preset() {
+            local status=0
+            "$GODOT" --headless --path . --export-release "$1" "$2" 2>&1 | tee export.log || status=$?
+            if [ "$status" -ne 0 ]; then
+              echo "::error title=$1 export failed::$(tail -n 40 export.log | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+              return "$status"
+            fi
+          }
+          export_preset Linux dist/linux/slime-buddy.x86_64
+          export_preset Windows dist/windows/slime-buddy.exe
+          export_preset macOS dist/macos/slime-buddy-macos.zip
           ls -l dist/*
 
       - name: Smoke test (Linux)

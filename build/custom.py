@@ -9,10 +9,10 @@
 # (and regenerate slime.gdbuild, see the README).
 
 target = "template_release"
-production = "yes"
+production = "yes"  # Static C++ runtime, no debug symbols.
 optimize = "size_extra"  # -Os / /O1, and no forced inlining.
-lto = "full"
-debug_symbols = "no"
+# Link-time optimisation (lto=full) is set by build-template.sh on the command
+# line: production=yes ignores an lto value set here.
 deprecated = "no"  # No compatibility shims for removed APIs.
 
 # Rendering: only the Compatibility renderer (OpenGL 3.3 / ES 3.0).
