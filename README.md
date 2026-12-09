@@ -196,7 +196,7 @@ A normal Godot export template contains the whole engine: Vulkan, physics, navig
 
 The result: the Linux build is about 19 MB, where Godot's standard Linux template alone is 73 MB.
 
-**If you change the code to use an engine class the game didn't use before** (a new node type, say), regenerate the profile and commit it; CI fails until you do:
+**If you change the code to use an engine class the game didn't use before** (a new node type, say), regenerate the profile and commit it; the next tag build fails until you do:
 
 ```sh
 godot --headless --path . --import
