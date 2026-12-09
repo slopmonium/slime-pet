@@ -5,9 +5,6 @@ extends RefCounted
 ## dock). Works out the play area (`world`) and the UI scale, moves to another
 ## monitor when asked, and follows changes to the monitors (resolution,
 ## scaling, taskbar, monitors plugged in or out, rearranged).
-##
-## The slime is 3D, seen through an orthographic camera set up so that one 3D
-## unit is one window pixel (with y flipped: 3D y points up).
 
 ## The play area or UI scale changed. `shift` is how far things that are
 ## placed in window pixels must move to stay at the same spot on the desktop
@@ -23,15 +20,13 @@ var layout: MonitorLayout
 var screen := 0  # The monitor the window is on (index into layout).
 
 var _window: Window
-var _camera: Camera3D
 var _settings: Settings
 var _placed := false
 var _poll_t := 0.0
 
 
-func _init(window: Window, camera: Camera3D, settings: Settings) -> void:
+func _init(window: Window, settings: Settings) -> void:
 	_window = window
-	_camera = camera
 	_settings = settings
 	window.borderless = true
 	window.transparent = true
@@ -73,8 +68,6 @@ func fit() -> void:
 	if layout.count() > 1:
 		reach = Rect2(layout.usable_bounds())
 		reach.position -= Vector2(r.position)
-	_camera.size = world.size.y
-	_camera.position = Vector3(world.size.x * 0.5, -world.size.y * 0.5, 1500.0)
 	ui_scale = s.scale
 	_settings.screen_index = screen
 	_settings.screen_origin = s.rect.position if s.rect.has_area() else null

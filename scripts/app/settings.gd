@@ -1,7 +1,8 @@
 class_name Settings
 extends RefCounted
 ## The user's choices: how big the slime is, whether it stays on top of other
-## windows, which screen it lives on, and light or dark bubbles and menu.
+## windows, which screen it lives on, light or dark bubbles and menu, and
+## the graphics quality (util/render_quality.gd).
 
 const SIZE_NAMES: PackedStringArray = ["Small", "Normal", "Big"]
 const SIZE_MULTS: PackedFloat32Array = [0.75, 1.0, 1.35]
@@ -16,6 +17,7 @@ var screen_index := -1  # -1 = the screen the window opened on.
 ## again even if plugging monitors in or out changed the indices.
 var screen_origin: Variant = null  # Vector2i, or null.
 var look := Look.SYSTEM
+var quality := RenderQuality.DEFAULT
 
 
 func size_mult() -> float:
@@ -28,3 +30,7 @@ func set_size(i: int) -> void:
 
 func set_look(i: int) -> void:
 	look = clampi(i, 0, LOOK_NAMES.size() - 1) as Look
+
+
+func set_quality(i: int) -> void:
+	quality = clampi(i, 0, RenderQuality.NAMES.size() - 1)

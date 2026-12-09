@@ -20,6 +20,7 @@ extends Node2D
 ##   app/hand.gd              mouse and touch: petting, poking, dragging, throwing
 ##   app/context_menu.gd      the right-click menu
 ##   app/appearance.gd        light or dark UI, following the OS
+##   app/frame_pacer.gd       fewer frames while all is calm (util/render_quality.gd)
 ##   app/slime_effects.gd     the slime's signals -> particles
 ##   app/settings.gd, save_store.gd   choices, and saving between runs
 
@@ -33,12 +34,12 @@ var desktop: DesktopWindow
 var click_through: ClickThrough  # Not in a browser.
 var hand: Hand
 var menu: ContextMenu
-var camera: Camera3D
 var pantry: Pantry
 var toybox: Toybox
 var slime: Slime
 var fx: Fx
 var effects: SlimeEffects
+var pacer: FramePacer
 
 var _save_t := 0.0
 var _first_run := false
@@ -46,17 +47,14 @@ var _first_run := false
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false  # Save before quitting.
-	camera = Camera3D.new()
-	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
-	camera.keep_aspect = Camera3D.KEEP_HEIGHT
-	camera.near = 10.0
-	camera.far = 4000.0
+	# The window only draws 2D: the slime's 3D body is drawn on a small stage
+	# of its own (slime/slime_view.gd), which costs far less than 3D over the
+	# whole screen.
+	get_window().disable_3d = true
 	if OS.has_feature("web"):
-		desktop = BrowserWindow.new(get_window(), camera, settings)
+		desktop = BrowserWindow.new(get_window(), settings)
 	else:
-		desktop = DesktopWindow.new(get_window(), camera, settings)
-	add_child(camera)
-	camera.current = true
+		desktop = DesktopWindow.new(get_window(), settings)
 
 	# Children update in this order every frame: snacks, slime, ball, particles.
 	pantry = Pantry.new()
@@ -86,11 +84,19 @@ func _ready() -> void:
 	_connect_menu()
 	add_child(menu)
 
+	# Full frame rate while any of these is busy (app/frame_pacer.gd).
+	pacer = FramePacer.new([
+		hand.is_busy, slime.is_lively, pantry.has_snacks,
+		func() -> bool: return toybox.ball() != null,
+		menu.is_visible,
+	])
+
 	desktop.world_changed.connect(_apply_world)
 	var x_frac := _load()
 	appearance.refresh()
 	appearance.changed.connect(_apply_look)
 	_apply_look()
+	_apply_quality()
 	desktop.open()
 	hand.reset()
 	slime.place(Vector2(desktop.world.size.x * x_frac, desktop.world.end.y))
@@ -126,6 +132,7 @@ func _process(delta: float) -> void:
 		_save()
 	desktop.poll(delta)
 	appearance.poll(delta)
+	pacer.update(delta)
 
 
 ## While the slime is carried onto another monitor, the window moves there.
@@ -187,6 +194,13 @@ func _apply_look() -> void:
 	menu.style(appearance.palette, desktop.ui_scale)
 
 
+## The graphics quality changed (or the app is starting).
+func _apply_quality() -> void:
+	var q := RenderQuality.preset(settings.quality)
+	slime.quality = q
+	pacer.quality = q
+
+
 # ---------------------------------------------------------------- Menu
 
 
@@ -197,6 +211,7 @@ func _connect_menu() -> void:
 	menu.color_chosen.connect(slime.set_color)
 	menu.size_chosen.connect(_set_size)
 	menu.theme_chosen.connect(appearance.choose)
+	menu.quality_chosen.connect(_set_quality)
 	menu.on_top_toggled.connect(func() -> void: desktop.set_on_top(not settings.on_top))
 	menu.next_screen_chosen.connect(_next_screen)
 	menu.quit_chosen.connect(quit)
@@ -222,6 +237,11 @@ func feed(kind: int) -> void:
 func _set_size(i: int) -> void:
 	settings.set_size(i)
 	_apply_world()
+
+
+func _set_quality(i: int) -> void:
+	settings.set_quality(i)
+	_apply_quality()
 
 
 func _next_screen() -> void:

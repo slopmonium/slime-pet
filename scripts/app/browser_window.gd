@@ -16,9 +16,8 @@ var _seen_size := Vector2i.ZERO
 var _seen_ratio := 0.0
 
 
-func _init(window: Window, camera: Camera3D, settings: Settings) -> void:
+func _init(window: Window, settings: Settings) -> void:
 	_window = window
-	_camera = camera
 	_settings = settings
 	window.transparent_bg = true
 
@@ -36,8 +35,6 @@ func fit() -> void:
 	ui_scale = ratio * (0.8 if size.x / ratio < NARROW else 1.0)
 	world = Rect2(Vector2.ZERO, size)
 	reach = Rect2()
-	_camera.size = size.y
-	_camera.position = Vector3(size.x * 0.5, -size.y * 0.5, 1500.0)
 	world_changed.emit(Vector2.ZERO)
 
 

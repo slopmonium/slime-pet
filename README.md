@@ -28,7 +28,7 @@ To make a standalone app you can double-click (no Godot needed), see [Exporting]
 | **Drag** it | Pick it up by the scruff. It dangles and swings below the cursor. Fling it and it splats off the screen edges (too hard and it gets dizzy). Carry it onto another monitor and it moves there |
 | **Click a bubble** it blew | Pop! |
 | **Drag its ball** | Pick it up and throw it. The slime watches you hold it, then chases after it |
-| **Right-click** it | The menu: Feed, Pet, Nap, Color, Size, Theme, Always on top, Move to next screen, Quit |
+| **Right-click** it | The menu: Feed, Pet, Nap, Color, Size, Theme, Quality, Always on top, Move to next screen, Quit |
 
 **Feeding:** *Feed ▸ Apple / Cookie / Candy / Rainbow Berry* drops a snack near the slime. It spots it, hops over and gobbles it up. You can watch the snack dissolve inside its belly. You can also drag a snack around, toss it at the slime, or hold it up in the air and watch the slime jump for it.
 
@@ -66,6 +66,14 @@ It also still wanders around, comes over to say hi to your cursor, and does happ
 - **Several monitors:** carry the slime off the edge of one monitor onto the next and it moves there, wherever your display settings put that monitor (beside, above, below). *Move to next screen* also works, going left to right. It remembers which monitor it was on by where that monitor sits, so it finds it again after monitors are plugged in or out. If its monitor is unplugged, it moves to the nearest one left.
 - **High DPI:** it follows your display scaling (125%, 150%, 200%, Retina...), so it, its bubbles and its menu are the same size and stay sharp on every monitor. Carry it onto a monitor with a different scale and it smoothly resizes as it arrives. The *Size* menu works on top of that.
 - **Dark mode:** the speech and thought bubbles, the stats card and the menu go dark when your system is set to dark mode, and switch as soon as you change it. *Theme ▸ Light / Dark* overrides it.
+
+**Graphics quality:** *Quality* in the menu sets how hard your graphics card works. Below High, the frame rate drops once things have been calm for a moment and jumps straight back as soon as anything happens. Calm means the slime sitting or sleeping, nothing in your hand, the cursor off it, and no snacks or ball out.
+
+| Quality | Edges | Mesh | Frames per second | When calm |
+| --- | --- | --- | --- | --- |
+| High | Smoothest (4× multisampling) | Full | 60 | 60 |
+| Medium (default) | Smooth (2×) | Full | 60 | 30 |
+| Low | Smooth (2×) | A quarter of the points | 30 | 20 |
 
 **Care:** fullness lasts about 3 hours and energy about 40 minutes awake. When energy runs low the slime falls asleep for a few minutes on its own. A thought bubble shows what it wants. It also **grows a little with every snack**, up to 1.5× its starting size. Everything is saved, and it never starves while the app is closed: stats stop dropping at a floor, and it greets you when you come back.
 
@@ -113,7 +121,7 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 
 ### The 3D slime
 
-- **Camera:** an orthographic camera looks at the window so that one 3D unit is exactly one screen pixel (3D *y* points up, screen *y* points down). The slime is 3D; snacks, particles and speech bubbles are 2D and draw on top.
+- **Only the slime is 3D, and only where it is:** the window itself draws only 2D. The slime is rendered off-screen on a small *stage* that follows it around (`scripts/util/stage_3d.gd`). The stage is its own viewport, a little bigger than the slime, with an orthographic camera set up so that one 3D unit is exactly one screen pixel (3D *y* points up, screen *y* points down). Its picture is drawn into the window on whole pixels, behind the snacks, particles and bubbles, which are 2D. This saves the GPU from clearing, multisampling and resolving a screen-sized 3D buffer every frame. In a test on a 1920×1080 screen with Mesa's software renderer (llvmpipe), GPU time per frame went from 23 ms to 8 ms at the same quality (4 ms on *Low*).
 - **Soft body** (`scripts/slime/soft_body.gd`): the slime's body is 72 particles spread over its surface, held together by **shape matching** (Müller et al., 2005). Every physics step it finds the rotation, plus a little volume-preserving stretch, that best fits the particles to their rest shape. Then it pulls each particle part of the way back toward where that fit says it belongs. Each particle bumps into the floor and screen edges on its own, so landings, wall splats and dangling all come out of the simulation. It runs at a fixed 120 Hz and costs about 0.1 ms per frame.
   - A spring-damper on each particle's distance from its goal makes wobbles settle.
   - A strain limit stops a wild shake from pulling it into a noodle.
@@ -123,10 +131,10 @@ Godot can't draw outside its own window, so the trick is to make the window the 
   - `slime_deform.gdshaderinc` bends a smooth mesh of the rest shape (2,562 vertices) to follow the particles. Each vertex moves by a smoothly weighted blend of the nearby particles' offsets. Its normal is bent by the same blend's derivative, so the lighting follows the squish.
   - `slime_body.gdshader` paints it to look like the 2D cartoon, using flat cartoon colors rather than realistic lighting. It has a soft light patch, a darker bottom, a glow along the lower edge, and crisp glossy highlights that stay fixed to the "light" as the body turns.
   - `slime_outline.gdshader` is the dark outline: the same bent mesh pushed outward and drawn inside-out, so only a rim shows around the edge.
-  - `blob_shadow.gdshader` is the soft shadow on the floor.
+  - `blob_shadow.gdshader` is the soft shadow on the floor, drawn in 2D (`scripts/util/blob_shadow.gd`).
 - **Face and belly:** they're drawn with ordinary 2D drawing calls into a small off-screen texture (a `SubViewport`, `scripts/slime/slime_view.gd`). The body shader wraps that texture onto the front of the slime, so the face squashes, stretches and turns with the body. When it peeks to the side, its face really goes around the side.
 
-The renderer is *Compatibility* (OpenGL), which is the most reliable for transparent windows and the lightest on your GPU. The frame rate is capped at 60, and the project doesn't stop your screen from sleeping.
+The renderer is *Compatibility* (OpenGL), which is the most reliable for transparent windows and the lightest on your GPU. The frame rate is at most 60, lower while all is calm (`scripts/app/frame_pacer.gd`, see *Graphics quality* above), and the project doesn't stop your screen from sleeping.
 
 ### Files
 
@@ -142,13 +150,14 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `passthrough.gd` | Merges those shapes into the single click-through polygon |
 | `hand.gd` | The mouse (and touch): pokes, drags, petting, bubble pops, right-click or touch and hold; signals `touched` on every interaction |
 | `context_menu.gd` | The right-click menu. Only emits signals (`feed_chosen`, `color_chosen`, …) |
-| `settings.gd`, `save_store.gd` | Size/screen/on-top/theme settings, and saving/loading them with the pet |
+| `settings.gd`, `save_store.gd` | Size/screen/on-top/theme/quality settings, and saving/loading them with the pet |
+| `frame_pacer.gd` | Sets the frame rate: full while anything is busy (it's given checks to ask), lower once all has been calm for a moment |
 | `slime_effects.gd` | Listens to the slime's signals (landed, ate, hummed…) and spawns particles. The slime never touches particles itself |
 | **`scripts/slime/`** | **The slime** |
 | `slime.gd` | `Slime`: a facade. Owns the parts below, runs them in order each frame, and is the only thing the outside world talks to |
 | `body.gd` | Position, bounds, landing/wall contacts, squash and lean goals; drives the soft body |
 | `soft_body.gd` | The jelly physics (shape-matching soft body) |
-| `slime_shape.gd`, `slime_view.gd` | The rest shape and mesh; drawing the mesh, outline, shadow and face/belly texture |
+| `slime_shape.gd`, `slime_view.gd` | The rest shape and mesh; drawing the mesh and outline (on a 3D stage), the shadow and the face/belly texture |
 | `needs.gd`, `feelings.gd`, `speech.gd`, `belly.gd` | Stats; short-lived emotions and blinking; speech/thought bubbles; snacks digesting inside |
 | `attention.gd` | How long since you last interacted, and the resulting pace for idle behaviour (the falloff) |
 | `brain.gd`, `states/` | The behaviour state machine (State pattern): idle, crouch, air, held, sleep, activity |
@@ -161,6 +170,9 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles |
 | `scripts/util/shapes.gd` | Small polygon helpers |
 | `scripts/util/ui_palette.gd` | The UI's light and dark colours |
+| `scripts/util/render_quality.gd` | The *Quality* presets: multisampling, mesh detail, frame rates |
+| `scripts/util/stage_3d.gd` | A small 3D scene drawn into the 2D window, covering just the rectangle it's given |
+| `scripts/util/blob_shadow.gd` | A soft shadow ellipse |
 | `shaders/*.gdshader*` | Mesh bending, cartoon shading, outline, shadow |
 | `build/` | How the release builds are made (see [Exporting](#exporting)). Godot ignores this folder |
 | `web/shell.html` | The web version's page: the pretend desktop, laying out the game's canvas above the taskbar, the loading screen, and starting the game |
@@ -181,7 +193,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 - Base size and shape: `HALF_W`, `HEIGHT` and `BOTTOM_ROUNDNESS` in `slime/slime_shape.gd`. There's also the in-game *Size* menu.
 - The look: colors in `COLORS` (`slime/slime.gd`). Shading and highlights are in `shaders/slime_body.gdshader`.
 - Snack effects: `EFFECTS` in `food.gd`.
-- On a very weak GPU you can lower **Project Settings ▸ Rendering ▸ Anti Aliasing ▸ MSAA 3D** from 4× to 2× or off.
+- **Graphics quality presets** (multisampling, mesh detail, frame rates): `preset()` in `util/render_quality.gd`. How long things must be calm before the frame rate drops: `SETTLE` in `app/frame_pacer.gd`, and what counts as busy is the list of checks given to it in `main.gd`.
 
 The save file lives in Godot's user folder:
 - Windows: `%APPDATA%\Godot\app_userdata\Slime Buddy\`

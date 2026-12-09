@@ -20,6 +20,7 @@ func save(settings: Settings, pet: Dictionary, x: float) -> void:
 	if settings.screen_origin != null:
 		cfg.set_value("settings", "screen_origin", settings.screen_origin)
 	cfg.set_value("settings", "theme", settings.look)
+	cfg.set_value("settings", "quality", settings.quality)
 	cfg.save(PATH)
 
 
@@ -36,6 +37,7 @@ func load_into(settings: Settings) -> Dictionary:
 	var origin: Variant = cfg.get_value("settings", "screen_origin") if cfg.has_section_key("settings", "screen_origin") else null
 	settings.screen_origin = origin if origin is Vector2i else null
 	settings.set_look(int(cfg.get_value("settings", "theme", Settings.Look.SYSTEM)))
+	settings.set_quality(int(cfg.get_value("settings", "quality", RenderQuality.DEFAULT)))
 	var pet := {}
 	for key in PET_KEYS:
 		if cfg.has_section_key("pet", key):

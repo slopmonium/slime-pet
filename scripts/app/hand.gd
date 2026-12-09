@@ -64,6 +64,12 @@ func is_dragging() -> bool:
 	return dragging != null
 
 
+## Whether the user is up to something right now: holding something, a
+## finger on the screen, or the cursor on the slime.
+func is_busy() -> bool:
+	return dragging != null or _finger or _hover_t > 0.0
+
+
 func is_holding(obj: Object) -> bool:
 	return dragging == obj
 

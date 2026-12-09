@@ -1,12 +1,9 @@
-shader_type spatial;
-// The soft shadow under the slime (a flat ellipse behind it).
-render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
-
-uniform float strength = 0.16;
+shader_type canvas_item;
+// The soft shadow under the slime: an ellipse filling the quad it's drawn on,
+// black, as opaque as the vertex colour's alpha, with a smooth edge.
 
 void fragment() {
 	float r = length(UV * 2.0 - 1.0);
 	float aa = max(fwidth(r), 1e-3);
-	ALBEDO = vec3(0.0);
-	ALPHA = strength * (1.0 - smoothstep(1.0 - aa * 1.5, 1.0, r));
+	COLOR = vec4(0.0, 0.0, 0.0, COLOR.a * (1.0 - smoothstep(1.0 - aa * 1.5, 1.0, r)));
 }

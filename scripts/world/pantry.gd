@@ -11,6 +11,10 @@ func snacks() -> Array[Node]:
 	return get_children()
 
 
+func has_snacks() -> bool:
+	return get_child_count() > 0
+
+
 ## Drops a new snack of `kind` from above, to one side of `near_x`.
 func spawn(kind: int, near_x: float) -> Food:
 	var f := Food.new()

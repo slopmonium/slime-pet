@@ -59,6 +59,11 @@ var reach := Rect2():
 var base_px := 1.0  # Size before growing: screen scale * chosen size.
 var ui := 1.0  # Screen scale, for text and bubbles.
 var palette := UiPalette.light()  # Colours of its bubbles and stats card.
+var quality := RenderQuality.preset(RenderQuality.DEFAULT):  # How finely it's drawn.
+	set(v):
+		quality = v
+		if view:
+			view.quality = v
 var pantry: Pantry  # Where the snacks are.
 var toys: Toybox  # Its ball.
 var cursor := Vector2(-99999, -99999)
@@ -99,6 +104,7 @@ func _init() -> void:
 func _ready() -> void:
 	add_child(_overlay)
 	view = SlimeView.new()
+	view.quality = quality
 	add_child(view)
 	body.setup()
 	view.setup(body.soft)
@@ -283,6 +289,12 @@ func head() -> Vector2:
 
 func mouth() -> Vector2:
 	return body.mouth()
+
+
+## Whether it's up to anything that needs smooth motion: in the air, held,
+## busy with something. Sitting or sleeping isn't.
+func is_lively() -> bool:
+	return not body.grounded or not (brain.state == SlimeBrain.State.IDLE or brain.state == SlimeBrain.State.SLEEP)
 
 
 func is_asleep() -> bool:

@@ -12,6 +12,7 @@ signal nap_chosen
 signal color_chosen(index: int)
 signal size_chosen(index: int)
 signal theme_chosen(index: int)
+signal quality_chosen(index: int)
 signal on_top_toggled
 signal next_screen_chosen
 signal quit_chosen
@@ -21,7 +22,7 @@ signal used  # After any choice but Quit.
 # get their index as id, which could clash with these.)
 enum {
 	ID_PET = 1, ID_NAP, ID_ON_TOP, ID_NEXT_SCREEN, ID_QUIT,
-	ID_FEED = 100, ID_COLOR = 200, ID_SIZE = 300, ID_THEME = 400, ID_OTHER = 900,
+	ID_FEED = 100, ID_COLOR = 200, ID_SIZE = 300, ID_THEME = 400, ID_QUALITY = 500, ID_OTHER = 900,
 }
 
 # The icons, drawn in a 16x16 box. INK and PAPER are replaced by colours.
@@ -38,6 +39,7 @@ var _feed := PopupMenu.new()
 var _color := PopupMenu.new()
 var _size := PopupMenu.new()
 var _theme := PopupMenu.new()
+var _quality := PopupMenu.new()
 
 
 func _init() -> void:
@@ -49,6 +51,8 @@ func _init() -> void:
 		_size.add_radio_check_item(Settings.SIZE_NAMES[i], ID_SIZE + i)
 	for i in Settings.LOOK_NAMES.size():
 		_theme.add_radio_check_item(Settings.LOOK_NAMES[i], ID_THEME + i)
+	for i in RenderQuality.NAMES.size():
+		_quality.add_radio_check_item(RenderQuality.NAMES[i], ID_QUALITY + i)
 	add_submenu_node_item("Feed", _feed, ID_OTHER + 1)
 	add_item("Pet", ID_PET)
 	add_item("Nap", ID_NAP)
@@ -56,6 +60,7 @@ func _init() -> void:
 	add_submenu_node_item("Color", _color, ID_OTHER + 3)
 	add_submenu_node_item("Size", _size, ID_OTHER + 4)
 	add_submenu_node_item("Theme", _theme, ID_OTHER + 6)
+	add_submenu_node_item("Quality", _quality, ID_OTHER + 7)
 	add_check_item("Always on top", ID_ON_TOP)
 	add_item("Move to next screen", ID_NEXT_SCREEN)
 	add_separator("", ID_OTHER + 5)
@@ -88,6 +93,7 @@ func open(at: Vector2, asleep: bool, on_top: bool, screens: int, settings: Setti
 	_tick(_color, color_index)
 	_tick(_size, settings.size_choice)
 	_tick(_theme, settings.look)
+	_tick(_quality, settings.quality)
 	var hover := theme.get_stylebox("hover", "PopupMenu") as StyleBoxFlat
 	hover.bg_color = Color(accent, 0.35)
 	reset_size()
@@ -95,7 +101,7 @@ func open(at: Vector2, asleep: bool, on_top: bool, screens: int, settings: Setti
 
 
 func _menus() -> Array[PopupMenu]:
-	return [self, _feed, _color, _size, _theme]
+	return [self, _feed, _color, _size, _theme, _quality]
 
 
 static func _tick(menu: PopupMenu, chosen: int) -> void:
@@ -106,7 +112,9 @@ static func _tick(menu: PopupMenu, chosen: int) -> void:
 func _on_id(id: int) -> void:
 	if id >= ID_OTHER:
 		return
-	if id >= ID_THEME:
+	if id >= ID_QUALITY:
+		quality_chosen.emit(id - ID_QUALITY)
+	elif id >= ID_THEME:
 		theme_chosen.emit(id - ID_THEME)
 	elif id >= ID_SIZE:
 		size_chosen.emit(id - ID_SIZE)
