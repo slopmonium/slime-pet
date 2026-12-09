@@ -31,29 +31,28 @@ func _init() -> void:
 func build(rig: HatRig, mesh: HatMesh) -> void:
 	var plant := rig.add(HatPart.new())
 	plant.drag = 0.8  # Not much, so the leaves keep swinging a while.
-	var stem := PackedInt32Array()
-	var at := PackedVector3Array()
-	for i in 4:
-		var p := Vector3(0.0, TALL * i / 3.0, 0.0)
-		stem.append(plant.first + plant.add(p, -1 if i == 0 else i - 1, [1.0, 0.8, 0.7, 0.65][i], 6.0))
-		at.append(p)
-	mesh.bind(HatMesh.along(stem, at))
+	# The stem is held firm and the leaves hang off its top. (A stem this
+	# short that could bend would swing the long leaves round much further
+	# than it moved itself, and they'd tug it back: the sprout would shake.)
+	var base := plant.add(Vector3.ZERO, -1, 1.0, 8.0)
+	var tip := Vector3(0.0, TALL, 0.0)
+	var top := plant.add(tip, -1, 1.0, 6.0)
+	mesh.bind(HatMesh.on(plant.first + base))
 	mesh.paint(GREEN, 0.15)
 	# Stout, flaring out where it meets the head.
 	mesh.lathe(PackedVector2Array([
 		Vector2(10.0, -4.0), Vector2(9.2, 0.0), Vector2(7.6, 2.5), Vector2(6.4, 5.5), Vector2(5.8, TALL - 1.5),
 		Vector2(5.0, TALL), Vector2(2.8, TALL + 0.8), Vector2(0.0, TALL + 1.0),
 	]), 16)
-	var tip := at[3]
 	for side in [-1.0, 1.0]:
 		# The leaf's frame: along it, across it (front to back) and its top.
 		var along := Vector3(side * cos(RISE), sin(RISE), 0.0)
 		var across := Vector3(0.0, 0.0, side)
 		var frame := Basis(along, TIP * side) * Basis(across, along, across.cross(along))
 		# A chain of nodes along the leaf, hanging off the top of the stem.
-		var nodes := PackedInt32Array([stem[3]])
+		var nodes := PackedInt32Array([plant.first + top])
 		var spots := PackedVector3Array([tip])
-		var from := 3
+		var from := top
 		for k in LEAF_JOINTS:
 			var spot := tip + along * LEAF_LONG * (k + 1.0) / LEAF_JOINTS
 			from = plant.add(spot, from, LEAF_STIFF[k], LEAF_HALF * 0.7)

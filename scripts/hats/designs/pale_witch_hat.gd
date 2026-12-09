@@ -24,16 +24,17 @@ const SPOKES := 16
 ## each is: stiffest by the band, so it holds itself up.
 const RINGS: PackedFloat32Array = [34.0, 40.0, 47.0, 55.0, 63.0, 72.0]
 const RING_STIFF: PackedFloat32Array = [1.0, 0.85, 0.72, 0.64, 0.57, 0.52]
-## The crown's spine, LENGTH long, bending toward BEND_DIR (right and a
-## little back): it leans LEAN radians over its length, and its top flops
-## over a further TURN radians, the bend easing in from BEND_FROM (a share
-## of the length) and easing out at the tip, like cloth sagging under its
-## own weight.
+## The crown's spine, LENGTH long, bending toward BEND_DIR (back and to the
+## right, BEND_TURN round from the right): it leans LEAN radians over its
+## length, and its top flops over a further TURN radians, the bend easing in
+## from BEND_FROM (a share of the length) and easing out at the tip, like
+## cloth sagging under its own weight.
 const LENGTH := 82.0
 const LEAN := 0.22
 const TURN := 2.5
 const BEND_FROM := 0.3
-const BEND_DIR := Vector3(1.0, 0.0, -0.15)
+const BEND_TURN := deg_to_rad(53.5)
+const BEND_DIR := Vector3(cos(BEND_TURN), 0.0, -sin(BEND_TURN))
 const SPINE: PackedFloat32Array = [0.0, 8.0, 18.0, 30.0, 42.0, 52.0, 62.0, 72.0, 82.0]  # Where its nodes are, along it.
 const PATH_STEP := 0.5
 const BAND_Y := 3.0  # The middle of the vines.
