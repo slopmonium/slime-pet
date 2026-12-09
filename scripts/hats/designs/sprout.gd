@@ -29,6 +29,7 @@ func _init() -> void:
 
 
 func build(rig: HatRig, mesh: HatMesh) -> void:
+	rig.soft = true
 	var plant := rig.add(HatPart.new())
 	plant.drag = 1.0  # Not much, so the leaves keep swinging a while.
 	# The stem is held firm and the leaves hang off its top. (A stem this

@@ -1,7 +1,8 @@
 class_name CowboyHat
 extends HatDesign
 ## A brown cowboy hat: a creased crown with a dark band, and a wide brim
-## curled up at the sides that flexes a little as it bounces.
+## curled up at the sides. Stiff felt: it's solid and doesn't wobble, though
+## the brim gives way where the slime's head pushes into it.
 
 const FELT := Color(0.66, 0.45, 0.27)
 const BAND := Color(0.36, 0.23, 0.14)
@@ -33,7 +34,8 @@ func build(rig: HatRig, mesh: HatMesh) -> void:
 	]), 40, Transform3D.IDENTITY, _pinch)
 	mesh.paint(BAND, 0.2)
 	mesh.lathe(PackedVector2Array([Vector2(R - 0.4, 0.6), Vector2(R + 0.6, 0.8), Vector2(R + 0.6, 0.8), Vector2(R + 0.4, 5.8), Vector2(R + 0.4, 5.8), Vector2(R - 0.5, 6.0)]), 40)
-	var brim := HatDesign.soft_brim(rig, SPOKES, RINGS, _lift, PackedFloat32Array([1.0, 0.92, 0.88, 0.85]), 0.7)
+	var brim := HatDesign.soft_brim(rig, SPOKES, RINGS, _lift, PackedFloat32Array([1.0, 1.0, 1.0, 1.0]), 0.7)
+	brim.firm = true
 	mesh.bind(HatDesign.brim_binder(brim, SPOKES, RINGS))
 	mesh.paint(FELT, 0.1)
 	mesh.lathe(HatDesign.brim_profile(R - 3.0, BRIM, 2.0, 4.0), 56, Transform3D.IDENTITY, HatDesign.lifted(_lift))

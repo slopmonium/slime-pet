@@ -1,17 +1,26 @@
 class_name HatPart
 extends RefCounted
 ## One part of a hat that can move on its own: a floppy brim, a bendy
-## crown, a pom-pom on its stalk, a sprout's leaves. It's a set of nodes
-## (position-based dynamics: Müller et al., "Position Based Dynamics", 2007):
+## crown, a pom-pom on its stalk, a sprout's leaves. It's a set of nodes,
+## moved by springs and held together by constraints (solved with
+## position-based dynamics: Müller et al., "Position Based Dynamics", 2007):
 ##
 ## * Pinned nodes ride on the hat exactly.
-## * Every other node hangs off a parent node, like a branch. It keeps its
-##   distance from the parent and bends back toward its rest direction, as
-##   turned with the parent's bit of the hat, by its own stiffness (0 limp
-##   .. 1 rigid). Those turns are carried down the branch from the pinned
-##   nodes, so a branch resists twisting as well as bending: a crooked crown
-##   can't swivel its tip round. A chain is a branch with one node after
+## * Every other node hangs off a parent node, like a branch, and keeps its
+##   distance from the parent. A chain is a branch with one node after
 ##   another; a brim is a fan of them.
+## * Like the slime's own jelly (soft_body.gd), every free node has a spring
+##   pulling it back to its spot on the hat (its "goal"), set by how fast it
+##   wobbles: its stiffness (0 limp .. 1 firm) picks SOFTEST_HZ ..
+##   STIFFEST_HZ, no faster than the slime itself, so parts sway and flop
+##   rather than buzz. Each node's goal is on the hat itself, not off its
+##   parent, so sagging nodes don't drag the rest down with them: a long
+##   crown or a wide brim keeps its shape however soft. The springs also
+##   hold the shape up against its weight (as the hat is turned), so a part
+##   looks as designed when the hat sits still.
+## * No node bends more than MAX_BEND from its rest direction, turned as its
+##   parent's bit of the hat has. Those turns are carried down the branch
+##   from the pinned nodes, so they also follow twists.
 ## * Links are extra distance constraints between any two nodes (around a
 ##   brim, so it moves like cloth rather than loose spokes).
 ## * Nodes stay out of the slime's body (hat_body.gd), so a brim drapes
@@ -26,6 +35,9 @@ extends RefCounted
 ## (shaders/hat_skin.gdshaderinc).
 
 const ITERATIONS := 4
+const SOFTEST_HZ := 2.0  # How fast a node of stiffness 0 wobbles...
+const STIFFEST_HZ := 5.0  # ...and of stiffness 1 (the slime's own jelly wobbles at 5).
+const DAMPING_RATIO := 0.3  # How quickly its wobbles die down (1: not at all bouncy).
 ## Furthest any node bends from its rest direction (as turned with its
 ## parent), radians: so a whipped branch can't fold back on itself, which
 ## would leave no clear way to turn the mesh round the fold.
@@ -38,6 +50,10 @@ var parent := PackedInt32Array()  # -1: pinned. Always an earlier node.
 var stiffness := PackedFloat32Array()
 var reach := PackedFloat32Array()  # How far the hat extends around each node (hat units), for its hit area.
 var drag := 1.2  # Air drag, per second.
+## A firm part (a stiff felt brim) doesn't wobble at all: each step its free
+## nodes start on their spots on the hat, and only give way where the
+## slime's body pushes into them.
+var firm := false
 ## A part that spins (a propeller): all its nodes pinned, turning about
 ## `spin_axis` through `spin_pivot` (hat space) by the rig's spin.
 var spins := false
@@ -54,9 +70,10 @@ var _link_b := PackedInt32Array()
 var _link_len := PackedFloat32Array()
 var _link_k := PackedFloat32Array()
 var _link_share := PackedVector2Array()  # How much of a link's fix each end takes (a pinned end none).
-var _k := PackedFloat32Array()  # Stiffness per pass.
+var _w := PackedFloat32Array()  # Each node's wobble, radians per second.
 var _p := PackedVector3Array()  # Predicted positions.
 var _rest_dir := PackedVector3Array()  # Each free node's direction from its parent, at rest.
+var _goal := PackedVector3Array()  # Where each node's spot on the hat was last step (world).
 var _len := PackedFloat32Array()  # ...and its distance from it this step (pixels).
 var _turn := Quaternion.IDENTITY  # The hat's turn this step (pinned nodes').
 var _frame: Array[Quaternion] = []  # Each node's turn as this pass found it.
@@ -73,7 +90,7 @@ func add(at: Vector3, from := -1, stiff := 1.0, reach_here := 2.0) -> int:
 	_rest_dir.append((at - rest[from]).normalized() if from >= 0 else Vector3.ZERO)
 	stiffness.append(stiff)
 	reach.append(reach_here)
-	_k.append(1.0 - pow(1.0 - clampf(stiff, 0.0, 0.999), 1.0 / ITERATIONS))
+	_w.append(TAU * lerpf(SOFTEST_HZ, STIFFEST_HZ, clampf(stiff, 0.0, 1.0)))
 	return rest.size() - 1
 
 
@@ -105,9 +122,11 @@ func reset(pose: Transform3D) -> void:
 	rot.resize(n)
 	_frame.resize(n)
 	_len.resize(n)
+	_goal.resize(n)
 	var q := pose.basis.get_rotation_quaternion()
 	for i in n:
 		x[i] = pose * rest[i]
+		_goal[i] = x[i]
 		v[i] = Vector3.ZERO
 		rot[i] = q
 		_frame[i] = q
@@ -116,23 +135,39 @@ func reset(pose: Transform3D) -> void:
 func shift(d: Vector3) -> void:
 	for i in x.size():
 		x[i] += d
+		_goal[i] += d
 
 
 ## Starts a step of `h` seconds: pinned nodes jump to the hat (`pose`), the
-## rest move on under gravity. `scale` is the hat's size (pixels per hat
-## unit).
-func predict(h: float, pose: Transform3D, gravity: Vector3, scale: float) -> void:
+## rest move on under gravity and their springs. `scale` is the hat's size
+## (pixels per hat unit).
+func predict(h: float, pose: Transform3D, gravity: Vector3, scale: float, weight := 1.0) -> void:
 	var air := exp(-drag * h)
 	_turn = pose.basis.get_rotation_quaternion()
+	# What holds the rest shape up: gravity's pull as it would be on the hat
+	# sitting upright, turned with the hat (so upright, it cancels gravity),
+	# and only as much of it as the hat feels (`weight`: 0 when it falls
+	# freely, where there's nothing to hold up).
+	var hold := -(_turn * gravity) * weight
 	for i in rest.size():
 		if is_pinned(i):
 			var to := pose * rest[i]
 			v[i] = (to - x[i]) / h
 			_p[i] = to
 		else:
-			v[i] = (v[i] + gravity * h) * air
-			_p[i] = x[i] + v[i] * h
 			_len[i] = rest[i].distance_to(rest[parent[i]]) * scale
+			var goal := pose * rest[i]
+			if firm:
+				_goal[i] = goal
+				_p[i] = goal
+				continue
+			# Its spring: toward its spot on the hat, damped against how that
+			# spot is moving.
+			var w := _w[i]
+			var pull := (goal - x[i]) * (w * w) - (v[i] - (goal - _goal[i]) / h) * (2.0 * DAMPING_RATIO * w)
+			_goal[i] = goal
+			v[i] = (v[i] + (pull + gravity + hold) * h) * air
+			_p[i] = x[i] + v[i] * h
 
 
 ## One pass over the constraints. `scale` is the hat's size (pixels per
@@ -143,7 +178,6 @@ func solve(scale: float, body: HatBody, collide: bool) -> void:
 	var par := parent
 	var lens := _len
 	var dirs := _rest_dir
-	var ks := _k
 	var frame := _frame
 	for i in par.size():
 		var p := par[i]
@@ -152,11 +186,10 @@ func solve(scale: float, body: HatBody, collide: bool) -> void:
 			continue
 		var len := lens[i]
 		var at_p := pos[p]
-		# Bend back: its rest direction, turned as its parent's bit has.
+		# Its rest direction, turned as its parent's bit has.
 		var base := frame[p]
 		var dir := base * dirs[i]
 		var at := pos[i]
-		at += (at_p + dir * len - at) * ks[i]
 		# Its link's direction, bent no further than MAX_BEND...
 		var d := at - at_p
 		var dist := d.length()
@@ -239,6 +272,7 @@ func ride(pose: Transform3D, vel: Vector3) -> void:
 		x[i] = pose * _local[i]
 		v[i] = vel
 		rot[i] = q * _local_rot[i]
+		_goal[i] = pose * rest[i]
 
 
 ## How fast its free nodes are moving compared with `vel` (the hat's speed).

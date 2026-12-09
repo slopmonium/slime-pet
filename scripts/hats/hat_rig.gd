@@ -11,6 +11,13 @@ extends RefCounted
 ## * it tilts with a lag: when the head jerks one way the hat leans the other
 ##   and rocks back, and it leans a little downhill when the head tips.
 ##
+## And a soft hat (`soft`) is soft all over, like the slime: its "jelly"
+## sways, the top lagging behind the head's moves and swinging back, and
+## squashes as the head lands and stretches as it leaps. That's two springs
+## (the top's sway, and how squashed it is) pushed by how the head speeds up
+## and slows down, at about the slime's own wobble; the shaders bend the
+## whole mesh by them (`jelly`), the band staying put.
+##
 ## Its parts (hat_part.gd) are then stepped with their pinned nodes riding on
 ## the hat, and stay out of the slime's body. All in fixed steps, with the
 ## seat moving smoothly between frames.
@@ -36,6 +43,12 @@ const WAKE_PUSH := 250.0  # Wakes when the head accelerates this hard (per pixel
 const WAKE_TURN := 1.2  # ...or turns this fast (radians per second).
 const CALM_SPEED := 3.0  # Parts slower than this (hat units per second) are calm.
 const MAX_TIP := 0.22  # Toward or away from you: little, or you'd see the hat from above or below.
+const SWAY_HZ := 3.0  # How fast the jelly sways...
+const SQUASH_HZ := 4.0  # ...and squashes and stretches back (the slime's body wobbles at 5).
+const JELLY_DAMPING := 0.25  # Damping ratio (1: not at all bouncy).
+const MAX_SWAY := 0.3  # Furthest its top sways, as a share of its height (eased in)...
+const MAX_SQUASH := 0.28  # ...and most it squashes or stretches.
+const FEEL_RATE := 20.0  # How fast (per second) the parts feel a change in the hat's weight.
 
 var parts: Array[HatPart] = []
 var height := 40.0  # The hat's height, hat units.
@@ -48,9 +61,17 @@ var spin := 0.0
 var spin_speed := 0.0
 var spin_base := 0.0
 var spin_per_speed := 0.0
+## Whether the whole hat sways and squashes like jelly as the head moves. A
+## soft hat (a witch's hat, a sprout) turns it on in its design's build();
+## a stiff one (a top hat, a crown) stays solid.
+var soft := false
 
 var node_t := PackedVector3Array()
 var node_q := PackedVector4Array()
+## For the shaders: the jelly's sway of the hat's top (x and z, hat units),
+## its squash (y: -0.2 is squashed to 80% of its height) and the height the
+## sway is measured at (w).
+var jelly := Vector4(0.0, 0.0, 0.0, 40.0)
 
 var _seat := Transform3D.IDENTITY
 var _seat_prev := Transform3D.IDENTITY
@@ -59,8 +80,13 @@ var _seat_a := Vector3.ZERO
 var _speed := 0.0
 var _lift := 0.0
 var _lift_v := 0.0
+var _weight := 1.0  # How much of its weight the hat feels: 0 in free fall, 1 at rest.
 var _tilt := Vector2.ZERO  # About the seat's x axis, about its z axis.
 var _tilt_v := Vector2.ZERO
+var _sway := Vector2.ZERO  # The jelly's top, off its rest spot (x, z), hat units.
+var _sway_v := Vector2.ZERO
+var _squash := 0.0  # Share of its height.
+var _squash_v := 0.0
 var _acc := 0.0
 var _placed := false
 ## Asleep: all has been calm for a while, so the parts just ride on the hat
@@ -95,8 +121,10 @@ func reset(seat: Transform3D) -> void:
 	_seat_a = Vector3.ZERO
 	_lift = 0.0
 	_lift_v = 0.0
+	_weight = 1.0
 	_tilt = Vector2.ZERO
 	_tilt_v = Vector2.ZERO
+	_still_jelly()
 	_acc = 0.0
 	_asleep = false
 	_calm = 0.0
@@ -162,11 +190,13 @@ func update(delta: float, seat: Transform3D, body: HatBody) -> void:
 ## Goes to sleep once the hat and its parts have been calm for a while.
 func _settle(delta: float, vel: Vector3) -> void:
 	var calm := _seat_a.length() < WAKE_PUSH * scale * 0.5 and _lift < 0.01 * scale and absf(_lift_v) < 0.5 * scale and _tilt_v.length() < 0.01
+	calm = calm and _sway.length() < 0.05 and _sway_v.length() < CALM_SPEED and absf(_squash) < 0.002 and absf(_squash_v) < 0.02
 	for p in parts:
 		calm = calm and p.unrest(vel) < CALM_SPEED * scale
 	_calm = _calm + delta if calm else 0.0
 	if _calm > SLEEP_AFTER:
 		_asleep = true
+		_still_jelly()
 		for p in parts:
 			p.freeze(_part_pose(p))
 
@@ -175,7 +205,8 @@ func _step(h: float, seat: Transform3D, body: HatBody) -> void:
 	var b := seat.basis.orthonormalized()
 	var up := b.y
 	# Lift: off the head only when it drops away faster than gravity.
-	_lift_v += (GRAVITY.dot(up) - _seat_a.dot(up) - LIFT_SPRING * _lift) * h
+	var rise := GRAVITY.dot(up) - _seat_a.dot(up) - LIFT_SPRING * _lift
+	_lift_v += rise * h
 	_lift_v *= exp(-LIFT_DAMP * h)
 	_lift += _lift_v * h
 	if _lift <= 0.0:
@@ -194,14 +225,54 @@ func _step(h: float, seat: Transform3D, body: HatBody) -> void:
 	_tilt_v += (drive - _tilt * TILT_SPRING) * h
 	_tilt_v *= exp(-TILT_DAMP * h)
 	_tilt = (_tilt + _tilt_v * h).clamp(Vector2(-MAX_TIP, -MAX_TILT), Vector2(MAX_TIP, MAX_TILT))
+	if soft:
+		_wobble(h, b)
+	# Its weight: gravity, less what the hat is accelerating at. Falling
+	# (the head in the air, or the hat lifted off it) it weighs nothing, so
+	# a brim doesn't flip up; pushed up (landing) it feels its full weight
+	# and the push as well.
+	var felt := GRAVITY - _seat_a - (up * rise if _lift > 0.0 else Vector3.ZERO)
+	var weight := clampf(felt.dot(GRAVITY) / GRAVITY.length_squared(), 0.0, 1.0)
+	_weight = lerpf(_weight, weight, 1.0 - exp(-FEEL_RATE * h))
 	pose = _place(seat)
 	for p in parts:
-		p.predict(h, _part_pose(p), GRAVITY, scale)
+		p.predict(h, _part_pose(p), GRAVITY, scale, _weight)
 	for n in HatPart.ITERATIONS:
 		for p in parts:
 			p.solve(scale, body, n == HatPart.ITERATIONS - 1)
 	for p in parts:
 		p.finish(h, _part_pose(p).basis.get_rotation_quaternion())
+
+
+## Steps the jelly by `h` seconds, on a seat turned by `b`. Like anything
+## soft, its top is left behind when the head speeds up, and squashes when
+## the head stops falling (or stretches when it leaps or falls).
+func _wobble(h: float, b: Basis) -> void:
+	var push := (b.transposed() * _seat_a) / scale  # Hat units/s², in the hat's frame.
+	var w := TAU * SWAY_HZ
+	_sway_v += (-Vector2(push.x, push.z) - _sway * (w * w) - _sway_v * (2.0 * JELLY_DAMPING * w)) * h
+	_sway += _sway_v * h
+	w = TAU * SQUASH_HZ
+	_squash_v += (-push.y / height - _squash * (w * w) - _squash_v * (2.0 * JELLY_DAMPING * w)) * h
+	_squash += _squash_v * h
+	# Kept to a few times what's shown, so a hard knock can't wind it up.
+	var most := MAX_SWAY * height
+	_sway = _sway.limit_length(most * 3.0)
+	_squash = clampf(_squash, -MAX_SQUASH * 3.0, MAX_SQUASH * 3.0)
+	# Eased in toward the limits, never stopping dead at them.
+	var shown := _sway
+	var len := shown.length()
+	if len > 1.0e-6:
+		shown *= most * tanh(len / most) / len
+	jelly = Vector4(shown.x, MAX_SQUASH * tanh(_squash / MAX_SQUASH), shown.y, height)
+
+
+func _still_jelly() -> void:
+	_sway = Vector2.ZERO
+	_sway_v = Vector2.ZERO
+	_squash = 0.0
+	_squash_v = 0.0
+	jelly = Vector4(0.0, 0.0, 0.0, height)
 
 
 func _place(seat: Transform3D) -> Transform3D:

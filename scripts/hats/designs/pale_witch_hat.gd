@@ -62,6 +62,7 @@ func _init() -> void:
 
 func build(rig: HatRig, mesh: HatMesh) -> void:
 	# The crown bends along a chain of nodes up its spine, the bottom two held.
+	rig.soft = true
 	var crown := rig.add(HatPart.new())
 	crown.drag = 3.5
 	var nodes := PackedInt32Array()
