@@ -137,15 +137,16 @@ Delete it to start over with a brand-new slime.
 
 ### Ready-made builds
 
-Every push to `main` builds the game for Linux, Windows and macOS on GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)); the builds are attached to each run as artifacts. Pushing a tag like `v1.0.0` also publishes them as a GitHub release, with a `SHA256SUMS.txt` and [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) you can check with `gh attestation verify <file> --repo slopmonium/slime-pet`.
+Every push to `main` builds the game for Linux and Windows on GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)); the builds are attached to each run as artifacts. Pushing a tag like `v1.0.0` also publishes them as a GitHub release, with a `SHA256SUMS.txt` and [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) you can check with `gh attestation verify <file> --repo slopmonium/slime-pet`.
 
 | Download | Run it |
 | --- | --- |
 | `slime-buddy-linux-x86_64.tar.gz` | Unpack and run `slime-buddy.x86_64` |
 | `slime-buddy-windows-x86_64.zip` | Unpack and run `slime-buddy.exe`. It isn't code-signed, so SmartScreen may ask first (**More info ▸ Run anyway**). Drop it in your Startup folder (`Win+R` → `shell:startup`) to have your slime there every time you log in |
-| `slime-buddy-macos-universal.zip` | Unpack and open `Slime Buddy.app` (Apple silicon and Intel). It's ad-hoc signed but not notarized, so the first time, right-click it and choose **Open** (or run `xattr -dr com.apple.quarantine "Slime Buddy.app"`) |
 
-Each is a single executable (an app bundle on macOS) with the game packed inside. The Linux one is about 19 MB.
+Each is a single executable with the game packed inside. The Linux one is about 19 MB.
+
+macOS builds are switched off in CI for now, because GitHub's hosted macOS runners were often unavailable and held up every build. On a Mac, export it from the editor (below), or build a template with `build/build-template.sh macos` and use the **macOS** export preset (that template build hasn't been run on a Mac yet, so it may need fixes). To turn the CI build back on, uncomment the `macos` entry in the workflow's template matrix; it then produces `slime-buddy-macos-universal.zip` (Apple silicon and Intel, ad-hoc signed but not notarized, so open it the first time with right-click ▸ **Open**).
 
 ### Exporting from the editor
 

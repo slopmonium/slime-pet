@@ -1,4 +1,5 @@
-# Builds Slime Buddy for Linux, Windows and macOS.
+# Builds Slime Buddy for Linux and Windows. (macOS is switched off: see the
+# template matrix below.)
 #
 # 1. Checks build/slime.gdbuild (the list of engine classes left out of the
 #    templates) is up to date with the project.
@@ -78,8 +79,12 @@ jobs:
             os: ubuntu-22.04
           - platform: windows
             os: windows-2025
-          - platform: macos
-            os: macos-26
+          # macOS is off: hosted macOS runners were often unavailable, which
+          # held up every build. To turn it back on, uncomment these two lines.
+          # The export, upload and release steps pick up the macOS template
+          # whenever one is built.
+          # - platform: macos
+          #   os: macos-26
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -160,7 +165,7 @@ jobs:
       - name: Export
         run: |
           chmod +x build/templates/godot.linuxbsd.template_release.x86_64
-          mkdir -p dist/linux dist/windows dist/macos
+          mkdir -p dist/linux dist/windows
           "$GODOT" --headless --path . --import
           export_preset() {
             local status=0
@@ -172,7 +177,10 @@ jobs:
           }
           export_preset Linux dist/linux/slime-buddy.x86_64
           export_preset Windows dist/windows/slime-buddy.exe
-          export_preset macOS dist/macos/slime-buddy-macos.zip
+          if [ -f build/templates/macos.zip ]; then
+            mkdir -p dist/macos
+            export_preset macOS dist/macos/slime-buddy-macos.zip
+          fi
           ls -l dist/*
 
       - name: Smoke test (Linux)
@@ -190,7 +198,9 @@ jobs:
           mkdir -p packages
           tar -C dist/linux -czf packages/slime-buddy-linux-x86_64.tar.gz slime-buddy.x86_64
           (cd dist/windows && zip -q -X ../../packages/slime-buddy-windows-x86_64.zip slime-buddy.exe)
-          cp dist/macos/slime-buddy-macos.zip packages/slime-buddy-macos-universal.zip
+          if [ -f dist/macos/slime-buddy-macos.zip ]; then
+            cp dist/macos/slime-buddy-macos.zip packages/slime-buddy-macos-universal.zip
+          fi
           (cd packages && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - name: Upload Linux build
@@ -208,6 +218,7 @@ jobs:
           if-no-files-found: error
 
       - name: Upload macOS build
+        if: hashFiles('packages/slime-buddy-macos-universal.zip') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: slime-buddy-macos-universal
@@ -243,10 +254,7 @@ jobs:
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          subject-path: |
-            packages/slime-buddy-linux-x86_64.tar.gz
-            packages/slime-buddy-windows-x86_64.zip
-            packages/slime-buddy-macos-universal.zip
+          subject-path: packages/slime-buddy-*
 
       - name: Publish release
         env:
@@ -254,7 +262,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Slime Buddy $TAG" --generate-notes \
-            packages/slime-buddy-linux-x86_64.tar.gz \
-            packages/slime-buddy-windows-x86_64.zip \
-            packages/slime-buddy-macos-universal.zip \
-            packages/SHA256SUMS.txt
+            packages/slime-buddy-* packages/SHA256SUMS.txt
