@@ -13,9 +13,12 @@
   app windows, a taskbar) and runs the game on a transparent canvas on top,
   so the slime hops about on it as it would on yours.
 
-  The game keeps the bottom --taskbar CSS pixels clear for the taskbar
-  (TASKBAR in scripts/app/browser_window.gd: keep the two the same), and
-  is told whether the browser is in dark mode when it starts.
+  The page lays out the game's canvas: everything above the taskbar, at the
+  screen's full resolution (fitCanvas below; the Web export preset tells
+  Godot not to resize the canvas itself). So the game's window is exactly
+  where the slime lives, and Godot keeps its menus inside it. The game
+  knows nothing about the taskbar. It's also told whether the browser is in
+  dark mode when it starts.
 -->
 <style>
 :root {
@@ -112,9 +115,10 @@ body {
 }
 @media (max-height: 420px) { .app { display: none; } }
 
-/* The game, on top of the desktop. */
+/* The game, on top of the desktop and above the taskbar. */
 #canvas {
-	position: fixed; inset: 0;
+	position: fixed; left: 0; top: 0;
+	width: 100%; height: calc(100% - var(--taskbar));
 	display: block;
 	background: transparent;
 	touch-action: none;
@@ -292,6 +296,22 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 			showAbout(false);
 		}
 	});
+
+	// The canvas's pixel size follows its size on the page (set by the CSS
+	// above) and the screen's pixel density; Godot picks up any change.
+	const canvas = document.getElementById('canvas');
+	function fitCanvas() {
+		const ratio = window.devicePixelRatio || 1;
+		const width = Math.max(1, Math.round(canvas.clientWidth * ratio));
+		const height = Math.max(1, Math.round(canvas.clientHeight * ratio));
+		if (canvas.width !== width || canvas.height !== height) {
+			canvas.width = width;
+			canvas.height = height;
+		}
+	}
+	fitCanvas();
+	new ResizeObserver(fitCanvas).observe(canvas);
+	window.addEventListener('resize', fitCanvas);  // Zooming changes the density only.
 
 	// Loading and starting the game.
 	const status = document.getElementById('status');

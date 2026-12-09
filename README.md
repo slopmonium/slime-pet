@@ -135,7 +135,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `scripts/main.gd` | The composition root: creates the parts below and wires their signals together. Holds no game logic |
 | **`scripts/app/`** | **The desktop-pet shell** |
 | `desktop_window.gd` | Transparent window on one monitor, moving between monitors, following changes to them, always-on-top; signals `world_changed` |
-| `browser_window.gd` | The same for the web version: the play area is the page above its taskbar |
+| `browser_window.gd` | The same for the web version: the window is the canvas, which the page sizes to fit above its taskbar |
 | `monitor_layout.gd`, `display_scale.gd` | Where the monitors are and their usable areas; each one's UI scale |
 | `appearance.gd` | Light or dark UI, following the OS (or the *Theme* menu) |
 | `click_through.gd` | Collects shapes from everything clickable and updates the OS click-through polygon each frame |
@@ -163,7 +163,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `scripts/util/ui_palette.gd` | The UI's light and dark colours |
 | `shaders/*.gdshader*` | Mesh bending, cartoon shading, outline, shadow |
 | `build/` | How the release builds are made (see [Exporting](#exporting)). Godot ignores this folder |
-| `web/shell.html` | The web version's page: the pretend desktop, the loading screen, and starting the game |
+| `web/shell.html` | The web version's page: the pretend desktop, laying out the game's canvas above the taskbar, the loading screen, and starting the game |
 | `export_presets.cfg` | Export settings for Linux, Windows, macOS and the web |
 
 ### Tweaking
