@@ -59,3 +59,6 @@ pulseaudio = "no"
 
 # Windows: no WinRT (it's only used for text-to-speech).
 winrt = "no"
+
+# Web: no JavaScriptBridge.eval() (the game never runs JavaScript).
+javascript_eval = "no"

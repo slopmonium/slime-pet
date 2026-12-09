@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#6a64a6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1d3a" media="(prefers-color-scheme: dark)">
+<meta name="description" content="Slime Buddy: a little jelly slime that lives on your desktop. Try it in your browser.">
+<title>$GODOT_PROJECT_NAME</title>
+<!--
+  The web version's page. It draws a little pretend desktop (wallpaper, two
+  app windows, a taskbar) and runs the game on a transparent canvas on top,
+  so the slime hops about on it as it would on yours.
+
+  The game keeps the bottom --taskbar CSS pixels clear for the taskbar
+  (TASKBAR in scripts/app/browser_window.gd: keep the two the same), and
+  is told whether the browser is in dark mode when it starts.
+-->
+<style>
+:root {
+	--taskbar: 48px;
+	--sky-top: #5d5f9e;
+	--sky-bottom: #9a73a6;
+	--glow: rgba(255, 214, 236, 0.45);
+	--window: #f3f4f7;
+	--window-bar: #dcdbe3;
+	--line: #bcc2cf;
+	--dot: #c9c7d3;
+	--bar: rgba(255, 255, 255, 0.72);
+	--bar-ink: #4b4766;
+	--card: #fbfaf7;
+	--card-ink: #3f3a57;
+	--accent: #5fd6a1;
+	--shadow: 0 10px 30px rgba(40, 30, 80, 0.18);
+	--font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+	:root {
+		--sky-top: #17183a;
+		--sky-bottom: #3d2b5c;
+		--glow: rgba(146, 120, 255, 0.25);
+		--window: #2b2c45;
+		--window-bar: #36375a;
+		--line: #4a4c6e;
+		--dot: #55577c;
+		--bar: rgba(24, 24, 46, 0.78);
+		--bar-ink: #dcdaf2;
+		--card: #2a2a42;
+		--card-ink: #e6e3f5;
+		--shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+	}
+}
+
+html, body {
+	margin: 0;
+	height: 100%;
+	overflow: hidden;
+	overscroll-behavior: none;
+	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-tap-highlight-color: transparent;
+	font-family: var(--font);
+}
+body {
+	background:
+		radial-gradient(ellipse 80% 55% at 50% 100%, var(--glow), transparent 70%),
+		linear-gradient(var(--sky-top), var(--sky-bottom));
+	background-attachment: fixed;
+}
+
+/* Stars, only at night. */
+#stars { position: fixed; inset: 0; display: none; pointer-events: none; }
+@media (prefers-color-scheme: dark) { #stars { display: block; } }
+#stars i {
+	position: absolute; width: 3px; height: 3px; border-radius: 50%;
+	background: #fff; opacity: 0.55; animation: twinkle 4s ease-in-out infinite;
+}
+@keyframes twinkle { 50% { opacity: 0.15; } }
+
+/* The pretend app windows. */
+.app {
+	position: fixed;
+	background: var(--window);
+	border-radius: 12px;
+	box-shadow: var(--shadow);
+	overflow: hidden;
+	pointer-events: none;
+}
+.app header {
+	height: 26px;
+	background: var(--window-bar);
+	display: flex; align-items: center; gap: 6px; padding: 0 10px;
+}
+.app header b { width: 9px; height: 9px; border-radius: 50%; background: var(--dot); }
+.app .body { padding: 16px 18px; }
+.app .body i {
+	display: block; height: 9px; border-radius: 5px; background: var(--line);
+	margin: 0 0 14px;
+}
+#notes { left: 6%; top: 7%; width: min(34vw, 380px); }
+#todo { right: 5%; top: 22%; width: min(24vw, 260px); }
+#todo .body i::before {
+	content: ""; float: left; width: 9px; height: 9px; border-radius: 3px;
+	margin-left: -16px; background: var(--line);
+}
+#todo .body { padding-left: 34px; }
+@media (max-width: 640px) {
+	#notes { left: 7%; right: 7%; width: auto; top: 6%; }
+	#todo { display: none; }
+}
+@media (max-height: 420px) { .app { display: none; } }
+
+/* The game, on top of the desktop. */
+#canvas {
+	position: fixed; inset: 0;
+	display: block;
+	background: transparent;
+	touch-action: none;
+}
+#canvas:focus { outline: none; }
+
+/* The taskbar. */
+#taskbar {
+	position: fixed; left: 0; right: 0; bottom: 0;
+	height: var(--taskbar);
+	background: var(--bar);
+	-webkit-backdrop-filter: blur(14px);
+	backdrop-filter: blur(14px);
+	display: flex; align-items: center; gap: 10px;
+	padding: 0 12px;
+	box-sizing: border-box;
+	color: var(--bar-ink);
+	z-index: 2;
+}
+#taskbar .icon {
+	width: 30px; height: 30px; border-radius: 9px; flex: none;
+	display: grid; place-items: center;
+}
+#taskbar .icon svg { width: 18px; height: 18px; }
+#taskbar .tasks { display: flex; gap: 8px; flex: 1; }
+#taskbar .tasks span {
+	width: 30px; height: 30px; border-radius: 9px; background: currentColor; opacity: 0.13;
+}
+#taskbar .tasks span.on { opacity: 0.22; }
+#clock { font-size: 13px; font-variant-numeric: tabular-nums; opacity: 0.85; }
+#about-button {
+	border: 0; padding: 0; background: none; color: inherit; cursor: pointer;
+	width: 30px; height: 30px; border-radius: 50%; font: 600 15px var(--font);
+}
+#about-button:hover, #about-button:focus-visible { background: rgba(127, 127, 160, 0.2); outline: none; }
+
+#about {
+	position: fixed; right: 12px; bottom: calc(var(--taskbar) + 12px);
+	width: min(300px, calc(100vw - 24px)); box-sizing: border-box;
+	background: var(--card); color: var(--card-ink);
+	border-radius: 14px; box-shadow: var(--shadow);
+	padding: 16px 18px; font-size: 14px; line-height: 1.45;
+	z-index: 3;
+}
+#about[hidden] { display: none; }
+#about h2 { margin: 0 0 6px; font-size: 16px; }
+#about ul { margin: 8px 0; padding-left: 18px; }
+#about a { color: inherit; font-weight: 600; }
+.touch-only { display: none; }
+@media (hover: none) and (pointer: coarse) {
+	.touch-only { display: list-item; }
+	.mouse-only { display: none; }
+}
+
+/* Loading. */
+#status {
+	position: fixed; inset: 0 0 var(--taskbar);
+	display: flex; flex-direction: column; align-items: center; justify-content: center;
+	gap: 18px; z-index: 1; color: #fff;
+	font-size: 15px;
+}
+#status .blob {
+	width: 64px; height: 46px; background: var(--accent);
+	border-radius: 50% 50% 46% 46% / 62% 62% 38% 38%;
+	box-shadow: inset -6px -8px 0 rgba(0, 0, 0, 0.08), inset 8px 8px 0 rgba(255, 255, 255, 0.35);
+	animation: boing 0.9s ease-in-out infinite;
+	transform-origin: 50% 100%;
+}
+@keyframes boing {
+	0%, 100% { transform: translateY(0) scale(1.12, 0.86); }
+	45% { transform: translateY(-28px) scale(0.94, 1.08); }
+}
+#status progress {
+	width: min(220px, 60vw); height: 8px; border: 0; border-radius: 4px; overflow: hidden;
+	background: rgba(255, 255, 255, 0.25); -webkit-appearance: none; appearance: none;
+}
+#status progress::-webkit-progress-bar { background: rgba(255, 255, 255, 0.25); }
+#status progress::-webkit-progress-value { background: #fff; border-radius: 4px; }
+#status progress::-moz-progress-bar { background: #fff; border-radius: 4px; }
+#status-notice {
+	display: none; max-width: min(420px, 86vw); text-align: center;
+	background: var(--card); color: var(--card-ink); border-radius: 14px; padding: 14px 18px;
+	box-shadow: var(--shadow); line-height: 1.4;
+}
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<div id="stars" aria-hidden="true"></div>
+
+<div class="app" id="notes" aria-hidden="true">
+	<header><b></b><b></b><b></b></header>
+	<div class="body"><i style="width:88%"></i><i style="width:62%"></i><i style="width:74%"></i><i style="width:40%"></i></div>
+</div>
+<div class="app" id="todo" aria-hidden="true">
+	<header><b></b><b></b><b></b></header>
+	<div class="body"><i style="width:80%"></i><i style="width:58%"></i><i style="width:70%"></i><i style="width:46%"></i><i style="width:64%"></i></div>
+</div>
+
+<canvas id="canvas">Your browser can't show the slime (no canvas support).</canvas>
+<noscript><div id="status-noscript">Slime Buddy needs JavaScript to run in a browser.</div></noscript>
+
+<div id="status">
+	<div class="blob" aria-hidden="true"></div>
+	<span id="status-text">Waking up the slime…</span>
+	<progress id="status-progress"></progress>
+	<div id="status-notice" role="alert"></div>
+</div>
+
+<nav id="taskbar">
+	<span class="icon" aria-hidden="true">
+		<svg viewBox="0 0 20 20"><path d="M2.5 15.5c0-6.2 3.4-10 7.5-10s7.5 3.8 7.5 10c0 1-.6 1.5-1.6 1.5H4.1c-1 0-1.6-.5-1.6-1.5z" fill="#5fd6a1"/><circle cx="7.6" cy="11.2" r="1.2" fill="#2d2a40"/><circle cx="12.4" cy="11.2" r="1.2" fill="#2d2a40"/></svg>
+	</span>
+	<span class="tasks" aria-hidden="true"><span class="on"></span><span></span><span></span></span>
+	<span id="clock"></span>
+	<button id="about-button" type="button" aria-expanded="false" aria-controls="about" title="About">?</button>
+</nav>
+
+<section id="about" hidden>
+	<h2>Slime Buddy</h2>
+	A little jelly slime that lives on your desktop. This is the web version: it lives on this page.
+	<ul>
+		<li class="mouse-only"><b>Drag</b> it, throw it, <b>rub</b> it to pet it, <b>click</b> it to poke it</li>
+		<li class="mouse-only"><b>Right-click</b> it for snacks and more</li>
+		<li class="touch-only"><b>Drag</b> it, throw it, <b>tap</b> it to poke it</li>
+		<li class="touch-only"><b>Touch and hold</b> for snacks and more</li>
+		<li>Throw its ball around when it brings one out</li>
+	</ul>
+	Get it for your real desktop (Windows, Linux) from the
+	<a href="https://github.com/slopmonium/slime-pet/releases/latest" target="_blank" rel="noopener">releases page</a>.
+</section>
+
+<script src="$GODOT_URL"></script>
+<script>
+const GODOT_CONFIG = $GODOT_CONFIG;
+const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
+
+(function () {
+	'use strict';
+
+	// Night sky.
+	const stars = document.getElementById('stars');
+	for (let i = 0; i < 40; i++) {
+		const s = document.createElement('i');
+		s.style.left = (Math.random() * 100) + '%';
+		s.style.top = (Math.random() * 70) + '%';
+		s.style.animationDelay = (Math.random() * 4) + 's';
+		s.style.transform = 'scale(' + (0.5 + Math.random()) + ')';
+		stars.appendChild(s);
+	}
+
+	// Taskbar clock.
+	const clock = document.getElementById('clock');
+	function tick() {
+		clock.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+	}
+	tick();
+	setInterval(tick, 10000);
+
+	// The "?" card.
+	const about = document.getElementById('about');
+	const aboutButton = document.getElementById('about-button');
+	function showAbout(show) {
+		about.hidden = !show;
+		aboutButton.setAttribute('aria-expanded', String(show));
+	}
+	aboutButton.addEventListener('click', () => showAbout(about.hidden));
+	document.addEventListener('pointerdown', (e) => {
+		if (!about.hidden && !about.contains(e.target) && e.target !== aboutButton) {
+			showAbout(false);
+		}
+	}, true);
+	document.addEventListener('keydown', (e) => {
+		if (e.key === 'Escape') {
+			showAbout(false);
+		}
+	});
+
+	// Loading and starting the game.
+	const status = document.getElementById('status');
+	const statusText = document.getElementById('status-text');
+	const progress = document.getElementById('status-progress');
+	const notice = document.getElementById('status-notice');
+
+	function fail(err) {
+		console.error(err);
+		statusText.style.display = 'none';
+		progress.style.display = 'none';
+		notice.textContent = (err instanceof Error ? err.message : String(err || 'Something went wrong.'));
+		notice.style.display = 'block';
+	}
+
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (missing.length !== 0) {
+		fail('Your browser is missing what the slime needs to run: ' + missing.join(', ') + '. Try a recent Chrome, Edge, Firefox or Safari.');
+		return;
+	}
+	const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+	const engine = new Engine(GODOT_CONFIG);
+	engine.startGame({
+		args: ['--', '--color-scheme=' + (dark ? 'dark' : 'light')],
+		onProgress: function (current, total) {
+			if (current > 0 && total > 0) {
+				progress.value = current;
+				progress.max = total;
+			}
+		},
+	}).then(() => {
+		status.remove();
+	}, fail);
+}());
+</script>
+</body>
+</html>

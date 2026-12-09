@@ -65,6 +65,12 @@ func _init() -> void:
 	style(UiPalette.light(), 1.0)
 
 
+## The web version: no Always on top, Move to next screen or Quit.
+func drop_desktop_items() -> void:
+	for id in [ID_ON_TOP, ID_NEXT_SCREEN, ID_OTHER + 5, ID_QUIT]:
+		remove_item(get_item_index(id))
+
+
 ## Restyles the menu for a palette and UI scale.
 func style(palette: UiPalette, ui_scale: float) -> void:
 	var th := _make_theme(palette, ui_scale)
@@ -76,8 +82,9 @@ func style(palette: UiPalette, ui_scale: float) -> void:
 ## highlight in the slime's colour.
 func open(at: Vector2, asleep: bool, on_top: bool, screens: int, settings: Settings, color_index: int, accent: Color) -> void:
 	set_item_text(get_item_index(ID_NAP), "Wake up" if asleep else "Nap")
-	set_item_checked(get_item_index(ID_ON_TOP), on_top)
-	set_item_disabled(get_item_index(ID_NEXT_SCREEN), screens < 2)
+	if get_item_index(ID_ON_TOP) >= 0:
+		set_item_checked(get_item_index(ID_ON_TOP), on_top)
+		set_item_disabled(get_item_index(ID_NEXT_SCREEN), screens < 2)
 	_tick(_color, color_index)
 	_tick(_size, settings.size_choice)
 	_tick(_theme, settings.look)

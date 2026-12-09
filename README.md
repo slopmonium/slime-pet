@@ -4,6 +4,8 @@
 
 A little 3D jelly slime that lives on your desktop. It hops around along the top of your taskbar while you work. It's a real soft body: it squishes when it lands, splats against the screen edges, dangles and swings when you pick it up, and jiggles when you rub it. You can feed it, pet it and throw it. When it's bored it finds things to do: it dances, blows bubbles, melts into a puddle, plays with its ball and more. Clicks anywhere except the slime go straight through to the windows behind it.
 
+**Try it in your browser:** https://slopmonium.github.io/slime-pet/ (on a phone too). The web version lives on a little pretend desktop instead of yours; see [The web version](#the-web-version).
+
 Made with **Godot 4.7** (tested with 4.7.2; should work in 4.4 or newer). Everything is made in code and shaders, so there are no image or model assets.
 
 ## Running it
@@ -78,6 +80,17 @@ It also still wanders around, comes over to say hi to your cursor, and does happ
 
 Any GPU with OpenGL 3.3 (or OpenGL ES 3.0) works.
 
+### The web version
+
+Every release also goes up on GitHub Pages: https://slopmonium.github.io/slime-pet/. It runs in any recent desktop or mobile browser with WebGL 2 (Chrome, Edge, Firefox, Safari 15+). A browser can't put a window on your real desktop, so the page draws a small one: a wallpaper, a couple of app windows and a taskbar, with the slime hopping along the top of the taskbar. It follows your browser's dark mode (it gets a night sky) and resizes with the page.
+
+Everything works as on the desktop, except:
+
+- **On a phone or tablet:** drag, throw and tap work the same. **Touch and hold** (anywhere) and let go for the menu. There's no hovering on a touchscreen, so pet it with *Pet* from the menu, and the stats card doesn't show.
+- No *Always on top*, *Move to next screen* or *Quit* (close the tab), and no click-through.
+- Its stats are saved in the browser (IndexedDB), when you switch away from the tab and every 30 seconds.
+- The UI's light/dark mode is read when the page loads. The page's wallpaper switches straight away, but the slime's bubbles and menu only catch up on a reload (or pick *Theme* in the menu).
+
 ## How it works
 
 ### The window
@@ -122,11 +135,12 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `scripts/main.gd` | The composition root: creates the parts below and wires their signals together. Holds no game logic |
 | **`scripts/app/`** | **The desktop-pet shell** |
 | `desktop_window.gd` | Transparent window on one monitor, moving between monitors, following changes to them, always-on-top; signals `world_changed` |
+| `browser_window.gd` | The same for the web version: the play area is the page above its taskbar |
 | `monitor_layout.gd`, `display_scale.gd` | Where the monitors are and their usable areas; each one's UI scale |
 | `appearance.gd` | Light or dark UI, following the OS (or the *Theme* menu) |
 | `click_through.gd` | Collects shapes from everything clickable and updates the OS click-through polygon each frame |
 | `passthrough.gd` | Merges those shapes into the single click-through polygon |
-| `hand.gd` | The mouse: pokes, drags, petting, bubble pops, right-click; signals `touched` on every interaction |
+| `hand.gd` | The mouse (and touch): pokes, drags, petting, bubble pops, right-click or touch and hold; signals `touched` on every interaction |
 | `context_menu.gd` | The right-click menu. Only emits signals (`feed_chosen`, `color_chosen`, …) |
 | `settings.gd`, `save_store.gd` | Size/screen/on-top/theme settings, and saving/loading them with the pet |
 | `slime_effects.gd` | Listens to the slime's signals (landed, ate, hummed…) and spawns particles. The slime never touches particles itself |
@@ -149,7 +163,8 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `scripts/util/ui_palette.gd` | The UI's light and dark colours |
 | `shaders/*.gdshader*` | Mesh bending, cartoon shading, outline, shadow |
 | `build/` | How the release builds are made (see [Exporting](#exporting)). Godot ignores this folder |
-| `export_presets.cfg` | Export settings for Linux, Windows and macOS |
+| `web/shell.html` | The web version's page: the pretend desktop, the loading screen, and starting the game |
+| `export_presets.cfg` | Export settings for Linux, Windows, macOS and the web |
 
 ### Tweaking
 
@@ -178,7 +193,7 @@ Delete it to start over with a brand-new slime.
 
 ### Ready-made builds
 
-The game is built for Linux and Windows on GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) only when you push a tag like `v1.0.0` (or create a release with a new `v*` tag on GitHub), not on ordinary pushes. A tag build publishes a GitHub release, with a `SHA256SUMS.txt` and [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) you can check with `gh attestation verify <file> --repo slopmonium/slime-pet`. To try a build without releasing it, start the workflow by hand: **Actions ▸ Build ▸ Run workflow**; the builds are then attached to that run as artifacts.
+The game is built for Linux, Windows and the web on GitHub Actions ([`.github/workflows/build.yml`](.github/workflows/build.yml)) only when you push a tag like `v1.0.0` (or create a release with a new `v*` tag on GitHub), not on ordinary pushes. A tag build publishes a GitHub release, with a `SHA256SUMS.txt` and [build provenance attestations](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) you can check with `gh attestation verify <file> --repo slopmonium/slime-pet`. It also publishes the web version to GitHub Pages. That needs two settings, once: **Settings ▸ Pages ▸ Source** set to *GitHub Actions*, and, because the deploy runs from a tag, a tag rule `v*` under **Settings ▸ Environments ▸ github-pages ▸ Deployment branches and tags** (GitHub only allows the default branch there at first, and rejects the deploy otherwise). To try a build without releasing it, start the workflow by hand: **Actions ▸ Build ▸ Run workflow**; the builds are then attached to that run as artifacts.
 
 | Download | Run it |
 | --- | --- |
@@ -214,13 +229,24 @@ If you start using a whole feature that `custom.py` switches off (physics, sound
 
 ### Building the templates yourself
 
-You need Python 3.9+, Git, and your platform's compiler: GCC on Linux, Visual Studio (C++ workload) on Windows (run the script from Git Bash), or Xcode on macOS. Then:
+You need Python 3.9+, Git, and your platform's compiler: GCC on Linux, Visual Studio (C++ workload) on Windows (run the script from Git Bash), Xcode on macOS, or Emscripten for the web. Then:
 
 ```sh
 python -m pip install --require-hashes --only-binary :all: --no-deps -r build/requirements.txt
 build/build-template.sh linuxbsd ../godot-build build/templates   # or windows, or macos
 godot --headless --path . --export-release Linux dist/linux/slime-buddy.x86_64
 ```
+
+For the web, install the pinned Emscripten first (on Linux), then build and export from the same shell:
+
+```sh
+source "$(build/get-emsdk.sh ../emsdk)"
+build/build-template.sh web ../godot-build build/templates
+godot --headless --path . --export-release Web dist/web/index.html
+node build/web-smoke-test.mjs dist/web   # optional: runs it in headless Chrome
+```
+
+The web template is built without threads, so it runs on hosts like GitHub Pages that can't send the cross-origin isolation headers threads need, and its page is [`web/shell.html`](web/shell.html). Serve `dist/web` over HTTP to try it (`python3 -m http.server -d dist/web`); opening `index.html` as a file doesn't work.
 
 The script fetches Godot's source at the exact commit pinned in [`build/versions.env`](build/versions.env) and builds it with the two files above. With so little to compile, the Linux template builds in about 4 minutes on 4 cores.
 
@@ -230,10 +256,11 @@ The pipeline downloads as little as possible, and pins everything it does downlo
 
 - Godot's source is fetched by commit id (the one the `4.7.2-stable` tag points to), not by tag or branch name, and checked after checkout.
 - The official Godot editor used for exporting is checked against the SHA-512 from the release's `SHA512-SUMS.txt`.
+- Emscripten (web only) comes from `emsdk` fetched by commit id. `build/get-emsdk.sh` downloads the two archives emsdk installs, Emscripten and Node.js, itself, checks them against SHA-256 hashes in `build/versions.env`, and fails if emsdk downloads anything else. The web template is built with `javascript_eval=no`, so the game can't run JavaScript in the page.
 - SCons is the only Python package, installed with `--require-hashes --only-binary :all: --no-deps` from a wheel pinned by SHA-256.
 - No third-party GitHub Actions: only GitHub's own (`actions/*`), each pinned to a full commit SHA. Dependabot proposes updates after a 7-day cooldown.
 - No prebuilt third-party SDKs: ANGLE, AccessKit, Vulkan/MoltenVK, D3D12 and SDL are all disabled rather than downloaded. Everything else compiled in comes from Godot's own source tree.
-- Workflow tokens are read-only except in the release job, checkouts don't keep credentials, no workflow runs on `pull_request_target`, and no untrusted text is expanded into shell commands.
+- Workflow tokens are read-only except in the release and Pages jobs (each with only the permissions it needs), checkouts don't keep credentials, no workflow runs on `pull_request_target`, and no untrusted text is expanded into shell commands.
 - Release builds (tags) compile the templates from scratch instead of using the CI cache.
 - The Windows DPI fix is a short standard-library Python script in this repo that swaps one exact, known manifest for another of the same length, and fails if it finds anything else.
 

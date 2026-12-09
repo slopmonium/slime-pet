@@ -6,7 +6,9 @@ extends RefCounted
 ## Godot reads the OS setting on Windows 10 and later, macOS, and Linux
 ## desktops that have the XDG desktop portal (GNOME, KDE and most others).
 ## It reports changes as they happen; this also re-checks every couple of
-## seconds in case one isn't reported.
+## seconds in case one isn't reported. In a browser, the page passes the
+## browser's setting when it starts the game (--color-scheme=dark or light,
+## see web/shell.html).
 
 signal changed  # `palette` changed.
 
@@ -29,7 +31,9 @@ func is_dark() -> bool:
 			return false
 		Settings.Look.DARK:
 			return true
-	return DisplayServer.is_dark_mode_supported() and DisplayServer.is_dark_mode()
+	if DisplayServer.is_dark_mode_supported():
+		return DisplayServer.is_dark_mode()
+	return "--color-scheme=dark" in OS.get_cmdline_user_args()
 
 
 func choose(look: int) -> void:

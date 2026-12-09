@@ -1,5 +1,5 @@
-# Builds Slime Buddy for Linux and Windows. (macOS is switched off: see the
-# template matrix below.)
+# Builds Slime Buddy for Linux, Windows and the web. (macOS is switched off:
+# see the template matrix below.)
 #
 # 1. Checks build/slime.gdbuild (the list of engine classes left out of the
 #    templates) is up to date with the project.
@@ -8,12 +8,12 @@
 # 3. Exports the game with the official Godot editor and those templates,
 #    and smoke-tests the Linux build.
 # 4. On a v* tag, publishes a GitHub release with checksums and build
-#    provenance attestations.
+#    provenance attestations, and puts the web version on GitHub Pages.
 #
 # Supply chain: only GitHub-owned actions, each pinned to a full commit SHA
 # (Dependabot keeps them current). Godot's source is fetched by commit id, the
-# Godot editor and SCons are checked against pinned hashes (build/versions.env,
-# build/requirements.txt), and nothing else is downloaded. Tag builds don't
+# Godot editor, SCons and Emscripten are checked against pinned hashes
+# (build/versions.env, build/requirements.txt), and nothing else is downloaded. Tag builds don't
 # use the template cache, so releases are built from scratch.
 
 name: Build
@@ -86,6 +86,8 @@ jobs:
           # whenever one is built.
           # - platform: macos
           #   os: macos-26
+          - platform: web
+            os: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,7 +100,7 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/templates
-          key: template-${{ matrix.platform }}-${{ matrix.os }}-${{ hashFiles('build/versions.env', 'build/requirements.txt', 'build/custom.py', 'build/slime.gdbuild', 'build/build-template.sh') }}
+          key: template-${{ matrix.platform }}-${{ matrix.os }}-${{ hashFiles('build/versions.env', 'build/requirements.txt', 'build/custom.py', 'build/slime.gdbuild', 'build/build-template.sh', 'build/get-emsdk.sh') }}
 
       - name: Set up Python
         if: steps.cache.outputs.cache-hit != 'true'
@@ -118,6 +120,10 @@ jobs:
         # Godot's source goes next to the checkout, not in it. On failure, the
         # end of the log is also shown as an error annotation on the run.
         run: |
+          if [ "$PLATFORM" = web ]; then
+            # shellcheck disable=SC1090
+            source "$(bash build/get-emsdk.sh "$RUNNER_TEMP/emsdk")"
+          fi
           status=0
           bash build/build-template.sh "$PLATFORM" ../godot-build build/templates 2>&1 | tee template.log || status=$?
           if [ "$status" -ne 0 ]; then
@@ -166,7 +172,7 @@ jobs:
       - name: Export
         run: |
           chmod +x build/templates/godot.linuxbsd.template_release.x86_64
-          mkdir -p dist/linux dist/windows
+          mkdir -p dist/linux dist/windows dist/web
           "$GODOT" --headless --path . --import
           export_preset() {
             local status=0
@@ -178,6 +184,7 @@ jobs:
           }
           export_preset Linux dist/linux/slime-buddy.x86_64
           export_preset Windows dist/windows/slime-buddy.exe
+          export_preset Web dist/web/index.html
           # Per-monitor DPI awareness (see the script for why).
           python3 build/windows-dpi-manifest.py dist/windows/slime-buddy.exe
           if [ -f build/templates/macos.zip ]; then
@@ -195,6 +202,13 @@ jobs:
             echo "::error::The Linux build logged errors on startup."
             exit 1
           fi
+
+      - name: Smoke test (web)
+        run: |
+          # Opens the web build in headless Chrome and waits for the game to
+          # start (the loading screen goes away), failing on any error. The
+          # flag gives the runner's Node 20 its WebSocket (built in from 22).
+          node --experimental-websocket build/web-smoke-test.mjs dist/web
 
       - name: Package
         run: |
@@ -227,6 +241,12 @@ jobs:
           name: slime-buddy-macos-universal
           path: packages/slime-buddy-macos-universal.zip
           if-no-files-found: error
+
+      - name: Upload web build
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: dist/web
 
       - name: Upload release files
         if: startsWith(github.ref, 'refs/tags/v')
@@ -273,3 +293,23 @@ jobs:
           else
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Slime Buddy $TAG" --generate-notes "${files[@]}"
           fi
+
+  pages:
+    name: Web version (GitHub Pages)
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: export
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write # Deploy to Pages...
+      id-token: write # ...which checks this run's identity.
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Deploy
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

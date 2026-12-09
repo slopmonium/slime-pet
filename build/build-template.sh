@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
 # Builds Slime Buddy's size-minimised Godot export template from source.
 #
-#   build/build-template.sh <linuxbsd|windows|macos> <work dir> <output dir>
+#   build/build-template.sh <linuxbsd|windows|macos|web> <work dir> <output dir>
 #
 # Fetches Godot at the commit pinned in versions.env into <work dir>/godot
 # (checking out that exact commit), builds the release template with
 # custom.py and slime.gdbuild, and puts it in <output dir> under the name
 # export_presets.cfg expects. Needs SCons (build/requirements.txt) and the
-# platform's compiler: GCC on Linux, MSVC on Windows, Xcode on macOS.
+# platform's compiler: GCC on Linux, MSVC on Windows, Xcode on macOS, and for
+# the web, Emscripten (build/get-emsdk.sh; source its emsdk_env.sh first).
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=versions.env
 . "$here/versions.env"
 
-platform=${1:?usage: build-template.sh <linuxbsd|windows|macos> <work dir> <output dir>}
+platform=${1:?usage: build-template.sh <linuxbsd|windows|macos|web> <work dir> <output dir>}
 work=${2:?work dir}
 out=${3:?output dir}
 mkdir -p "$work" "$out"
@@ -67,6 +68,12 @@ linuxbsd)
 windows)
 	scons platform=windows arch=x86_64 "${opts[@]}"
 	cp bin/godot.windows.template_release.x86_64.exe "$out/"
+	;;
+web)
+	# Without threads: those need cross-origin isolation headers, which
+	# GitHub Pages can't send.
+	scons platform=web threads=no "${opts[@]}"
+	cp bin/godot.web.template_release.wasm32.nothreads.zip "$out/"
 	;;
 macos)
 	scons platform=macos arch=x86_64 "${opts[@]}"

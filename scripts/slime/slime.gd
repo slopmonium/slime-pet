@@ -165,6 +165,11 @@ func offer_toy() -> void:
 	brain.offer_toy()
 
 
+## A little jiggle, to show a touch and hold worked.
+func jiggle() -> void:
+	body.soft.wobble(4.0)
+
+
 ## Clicked.
 func poke() -> void:
 	if brain.state == SlimeBrain.State.SLEEP:

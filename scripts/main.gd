@@ -8,12 +8,16 @@ extends Node2D
 ## snacks, its ball, bubbles) and clicks anywhere else fall straight through to the
 ## windows behind (app/click_through.gd).
 ##
+## In a browser (the web version) there's no desktop to sit on: the page
+## draws one, and app/browser_window.gd stands in for the desktop window.
+##
 ## This script is the composition root: it creates the parts, connects them,
 ## and runs the ones that aren't nodes each frame. It holds no game logic.
 ##
 ##   slime/slime.gd           the slime (and its parts, in slime/)
 ##   world/pantry.gd, toybox.gd, fx.gd   snacks, its ball, and particles
-##   app/hand.gd              mouse: petting, poking, dragging, throwing
+##   app/desktop_window.gd    the window (app/browser_window.gd on the web)
+##   app/hand.gd              mouse and touch: petting, poking, dragging, throwing
 ##   app/context_menu.gd      the right-click menu
 ##   app/appearance.gd        light or dark UI, following the OS
 ##   app/slime_effects.gd     the slime's signals -> particles
@@ -26,7 +30,7 @@ var settings := Settings.new()
 var store := SaveStore.new()
 var appearance := Appearance.new(settings)
 var desktop: DesktopWindow
-var click_through: ClickThrough
+var click_through: ClickThrough  # Not in a browser.
 var hand: Hand
 var menu: ContextMenu
 var camera: Camera3D
@@ -47,7 +51,10 @@ func _ready() -> void:
 	camera.keep_aspect = Camera3D.KEEP_HEIGHT
 	camera.near = 10.0
 	camera.far = 4000.0
-	desktop = DesktopWindow.new(get_window(), camera, settings)
+	if OS.has_feature("web"):
+		desktop = BrowserWindow.new(get_window(), camera, settings)
+	else:
+		desktop = DesktopWindow.new(get_window(), camera, settings)
 	add_child(camera)
 	camera.current = true
 
@@ -74,6 +81,8 @@ func _ready() -> void:
 	hand.menu_requested.connect(_open_menu)
 
 	menu = ContextMenu.new()
+	if OS.has_feature("web"):
+		menu.drop_desktop_items()
 	_connect_menu()
 	add_child(menu)
 
@@ -86,15 +95,21 @@ func _ready() -> void:
 	hand.reset()
 	slime.place(Vector2(desktop.world.size.x * x_frac, desktop.world.end.y))
 	if _first_run:
-		slime.say("Hi! Drag me, pet me,\nright-click me for snacks!", 8.0)
+		if DisplayServer.is_touchscreen_available():
+			slime.say("Hi! Drag me, tap me,\ntouch and hold for snacks!", 8.0)
+		else:
+			slime.say("Hi! Drag me, pet me,\nright-click me for snacks!", 8.0)
 
-	click_through = ClickThrough.new(get_window(), [slime, pantry, toybox, fx], hand.is_dragging)
-	hand.drag_started.connect(click_through.take_whole_window)
+	if not OS.has_feature("web"):
+		click_through = ClickThrough.new(get_window(), [slime, pantry, toybox, fx], hand.is_dragging)
+		hand.drag_started.connect(click_through.take_whole_window)
 
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		quit()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_save()  # A browser tab can be closed without warning.
 
 
 func quit() -> void:
