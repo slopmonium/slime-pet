@@ -148,6 +148,7 @@ func update(delta: float) -> bool:
 
 
 func finish() -> void:
+	s.arm = Callable()
 	if is_instance_valid(_chalk):
 		_chalk.arm = Callable()  # It drops the chalk.
 		_chalk.vel = Vector2.ZERO
@@ -266,6 +267,7 @@ func _hold() -> void:
 		return
 	_chalk.arm = func() -> Array:
 		return [_shoulder(), s.body_color(), 5.5 * s.body.px, s.body.rect]
+	s.arm = _chalk.arm_shape
 
 
 ## Where its arm comes out: its side, facing what it's drawing.

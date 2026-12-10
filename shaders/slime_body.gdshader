@@ -8,6 +8,7 @@ shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_opaque, skip_vertex_transform, shadows_disabled, fog_disabled;
 
 #include "res://shaders/slime_deform.gdshaderinc"
+#include "res://shaders/slime_shading.gdshaderinc"
 
 uniform vec3 color = vec3(0.37, 0.84, 0.63); // sRGB.
 uniform sampler2D belly : hint_default_transparent, filter_linear, repeat_disable; // Seen through the jelly.
@@ -33,31 +34,11 @@ void vertex() {
 	NORMAL = normalize(mat3(VIEW_MATRIX) * wn);
 }
 
-float ellipse_mask(vec2 o, float angle, vec2 radii) {
-	vec2 ax = vec2(cos(angle), sin(angle));
-	vec2 q = vec2(dot(o, ax), dot(o, vec2(-ax.y, ax.x))) / radii;
-	float d = length(q);
-	float aa = max(fwidth(d), 1e-4);
-	return 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d);
-}
-
 void fragment() {
 	vec3 n = normalize(NORMAL);
 	vec3 col = color;
 
-	// Light patch up and to the left, fading to the edge colour toward the
-	// outline (like the 2D triangle fan), darker toward the bottom.
-	vec3 edge = mix(col, col * 0.86, vertical * vertical);
-	vec3 light = col + (1.0 - col) * 0.38;
-	float c = max(dot(n, normalize(vec3(-0.18, 0.42, 1.0))), 0.0);
-	float s = sqrt(1.0 - c * c);
-	vec3 base = mix(light, edge, smoothstep(0.0, 1.0, s));
-
-	// Soft glow just inside the lower edge.
-	float facing = n.z;
-	float band = smoothstep(0.18, 0.32, facing) * (1.0 - smoothstep(0.42, 0.6, facing));
-	float below = smoothstep(-0.15, -0.55, n.y);
-	base = mix(base, col + (1.0 - col) * 0.55, 0.35 * band * below);
+	vec3 base = jelly_base(n, col, vertical);  // slime_shading.gdshaderinc
 
 	// As a cube: flat faces lit from above and in front, each made of little
 	// squares of slightly different shades (blocky, like pixel art), with a
@@ -87,12 +68,8 @@ void fragment() {
 	vec4 sk = texture(belly, uv) * front;
 	base = base * (1.0 - sk.a) + sk.rgb;
 
-	// Glossy highlights: a crisp ellipse and a little dot, fixed to the light.
-	vec3 h1 = normalize(vec3(-0.52, 0.6, 0.6));
-	vec3 h2 = normalize(vec3(-0.8, 0.22, 0.56));
-	float hl = ellipse_mask(n.xy - h1.xy, 0.55, vec2(0.19, 0.095)) * step(0.0, n.z) * 0.8;
-	float dot2 = ellipse_mask(n.xy - h2.xy, 0.0, vec2(0.06, 0.06)) * step(0.0, n.z) * 0.7;
-	base = mix(base, vec3(1.0), max(hl, dot2) * shine * (1.0 - cube));
+	// Glossy highlights.
+	base = mix(base, vec3(1.0), jelly_gloss(n) * shine * (1.0 - cube));
 
 	// The face goes on last, so the highlights never cover it.
 	sk = texture(face, uv) * front;

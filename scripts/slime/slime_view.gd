@@ -45,6 +45,8 @@ var _shadow := BlobShadow.new()
 var _stage := Stage3D.new()
 
 var _hat: HatModel = null
+var _arm := SlimeArm.new()
+var _body_rect := Rect2()  # The body's bounds as last shown.
 var _around := Rect2()  # Round the body, for the stage (show_body()).
 var _body := MeshInstance3D.new()
 var _outline := MeshInstance3D.new()
@@ -72,6 +74,7 @@ func _init() -> void:
 	face_canvas = _face_skin.get_child(0)
 	add_child(_shadow)
 	add_child(_stage)
+	_stage.add_3d(_arm)
 
 	_body_mat.shader = BODY_SHADER
 	_outline_mat.shader = OUTLINE_SHADER
@@ -146,6 +149,7 @@ func show_body(body: SlimeBody, color: Color) -> void:
 	sync(body.soft, color, Vector4(b.position.x, b.end.x, -b.end.y, -b.position.y))
 	# The shaders keep the mesh inside the bounds (its outline can poke out).
 	_around = body.rect.grow(PAD * body.px + 2.0).intersection(b.grow(MAX_OUTLINE + 2.0))
+	_body_rect = body.rect
 	_stage.frame(_around)
 	var d := w.end.y - body.rect.end.y
 	var k := clampf(1.0 - d / (260.0 * body.px), 0.0, 1.0)
@@ -160,6 +164,22 @@ func show_hat(model: HatModel) -> void:
 	_hat = model
 	if model != null:
 		_stage.add_3d(model)
+
+
+## Shows its jelly arm through `points` (window pixels, from inside the body
+## out to its hand) with a radius for each, in `color`; no points hides it.
+## Returns the rectangle it covers (empty if none), for make_room().
+func show_arm(points: PackedVector2Array, radii: PackedFloat32Array, color: Color) -> Rect2:
+	if points.size() < 2:
+		_arm.hide_tube()
+		return Rect2()
+	_arm.show_tube(points, radii, _origin.z, color, _body_rect.position.y, _body_rect.end.y, clampf(1.7 * _basis.get_scale().x, 1.4, MAX_OUTLINE))
+	var r := Rect2(points[0], Vector2.ZERO)
+	var most := 0.0
+	for i in points.size():
+		r = r.expand(points[i])
+		most = maxf(most, radii[i])
+	return r.grow(most + MAX_OUTLINE + 2.0)
 
 
 ## Makes room on the stage for things drawn with the body (its hat), round

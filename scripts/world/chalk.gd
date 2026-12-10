@@ -15,9 +15,8 @@ const GRAVITY := 1500.0
 
 var color: Color
 ## While the slime holds it: returns [shoulder (Vector2), colour (Color),
-## thickness (float), body (Rect2, the slime's bounds)], and the chalk draws
-## the arm from its shoulder. Where the arm lies over the body it has no
-## outline, so it grows out of the slime rather than sitting on it.
+## thickness (float), body (Rect2, the slime's bounds)]. The slime draws its
+## arm (in 3D, with its body) from arm_shape().
 var arm := Callable()
 var vel := Vector2.ZERO
 
@@ -179,6 +178,25 @@ func _arm_points(from: Vector2) -> PackedVector2Array:
 	return pts
 
 
+## The slime's arm, while it holds the chalk: [points (window pixels, from
+## its shoulder inside its body to the back of the stick), radius at each],
+## or [] when it isn't holding it. Thinner toward the hand, and swelling
+## where it leaves the body, so it flows out of it.
+func arm_shape() -> Array:
+	if not arm.is_valid():
+		return []
+	var info: Array = arm.call()
+	var thick: float = info[2]
+	var body: Rect2 = info[3]
+	var pts := _arm_points(info[0])
+	var radii := PackedFloat32Array()
+	for i in pts.size():
+		var r := lerpf(thick, thick * 0.5, i / float(pts.size() - 1))
+		var swell := 1.0 - smoothstep(0.0, thick * 2.5, _outside(body, pts[i]))
+		radii.append(r * (1.0 + 0.6 * swell))
+	return [pts, radii]
+
+
 ## How far `p` is outside the slime's body (pixels, roughly; 0 or less
 ## inside), taking the body to be a dome: half an ellipse standing on the
 ## bottom of `body`.
@@ -204,27 +222,6 @@ func _arm_outline(from: Vector2, half: float) -> PackedVector2Array:
 
 func _draw() -> void:
 	var a := alpha()
-	if arm.is_valid():
-		# The slime's stretchy arm: a tube of jelly, thinner toward the hand.
-		var info: Array = arm.call()
-		var col: Color = info[1]
-		var thick: float = info[2]
-		var body: Rect2 = info[3]
-		var pts := _arm_points(info[0])
-		for pass_i in 2:
-			for i in pts.size():
-				var r := lerpf(thick, thick * 0.5, i / float(pts.size() - 1))
-				if pass_i == 0:
-					# The outline fades in as the arm leaves the body.
-					var out := smoothstep(0.0, r + 3.0 * ui, _outside(body, pts[i]))
-					if out > 0.0:
-						draw_circle(pts[i] - position, r + 1.3 * ui, Color(col.darkened(0.45), a * out))
-				else:
-					draw_circle(pts[i] - position, r, Color(col, a))
-		var shine := PackedVector2Array()
-		for i in range(2, pts.size() - 3):
-			shine.append(pts[i] - position + Vector2(0.0, -thick * lerpf(0.4, 0.25, i / float(pts.size()))))
-		draw_polyline(shine, Color(1, 1, 1, 0.3 * a), maxf(1.0, thick * 0.3), true)
 	if held:
 		_draw_band_edge(a)
 	# The stick.

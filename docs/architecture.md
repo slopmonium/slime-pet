@@ -42,6 +42,7 @@ Godot can't draw outside its own window, so the trick is to make the window the 
   - `slime_outline.gdshader` is the dark outline: the same bent mesh pushed outward and drawn inside-out, so only a rim shows around the edge.
   - `blob_shadow.gdshader` is the soft shadow on the floor, drawn in 2D (`scripts/util/blob_shadow.gd`).
 - **Face and belly:** they're drawn with ordinary 2D drawing calls into a small off-screen texture (a `SubViewport`, `scripts/slime/slime_view.gd`). The body shader wraps that texture onto the front of the slime, so the face squashes, stretches and turns with the body. When it peeks to the side, its face really goes around the side.
+- **Its arm** (`scripts/slime/slime_arm.gd`): when it holds the chalk, its jelly arm is a tube mesh rebuilt each frame through points the chalk gives (`Chalk.arm_shape()`), drawn on the same 3D stage as the body, shaded by the same code (`shaders/slime_shading.gdshaderinc`) and outlined the same way. It starts inside the body, so the depth buffer hides its base and the two outlines meet where it comes out, and it swells a little there, so it looks pulled out of the jelly.
 
 ## Hats
 
@@ -99,6 +100,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `favourites.gd` | How fond it is of each game, from how often you join in |
 | `skills.gd` | How good it's got at each game with practice, and its records |
 | `slime_hat.gd` | The hat it's wearing: where it sits on the head, its hit area, and handing it to the view |
+| `slime_arm.gd` | Its jelly arm (holding the chalk), drawn in 3D with the body |
 | `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech bubble and stats card |
 | **`scripts/hats/`** | **Hats** |
 | `hat_catalog.gd`, `designs/` | Every hat (one file each, extending `HatDesign` in `hat_design.gd`): name, where it sits, its parts and its mesh |
@@ -114,7 +116,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `snowball.gd`, `butterfly.gd` | A snowball (rolled, carried, thrown, bursting into snow); a butterfly (fluttering, fleeing the slime, resting on your cursor or its head) |
 | `magic_hat.gd`, `dove.gd`, `bunny.gd`, `bouquet.gd` | The magic show: the upside-down top hat and wand, and what comes out of it |
 | `balloon.gd`, `bird.gd` | The keepy-uppy balloon (floaty physics, its string, counting bats); the visiting bird (flying in, hopping, trusting the slime, perching on its head, being frightened off) |
-| `chalk.gd`, `doodle.gd` | The stick of chalk (and the slime's jelly arm holding it, or you drawing with it); a doodle, its shapes, and drawing it bit by bit |
+| `chalk.gd`, `doodle.gd` | The stick of chalk (and the shape of the slime's arm holding it, or you drawing with it); a doodle, its shapes, and drawing it bit by bit |
 | `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles, puffs of snow and smoke |
 | `scripts/util/shapes.gd` | Small polygon helpers |
 | `scripts/util/ui_palette.gd` | The UI's light and dark colours |

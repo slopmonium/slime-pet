@@ -75,6 +75,9 @@ var toys: Toybox  # Its toys.
 var cursor := Vector2(-99999, -99999)
 var hovered := false
 var show_stats := false
+## Its jelly arm, while it holds something (the chalk): returns [points
+## (window pixels, from inside its body out to its hand), radii], or [].
+var arm := Callable()
 var show_bubbles := true  # Its speech and thought bubbles: off while its menu is open.
 ## In its menu, what you're pointing at ("snack", "game", "nap", "pet",
 ## "color", "hat"; "" for nothing) and where: it looks, and reacts.
@@ -556,7 +559,14 @@ func _process(delta: float) -> void:
 	belly.tick(delta)
 	view.show_body(body, body_color())
 	hat.update(delta)  # Rides the body as it was just shown.
-	view.make_room(hat.rect())
+	var room := hat.rect()
+	var arm_shape: Array = arm.call() if arm.is_valid() else []
+	if arm_shape.is_empty():
+		arm_shape = [PackedVector2Array(), PackedFloat32Array()]
+	var arm_room := view.show_arm(arm_shape[0], arm_shape[1], body_color())
+	if arm_room.has_area():
+		room = room.merge(arm_room) if room.has_area() else arm_room
+	view.make_room(room)
 	_overlay.layout()
 	_overlay.queue_redraw()
 
