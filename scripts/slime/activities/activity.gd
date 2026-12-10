@@ -87,6 +87,11 @@ func _toy_set(kind: String) -> int:
 	return t.set_id if t != null else s.toys.new_set()
 
 
+## Something you threw hit it mid-activity (a snowball).
+func on_hit() -> void:
+	pass
+
+
 ## It got poked mid-activity. Returns true if the activity reacted.
 func on_poke() -> bool:
 	return false

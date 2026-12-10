@@ -10,20 +10,24 @@ extends Node2D
 ## toybox also sends the oldest set of toys away when too many are out.
 ##
 ## The hand picks up a toy that's `grabbable` (grab(), drag_to(), release());
-## a click on one that isn't calls click() instead (treasure gets collected).
+## a click on one that isn't calls tap() instead (treasure gets collected).
 
 signal hit_body(at: Vector2, speed: float)  # Bounced off the slime.
 signal grabbed  # You picked it up.
 signal thrown  # You let go of it.
+signal tapped  # You clicked it (one that isn't grabbable).
 ## Anything else worth telling the app about: "treasure" (collected, `amount`
 ## its value), "rain" (raining on the slime), "merge" (a slimeling hopped
-## back in), "toppled" (a block tower fell down).
+## back in), "toppled" (a block tower fell down), and more (see main.gd).
 signal happened(what: StringName, at: Vector2, amount: float)
 
 const FADE_TIME := 1.2
 
 ## Which kind of toy (the name of the activity that plays with it).
 var kind := ""
+## The game it belongs to, when that isn't the one playing with its kind (a
+## bunny out of the magic hat belongs to the magic show).
+var game := ""
 ## Toys brought out together (a tower's blocks, one dig's treasure) share a
 ## set; the toybox tidies away whole sets.
 var set_id := 0
@@ -32,6 +36,8 @@ var world := Rect2(0, 0, 1280, 720)
 ## Returns the slime's body as [Rect2 bounds, Vector2 velocity], so toys can
 ## bounce off it without knowing what a slime is. Set by the toybox.
 var obstacle := Callable()
+## Returns where your cursor is (window pixels). Set by the toybox.
+var cursor := Callable()
 var held := false
 var gone := false  # Fading away: no longer playable.
 var grabbable := true
@@ -117,7 +123,14 @@ func hit(p: Vector2, slop: float) -> bool:
 	return position.distance_to(p) <= reach() * 1.3 + slop
 
 
-## A click on a toy that isn't grabbable.
+## You clicked it (a toy that isn't grabbable).
+func tap(at: Vector2) -> void:
+	touched(true)
+	tapped.emit()
+	click(at)
+
+
+## What a click does (subclasses).
 func click(_at: Vector2) -> void:
 	pass
 
@@ -153,6 +166,11 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 
 
 # ---------------------------------------------------------------- Helpers
+
+
+## Where your cursor is (far away if there's no cursor to ask).
+func cursor_at() -> Vector2:
+	return cursor.call() if cursor.is_valid() else Vector2(-99999, -99999)
 
 
 ## The slime's body: [Rect2 bounds, Vector2 velocity] (an empty rect if

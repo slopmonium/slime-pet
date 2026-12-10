@@ -6,6 +6,7 @@ extends RefCounted
 const GAMES := {
 	"ball": "Ball", "fetch": "Fetch", "plane": "Paper plane", "blocks": "Block tower",
 	"cloud": "Rain cloud", "kite": "Kite", "dig": "Dig for treasure", "slimelings": "Slimelings",
+	"snowball": "Snowball fight", "butterflies": "Butterflies", "magic": "Magic show",
 }
 
 var _s: Slime
@@ -15,7 +16,8 @@ var _all: Array[SlimeActivity] = []
 func _init(slime: Slime) -> void:
 	_s = slime
 	for script: GDScript in [DanceActivity, StretchActivity, MeltActivity, SpinActivity, BubblesActivity, BoingActivity, PounceActivity, LookActivity, PlayBallActivity, ShakeActivity, SlitherActivity,
-			FetchActivity, PlaneActivity, BlocksActivity, CloudActivity, KiteActivity, DigActivity, SlimelingsActivity]:
+			FetchActivity, PlaneActivity, BlocksActivity, CloudActivity, KiteActivity, DigActivity, SlimelingsActivity,
+			SnowballActivity, ButterfliesActivity, MagicActivity]:
 		_all.append(script.new(slime))
 
 
@@ -35,6 +37,11 @@ func for_toy(kind: String) -> SlimeActivity:
 	return null
 
 
+## Whether `activity_name` is one of its games (in the Play menu).
+func is_game(activity_name: String) -> bool:
+	return GAMES.has(activity_name)
+
+
 ## Picks an activity by weight, never `last` twice in a row. Null if none fits.
 func pick(last: String) -> SlimeActivity:
 	var w: Array[float] = []
@@ -44,6 +51,8 @@ func pick(last: String) -> SlimeActivity:
 	for i in _all.size():
 		if hyper and _all[i].hyped:
 			w[i] = w[i] * 2.5
+		if is_game(_all[i].name):
+			w[i] *= _s.favourites.weight(_all[i].name)  # More of the games you play with it.
 		if _all[i].name == last:
 			w[i] = 0.0
 	var total := 0.0

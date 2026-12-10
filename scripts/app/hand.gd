@@ -148,7 +148,7 @@ func _on_press(p: Vector2) -> void:
 	var f := _pantry.food_at(p, 6.0 * ui_scale)
 	if toy and not toy.grabbable:
 		touched.emit()
-		toy.click(p)
+		toy.tap(p)
 	elif toy:
 		_begin_drag(toy, p)
 	elif f:

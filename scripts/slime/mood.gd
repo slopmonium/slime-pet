@@ -24,6 +24,8 @@ static func describe(s: Slime) -> String:
 			return "Blowing bubbles"
 		"melt":
 			return "Melting... ahh"
+	if s.brain.activity_name() != "" and s.brain.activity_name() == s.favourites.favourite():
+		return "Its favourite game!"
 	if needs.happiness > 80.0 and needs.fullness > 50.0:
 		return "Very happy!"
 	return "Content"

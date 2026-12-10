@@ -2,7 +2,7 @@
 
 ![Slime Buddy preview](preview.gif)
 
-A small 3D jelly slime that lives on your desktop. It hops along the top of your taskbar while you work: it squishes when it lands, splats against screen edges, dangles when you pick it up and jiggles when you pet it. Feed it, dress it up in hats, play with it, or leave it to its own devices. It'll dance, blow bubbles, melt into a puddle, fly a kite or build a wobbly tower of blocks.
+A small 3D jelly slime that lives on your desktop. It hops along the top of your taskbar while you work: it squishes when it lands, splats against screen edges, dangles when you pick it up and jiggles when you pet it. Feed it, dress it up in hats, play with it, or leave it to its own devices. It'll dance, blow bubbles, melt into a puddle, fly a kite, put on a magic show or pelt your cursor with snowballs.
 
 Clicks anywhere except the slime go straight through to the windows behind it, so it never gets in your way.
 
@@ -13,8 +13,8 @@ Clicks anywhere except the slime go straight through to the windows behind it, s
 - **A real soft body.** It's a shape-matching jelly simulation, not an animation, so every landing, wobble and splat is different.
 - **Snacks.** Apples, cookies, candy, rainbow berries that change its colour, and sugar cubes that turn it into a jelly cube for a while.
 - **Hats.** Nine 3D hats that stay snug on its head through every squash and hop. Witch brims flap, sprout leaves droop, pom-poms bounce.
-- **Toys to share.** A ball, a stick to fetch, paper planes, building blocks, a rain cloud, a kite, buried treasure and tiny slimelings. Grab any of them and join in, or start a game from the *Play* menu. The desktop stays tidy: toys fade away when nobody plays with them.
-- **A life of its own.** Eighteen activities, picked by mood and energy. It calms down when you're busy and perks up when you come back.
+- **Toys to share.** A ball, a stick to fetch, paper planes, building blocks, a rain cloud, a kite, buried treasure, tiny slimelings, snowballs, butterflies and a magician's top hat. Grab any of them and join in, or start a game from the *Play* menu. The desktop stays tidy: toys fade away when nobody plays with them.
+- **A life of its own.** Twenty-one activities, picked by mood and energy. It remembers which games you join in with and picks those more often. It calms down when you're busy and perks up when you come back.
 - **Looks after itself.** Hunger, happiness and energy are saved between runs, and it never starves while the app is closed.
 - **Desktop citizen.** Multi-monitor, high-DPI, dark mode aware, with a *Quality* setting that keeps the GPU idle while it naps.
 

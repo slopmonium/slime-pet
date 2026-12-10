@@ -14,6 +14,7 @@ var _next := 0.0
 func _init(slime: Slime) -> void:
 	super(slime)
 	name = "dig"
+	toy = "treasure"  # Clicking its treasure is joining in.
 
 
 func weight() -> float:

@@ -184,8 +184,12 @@ func _connect_toys() -> void:
 		var v := slime.body.soft.com_vel
 		return [slime.body.rect, Vector2(v.x, -v.y)]
 	toybox.hit_body.connect(slime.bonked)
+	toybox.cursor = _read_cursor
 	toybox.grabbed.connect(slime.offer_toy)
 	toybox.thrown.connect(slime.offer_toy)
+	toybox.grabbed.connect(slime.played_with)
+	toybox.thrown.connect(slime.played_with)
+	toybox.tapped.connect(slime.played_with)
 	toybox.gone.connect(func(at: Vector2) -> void: fx.sparkles(at, 6))
 	toybox.happened.connect(_on_toy_happened)
 	slime.landed.connect(toybox.stepped_on)
@@ -203,6 +207,26 @@ func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 			slime.absorb(at)
 		&"toppled":
 			slime.tower_fell(at)
+		&"snow_burst":
+			fx.puff(at, Snowball.SNOW, 6, 6.0)
+		&"snow_hit":
+			fx.puff(at, Snowball.SNOW, 10, 9.0)
+			slime.hit_you(at)
+		&"snow_splat":
+			fx.puff(at, Snowball.SNOW, 10, 9.0)
+			slime.snowed(at, amount)
+		&"poof":
+			if amount > 0.0:
+				fx.puff(at, Color(0.55, 0.55, 0.62), 9, 9.0)  # A trick fizzled: smoke.
+			else:
+				fx.puff(at, Color(1.0, 1.0, 1.0, 0.9), 6, 7.0)
+				fx.sparkles(at, 8)
+		&"encore":
+			fx.sparkles(at, 4)
+			slime.encore()
+		&"gift":
+			fx.sparkles(at, 10, Color(1.0, 0.7, 0.85))
+			slime.got_gift(at)
 
 
 ## The monitor, its scale or the chosen size changed: tell everyone. If the

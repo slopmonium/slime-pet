@@ -11,6 +11,7 @@ extends Node2D
 signal hit_body(at: Vector2, speed: float)  # A toy bounced off the slime.
 signal grabbed(toy: Toy)  # You picked a toy up.
 signal thrown(toy: Toy)  # You let go of a toy.
+signal tapped(toy: Toy)  # You clicked a toy that isn't grabbable.
 signal gone(at: Vector2)  # A toy faded away.
 signal happened(what: StringName, at: Vector2, amount: float)  # See Toy.happened.
 
@@ -21,6 +22,8 @@ var ui := 1.0  # Size of the toys: screen scale * chosen size.
 ## Returns the slime's body as [Rect2 bounds, Vector2 velocity], for toys to
 ## bounce off. Set by the app.
 var obstacle := Callable()
+## Returns where your cursor is, for toys that care. Set by the app.
+var cursor := Callable()
 
 var _next_set := 1
 
@@ -82,9 +85,11 @@ func add(toy: Toy, set_id := -1) -> Toy:
 	toy.world = world
 	toy.ui = ui
 	toy.obstacle = obstacle
+	toy.cursor = cursor
 	toy.hit_body.connect(func(p: Vector2, speed: float) -> void: hit_body.emit(p, speed))
 	toy.grabbed.connect(func() -> void: grabbed.emit(toy))
 	toy.thrown.connect(func() -> void: thrown.emit(toy))
+	toy.tapped.connect(func() -> void: tapped.emit(toy))
 	toy.happened.connect(func(what: StringName, p: Vector2, amount: float) -> void: happened.emit(what, p, amount))
 	toy.tree_exiting.connect(func() -> void:
 		if toy.gone:

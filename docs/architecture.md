@@ -45,9 +45,10 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 
 ## Toys
 
-- **One base class** (`scripts/world/toy.gd`): every toy is a `Toy`, a 2D node that draws itself in code. It knows whether it's in your hand, fades itself away when nobody has played with it for a while, and bounces off the slime by asking for its body (a rectangle and a velocity) rather than knowing what a slime is. The hand drags a toy that's grabbable and clicks one that isn't (treasure). A toy tells the app about anything else through one signal, `happened` ("treasure", "rain", "merge", "toppled"), and `main.gd` turns that into the slime's reaction.
+- **One base class** (`scripts/world/toy.gd`): every toy is a `Toy`, a 2D node that draws itself in code. It knows whether it's in your hand, fades itself away when nobody has played with it for a while, and bounces off the slime by asking for its body (a rectangle and a velocity) rather than knowing what a slime is. The hand drags a toy that's grabbable and taps one that isn't (treasure, butterflies, the magic hat). A toy can read where your cursor is (`cursor_at()`), which is how a snowball knows it hit you. A toy tells the app about anything else through one signal, `happened` ("treasure", "rain", "merge", "toppled", "snow_hit", "snow_splat", "poof", "encore", "gift"…), and `main.gd` turns that into the slime's reaction.
 - **The toybox** (`scripts/world/toybox.gd`) is the toys' parent. Toys come out in *sets* (a block tower, one dig's treasure); bringing out a fourth set sends the oldest away, never the newest or one you're holding.
-- **Activities and toys:** an activity that plays with a toy names its kind (`toy`), so picking that toy up or throwing it invites the slime to that activity, and the *Play* menu starts one by name. Its `finish()` runs however the activity ends (done, a snack, you picking the slime up), so it never leaves a stick stuck in mid-air.
+- **Activities and toys:** an activity that plays with a toy names its kind (`toy`), so picking that toy up or throwing it invites the slime to that activity, and the *Play* menu starts one by name. A toy that belongs to someone else's game says so (`game`: the dove, bunny and flowers belong to the magic show). Its `finish()` runs however the activity ends (done, a snack, you picking the slime up), so it never leaves a stick stuck in mid-air.
+- **Favourite games** (`scripts/slime/favourites.gd`): grabbing, throwing or tapping a game's toy, or choosing the game from *Play*, adds a fondness point to that game (once per 20 seconds, so a flurry of throws counts once). A game the slime played with you never joining in loses half a point. `catalog.gd` multiplies each game's weight by 1.12 to the power of its points, and the points are saved with the pet.
 - **Physics, all in GDScript:** the engine's 2D physics isn't built into the slimmed-down export templates, so each toy moves itself. The paper plane is a little glider: lift that grows with its speed curves its path upward, so a gentle throw sails down in long swoops and a hard one loops the loop. The kite is lifted and pushed by a gusty breeze and held by its string, and the tug on the string is what drags the slime along; its tail is a chain of points that trails behind (Verlet). The stick is a rigid rod whose two ends bounce off the floor and walls separately, so it tumbles and skids.
 - **Building blocks** (`scripts/world/box_world.gd`) use a small rigid-body solver after Erin Catto's Box2D-Lite: boxes collide by separating axes and clipping (up to two contact points), and contacts are solved with sequential impulses and warm starting, which is what lets a tall stack stand still. The slime is an ellipse in it, moved from outside each step: it shoves blocks about, and blocks can rest on its head, but they never push it. Your hand holds a block with a soft spring, so you can yank one out of the middle of a tower. Once all the blocks are still the solver sleeps, and it costs nothing.
 
@@ -84,6 +85,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `activities/` | One file per activity (Strategy pattern), plus `catalog.gd`, which picks one by weight and lists the games for the *Play* menu |
 | `gaze.gd`, `appetite.gd`, `mood.gd` | Where it looks; spotting and eating food; its mood text and face |
 | `form.gd` | Which shape it's in: its own, or (for a while after a sugar cube) a cube |
+| `favourites.gd` | How fond it is of each game, from how often you join in |
 | `slime_hat.gd` | The hat it's wearing: where it sits on the head, its hit area, and handing it to the view |
 | `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech bubble and stats card |
 | **`scripts/hats/`** | **Hats** |
@@ -97,7 +99,9 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `ball.gd`, `stick.gd`, `paper_plane.gd`, `kite.gd` | The ball, the fetch stick, the paper plane and the kite: each one's physics and drawing |
 | `block_tower.gd`, `box_world.gd` | Building blocks: carrying, placing, the tower and noticing when it topples; the rigid-box physics they use |
 | `rain_cloud.gd`, `treasure.gd`, `dirt_pile.gd`, `slimeling.gd` | The rain cloud and its puddles; coins and gems; the pile left by digging; the tiny slimes |
-| `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles |
+| `snowball.gd`, `butterfly.gd` | A snowball (rolled, carried, thrown, bursting into snow); a butterfly (fluttering, fleeing the slime, resting on your cursor or its head) |
+| `magic_hat.gd`, `dove.gd`, `bunny.gd`, `bouquet.gd` | The magic show: the upside-down top hat and wand, and what comes out of it |
+| `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles, puffs of snow and smoke |
 | `scripts/util/shapes.gd` | Small polygon helpers |
 | `scripts/util/ui_palette.gd` | The UI's light and dark colours |
 | `scripts/util/render_quality.gd` | The *Quality* presets: multisampling, mesh detail, frame rates |

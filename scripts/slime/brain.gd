@@ -104,9 +104,11 @@ func pick_activity() -> SlimeActivity:
 func start_activity(a: SlimeActivity) -> void:
 	if activity != null:
 		activity.finish()
+		_s.favourites.ended(activity.name, _catalog.is_game(activity.name))
 	change(State.ACT)
 	activity = a
 	last_activity = a.name
+	_s.favourites.began(a.name)
 	a.start()
 
 
@@ -116,6 +118,7 @@ func end_activity() -> void:
 	var a := activity
 	activity = null
 	a.finish()
+	_s.favourites.ended(a.name, _catalog.is_game(a.name))
 	if state == State.ACT:
 		change(State.IDLE if _s.body.grounded else State.AIR)
 		think_t = randf_range(2.0, 5.0)
@@ -127,6 +130,7 @@ func leap_out_of_activity() -> void:
 	activity = null
 	if a != null:
 		a.finish()
+		_s.favourites.ended(a.name, _catalog.is_game(a.name))
 	change(State.AIR)
 
 
@@ -270,6 +274,12 @@ func offer_toy(kind: String) -> void:
 		_s.feelings.notice = 0.0
 		hop_chain = 0
 		start_activity(a)
+
+
+## The game whose toys are of `kind` ("" if none).
+func game_for_toy(kind: String) -> String:
+	var a := _catalog.for_toy(kind)
+	return a.name if a != null else ""
 
 
 ## You asked it to play `activity_name` (the Play menu): it drops whatever

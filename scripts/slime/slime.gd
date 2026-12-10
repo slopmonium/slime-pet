@@ -83,6 +83,7 @@ var time := 0.0  # Seconds since it started; drives breathing and animations.
 var body := SlimeBody.new()
 var needs := SlimeNeeds.new()
 var feelings := SlimeFeelings.new()
+var favourites := SlimeFavourites.new()  # The games you play with it most.
 var speech := SlimeSpeech.new()
 var attention := SlimeAttention.new()
 var belly := SlimeBelly.new()
@@ -196,9 +197,16 @@ func offer_toy(toy: Toy) -> void:
 	brain.offer_toy(toy.kind)
 
 
+## You joined in with one of its toys (picked it up, threw it, clicked it):
+## it grows fonder of that game.
+func played_with(toy: Toy) -> void:
+	favourites.joined(toy.game if toy.game != "" else brain.game_for_toy(toy.kind))
+
+
 ## You picked `activity_name` from the Play menu.
 func play(activity_name: String) -> void:
 	brain.play(activity_name)
+	favourites.joined(activity_name)
 
 
 ## You collected treasure it dug up, worth `value`.
@@ -224,6 +232,45 @@ func absorb(at: Vector2) -> void:
 	body.soft.squeeze(2.0)
 	feelings.happy = maxf(feelings.happy, 1.0)
 	felt_love.emit(head(), 1)
+
+
+## Its snowball got you (at `at`, your cursor): it laughs.
+func hit_you(_at: Vector2) -> void:
+	feelings.happy = maxf(feelings.happy, 1.5)
+	needs.cheer(1.0)
+	body.soft.squeeze(3.0)
+	if speech.say_time <= 0.0 and speech.thought_time <= 0.0:
+		say(["Hehe!", "Got you!", "Bullseye!"].pick_random(), 1.2)
+
+
+## Your snowball hit it at `at`, `speed` pixels/second: splat! It squeals,
+## then laughs, and throws one back (or starts a snowball fight).
+func snowed(at: Vector2, speed: float) -> void:
+	body.bump(at, minf(speed, 900.0))
+	body.soft.wobble(signf(body.feet.x - at.x) * 4.0)
+	feelings.surprise = maxf(feelings.surprise, 0.45)
+	feelings.happy = maxf(feelings.happy, 1.4)
+	needs.cheer(2.0)
+	if brain.state == SlimeBrain.State.SLEEP:
+		brain.wake(true)
+	elif brain.activity:
+		brain.activity.on_hit()
+	else:
+		brain.offer_toy("snowball")  # Oh, it's on!
+
+
+## You clicked its magic hat: it does another trick.
+func encore() -> void:
+	brain.offer_toy("magic")
+
+
+## You gave it a present (flowers): it's delighted.
+func got_gift(_at: Vector2) -> void:
+	needs.cheer(6.0)
+	feelings.happy = 2.0
+	body.soft.squeeze(4.0)
+	body.soft.wobble(3.0)
+	felt_love.emit(head(), 3)
 
 
 ## Its block tower fell down: oh no! It goes to see.
@@ -384,6 +431,7 @@ func snapshot() -> Dictionary:
 	d["color"] = color_index
 	d["hat"] = hat.id()
 	d["treasure"] = treasure
+	d["favourites"] = favourites.to_dict()
 	return d
 
 
@@ -392,6 +440,7 @@ func restore(d: Dictionary) -> void:
 	color_index = clampi(int(d.get("color", 0)), 0, COLORS.size() - 1)
 	hat.wear(str(d.get("hat", "")))
 	treasure = maxi(0, int(d.get("treasure", 0)))
+	favourites.from_dict(d.get("favourites", {}))
 
 
 ## The areas that should catch the mouse: around the body and its bubbles.

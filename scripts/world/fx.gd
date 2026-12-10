@@ -1,9 +1,10 @@
 class_name Fx
 extends Node2D
 ## Little particles: hearts, slime droplets, crumbs, sparkles, sleepy z's,
-## music notes, and soap bubbles (which you can pop with a click).
+## music notes, soap bubbles (which you can pop with a click), and puffs of
+## snow or smoke.
 
-enum P { HEART, DROP, CRUMB, SPARKLE, ZZZ, NOTE, BUBBLE }
+enum P { HEART, DROP, CRUMB, SPARKLE, ZZZ, NOTE, BUBBLE, PUFF }
 
 const NOTE_COLORS := [Color(1.0, 0.45, 0.65), Color(0.6, 0.45, 0.95), Color(0.35, 0.62, 1.0), Color(1.0, 0.62, 0.3)]
 
@@ -38,6 +39,13 @@ func sparkles(at: Vector2, n: int, color := Color(1.0, 0.95, 0.6)) -> void:
 	for i in n:
 		var v := Vector2.from_angle(randf() * TAU) * randf_range(40.0, 120.0) * ui
 		_add(P.SPARKLE, at, v, randf_range(0.5, 0.9), randf_range(4.0, 7.0) * ui, color)
+
+
+## A puff (of snow, of smoke): soft balls that billow out and fade.
+func puff(at: Vector2, color: Color, n: int, size := 8.0) -> void:
+	for i in n:
+		var v := Vector2.from_angle(randf() * TAU) * randf_range(30.0, 110.0) * ui + Vector2(0.0, -20.0 * ui)
+		_add(P.PUFF, at + v * 0.05, v, randf_range(0.45, 0.8), randf_range(0.6, 1.1) * size * ui, color)
 
 
 func zzz(at: Vector2) -> void:
@@ -105,6 +113,10 @@ func _process(delta: float) -> void:
 				vel *= exp(-3.5 * delta)
 				pos += vel * delta
 				p.r += delta * 4.0
+			P.PUFF:
+				vel *= exp(-4.0 * delta)
+				pos += vel * delta
+				p.s += delta * 9.0 * ui
 			P.NOTE:
 				vel.x = sin(p.life * 4.0 + p.r) * 26.0 * ui
 				pos += vel * delta
@@ -166,6 +178,12 @@ func _draw() -> void:
 				draw_colored_polygon(Shapes.ellipse(pos, s, s * 0.75, p.r, 6), c)
 			P.SPARKLE:
 				draw_colored_polygon(Shapes.star(pos, s, s * 0.3, 4, p.r * 0.3), c)
+			P.PUFF:
+				var edge := c.darkened(0.25)
+				edge.a = c.a * 0.5
+				draw_circle(pos, s + 1.0 * ui, edge)
+				draw_circle(pos, s, c)
+				draw_circle(pos + Vector2(-0.3, -0.35) * s, s * 0.4, Color(1, 1, 1, 0.35 * c.a))
 			P.NOTE:
 				_draw_note(pos, s, c, p.double, a)
 			P.BUBBLE:
