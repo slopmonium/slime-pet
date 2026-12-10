@@ -149,11 +149,14 @@ body {
 }
 #taskbar .tasks span.on { opacity: 0.22; }
 #clock { font-size: 13px; font-variant-numeric: tabular-nums; opacity: 0.85; }
-#about-button {
+#about-button, #download-button {
 	border: 0; padding: 0; background: none; color: inherit; cursor: pointer;
 	width: 30px; height: 30px; border-radius: 50%; font: 600 15px var(--font);
 }
-#about-button:hover, #about-button:focus-visible { background: rgba(127, 127, 160, 0.2); outline: none; }
+#download-button { display: inline-flex; align-items: center; justify-content: center; }
+#download-button svg { width: 17px; height: 17px; }
+#about-button:hover, #about-button:focus-visible,
+#download-button:hover, #download-button:focus-visible { background: rgba(127, 127, 160, 0.2); outline: none; }
 
 #about {
 	position: fixed; right: 12px; bottom: calc(var(--taskbar) + 12px);
@@ -234,6 +237,9 @@ $GODOT_HEAD_INCLUDE
 	</span>
 	<span class="tasks" aria-hidden="true"><span class="on"></span><span></span><span></span></span>
 	<span id="clock"></span>
+	<a id="download-button" href="https://github.com/slopmonium/slime-pet/releases/latest" target="_blank" rel="noopener" title="Download the desktop version" aria-label="Download the desktop version">
+		<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v9.5M5.8 8.6 10 12.8l4.2-4.2M4 16h12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+	</a>
 	<button id="about-button" type="button" aria-expanded="false" aria-controls="about" title="About">?</button>
 </nav>
 

@@ -26,7 +26,7 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 - **Pages, not submenus:** each page is a list of items (chips, colour swatches, hat tiles, segmented choices and switches) that `_measure()` lays out in a grid. A page too big for the screen is scaled down to fit. The menu sits above the slime's head, leaning to whichever side has more room, and is kept on screen.
 - **It only reports:** a pick emits a signal (`feed_chosen`, `hat_chosen`, …) and `main.gd` acts on it. `hover_changed` tells the slime what you're pointing at, and `Slime.menu_hover()` turns that into a look (`menu_focus`, which `gaze.gd` puts first) and a face (`menu_mood`, which `mood.gd` reads).
 - **Icons** (`scripts/app/menu_icons.gd`): every icon is a small SVG kept as text in the script, rendered with `Image.load_svg_from_string()` at the monitor's UI scale and cached. The outline colour is swapped for the palette's ink, so they stay readable in dark mode.
-- **Font** (`scripts/util/ui_font.gd`): Nunito, a rounded font under the [SIL Open Font License](../assets/fonts/OFL.txt), as one variable-weight WOFF2 file of 39 KB holding the Latin letters. `FontVariation` picks each weight (body text 750, labels 800, titles 900). `UiFont.install()` makes it the default font, so the bubbles, the stats card and the menu all use it. Any letter it lacks falls back to Godot's built-in font.
+- **Font** (`scripts/util/ui_font.gd`): Nunito, a rounded font under the [SIL Open Font License](../assets/fonts/OFL.txt), as one variable-weight WOFF2 file of 39 KB holding the Latin letters. `FontVariation` picks each weight (body text 750, labels 800, titles 900). `UiFont.install()` makes it the default font, so the bubbles and the menu both use it. Any letter it lacks falls back to Godot's built-in font.
 
 ## The 3D slime
 
@@ -101,7 +101,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `skills.gd` | How good it's got at each game with practice, and its records |
 | `slime_hat.gd` | The hat it's wearing: where it sits on the head, its hit area, and handing it to the view |
 | `slime_arm.gd` | Its jelly arm (holding the chalk), drawn in 3D with the body |
-| `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech bubble and stats card |
+| `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech and thought bubbles |
 | **`scripts/hats/`** | **Hats** |
 | `hat_catalog.gd`, `designs/` | Every hat (one file each, extending `HatDesign` in `hat_design.gd`): name, where it sits, its parts and its mesh |
 | `hat_rig.gd`, `hat_part.gd`, `hat_body.gd` | A hat's physics: sitting on the head (and rocking), its soft parts, and the body they stay out of |

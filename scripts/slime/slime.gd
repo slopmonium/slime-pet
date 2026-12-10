@@ -74,7 +74,6 @@ var pantry: Pantry  # Where the snacks are.
 var toys: Toybox  # Its toys.
 var cursor := Vector2(-99999, -99999)
 var hovered := false
-var show_stats := false
 ## Its jelly arm, while it holds something (the chalk): returns [points
 ## (window pixels, from inside its body out to its hand), radii], or [].
 var arm := Callable()
@@ -551,7 +550,6 @@ func _process(delta: float) -> void:
 	needs.drain(delta, brain.state != SlimeBrain.State.SLEEP, feelings.hyper > 0.0)
 	speech.tick(delta)
 	feelings.tick(delta)
-	_overlay.tick(delta)
 	brain.muse(delta)
 
 	brain.update(delta)

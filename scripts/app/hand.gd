@@ -279,7 +279,6 @@ func _update_hover(delta: float) -> void:
 	else:
 		_hover_t = 0.0
 		_rub = maxf(0.0, _rub - delta * 300.0)
-	_slime.show_stats = over and _hover_t > 0.6
 
 
 ## Touch and hold still: the menu opens when the finger lifts (and that lift

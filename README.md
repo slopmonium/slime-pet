@@ -34,7 +34,6 @@ Clicks anywhere except the slime go straight through to the windows behind it, s
 | Do this | What happens |
 | --- | --- |
 | **Rub** the cursor over it | Petting: ripples, hearts and a happy blush |
-| **Hover** over it | Its mood, happiness, fullness and energy |
 | **Click** it | A poke. It giggles, or wakes up |
 | **Drag** it | Pick it up by the scruff and fling it about (gently, or it gets dizzy) |
 | **Drag** a toy | Throw it about; the slime comes to play |

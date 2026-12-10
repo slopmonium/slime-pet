@@ -1,7 +1,7 @@
 class_name SlimeOverlay
 extends Node2D
-## The 2D things drawn over the slime: its speech and thought bubbles, the
-## stats card (while you hover over it) and the "!" when it spots a snack.
+## The 2D things drawn over the slime: its speech and thought bubbles and
+## the "!" when it spots a snack. (Its stats are in its menu.)
 ## It's a child of the slime, so local coordinates are relative to its feet.
 ## Everything is kept on screen, and `ui_rects` tells the click-through region
 ## where the bubbles are.
@@ -22,10 +22,6 @@ var pal: UiPalette:
 		return _s.palette
 
 var _s: Slime
-var _stats_a := 0.0  # Stats card fade in/out.
-var _card := Rect2()
-var _best := ""  # The stats card's "Best at..." line ("" if it isn't good at anything yet).
-var _best_stars := 0
 var _speech_box := Rect2()
 var _thought_c := Vector2.ZERO
 var _notice_c := Vector2.ZERO
@@ -35,10 +31,6 @@ var _style := StyleBoxFlat.new()
 func _init(slime: Slime) -> void:
 	_s = slime
 	z_index = 10
-
-
-func tick(delta: float) -> void:
-	_stats_a = move_toward(_stats_a, 1.0 if _s.show_stats else 0.0, delta * 6.0)
 
 
 ## Top of the slime (its hat, if it's wearing one), in local coordinates.
@@ -52,21 +44,8 @@ func layout() -> void:
 	ui_rects.clear()
 	var top := _top()
 	var hw := SlimeShape.HALF_W * px
-	_card = Rect2()
 	_speech_box = Rect2()
-	if _stats_a > 0.01:
-		var size := Vector2(150.0, 104.0) * ui
-		var game := _s.skills.best()
-		_best = ""
-		if game != "":
-			# Practice makes perfect: what it's best at, and how many stars.
-			_best = "Best at %s" % _s.brain.game_title(game)
-			_best_stars = _s.skills.stars(game)
-			var w := ThemeDB.fallback_font.get_string_size(_best, HORIZONTAL_ALIGNMENT_LEFT, -1, int(11.0 * ui)).x
-			size = Vector2(maxf(size.x, w + (24.0 + 8.0 + SlimeSkills.STARS * 10.0) * ui), size.y + 18.0 * ui)
-		_card = _fit(Rect2(top + Vector2(-size.x * 0.5, -14.0 * ui - size.y), size))
-		ui_rects.append(_card.grow(6.0 * ui))
-	elif _s.speech.say_time > 0.0 and _s.show_bubbles:
+	if _s.speech.say_time > 0.0 and _s.show_bubbles:
 		var font := ThemeDB.fallback_font
 		var fs := int(14.0 * ui)
 		var text_size := font.get_multiline_string_size(_s.speech.text, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
@@ -110,9 +89,7 @@ func _draw() -> void:
 		ci.draw_string_outline(font, p, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, int(6.0 * ui), pal.mark)
 		ci.draw_string(font, p, "!", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1.0, 0.45, 0.3))
 
-	if _card.has_area():
-		_draw_card(ci, _card, edge, _stats_a)
-	elif _speech_box.has_area():
+	if _speech_box.has_area():
 		_draw_speech(ci, edge, minf(1.0, _s.speech.say_time * 3.0))
 	elif _s.speech.thought_time > 0.0 and _s.show_bubbles:
 		_draw_thought(ci, edge, minf(1.0, _s.speech.thought_time * 3.0))
@@ -173,51 +150,3 @@ func _draw_thought(ci: CanvasItem, edge: Color, a: float) -> void:
 			ci.draw_string(ThemeDB.fallback_font, c + Vector2(3.0, -1.0) * ui, "z", HORIZONTAL_ALIGNMENT_LEFT, -1, int(11.0 * ui), Color(0.55, 0.5, 0.85, a))
 		"love":
 			ci.draw_colored_polygon(Shapes.heart(c + Vector2(0, -1.0 * ui), 9.0 * ui), Color(1.0, 0.4, 0.6, a))
-
-
-func _draw_card(ci: CanvasItem, r: Rect2, edge: Color, a: float) -> void:
-	_bubble_style(a, edge).draw(ci.get_canvas_item(), r)
-	var font := ThemeDB.fallback_font
-	var text := Color(pal.ink, a)
-	var x := r.position.x + 12.0 * ui
-	ci.draw_string(font, Vector2(x, r.position.y + 21.0 * ui), _s.mood(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 24.0 * ui, int(14.0 * ui), text)
-	var rows := [_s.needs.happiness, _s.needs.fullness, _s.needs.energy]
-	var bar_cols := [Color(1.0, 0.45, 0.62), Color(1.0, 0.62, 0.3), Color(0.45, 0.7, 1.0)]
-	for i in 3:
-		var cy := r.position.y + (38.0 + i * 17.0) * ui
-		var icon := Vector2(x + 6.0 * ui, cy)
-		var ic := Color(1, 1, 1, a)
-		match i:
-			0:
-				ci.draw_colored_polygon(Shapes.heart(icon, 6.5 * ui), bar_cols[0] * ic)
-			1:
-				Food.draw_food(ci, Food.Kind.APPLE, icon + Vector2(0, 1.0 * ui), 5.5 * ui, 0.0, ic)
-			2:
-				var bolt := PackedVector2Array([Vector2(1.5, -7.0), Vector2(-4.0, 1.0), Vector2(-0.5, 1.0), Vector2(-1.5, 7.0), Vector2(4.0, -1.5), Vector2(0.5, -1.5)])
-				for j in bolt.size():
-					bolt[j] = icon + bolt[j] * ui
-				ci.draw_colored_polygon(bolt, Color(1.0, 0.8, 0.25, a))
-		var bar := Rect2(x + 18.0 * ui, cy - 4.0 * ui, r.size.x - 42.0 * ui, 8.0 * ui)
-		ci.draw_rect(bar, Color(pal.track, pal.track.a * a))
-		var fill := bar
-		fill.size.x *= clampf(rows[i] / 100.0, 0.0, 1.0)
-		if fill.size.x > 0.5:
-			ci.draw_rect(fill, Color(bar_cols[i], a))
-	var eaten := "1 snack eaten" if _s.needs.snacks == 1 else "%d snacks eaten" % _s.needs.snacks
-	var fs := int(11.0 * ui)
-	var base_y := r.end.y - 9.0 * ui
-	if _best != "":
-		var y := base_y - 18.0 * ui
-		ci.draw_string(font, Vector2(x, y), _best, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(text, 0.75 * a))
-		for i in SlimeSkills.STARS:
-			var c := Vector2(r.end.x - 12.0 * ui - (SlimeSkills.STARS - 1 - i) * 10.0 * ui - 4.0 * ui, y - 4.0 * ui)
-			var gold := Color(1.0, 0.78, 0.25, a) if i < _best_stars else Color(pal.track, pal.track.a * a)
-			ci.draw_colored_polygon(Shapes.star(c, 5.0 * ui, 2.2 * ui, 5), gold)
-	ci.draw_string(font, Vector2(x, base_y), eaten, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(text, 0.6 * a))
-	if _s.treasure > 0:
-		# The treasure you've collected: a coin and how much.
-		var worth := str(_s.treasure)
-		var right := r.end.x - 12.0 * ui
-		var w := font.get_string_size(worth, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-		ci.draw_string(font, Vector2(right - w, base_y), worth, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(text, 0.75 * a))
-		Treasure.draw_coin(ci, Vector2(right - w - 8.0 * ui, base_y - 4.0 * ui), 5.0 * ui, 0.0, a)

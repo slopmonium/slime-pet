@@ -136,7 +136,6 @@ func _process(delta: float) -> void:
 	menu.tick(delta, hand.position)
 	slime.show_bubbles = not menu.is_busy()  # The menu's where they'd be.
 	if menu.is_busy():
-		slime.show_stats = false  # And its card.
 		slime.brain.delay_next(1.0)  # It waits to see what you pick.
 	_save_t += delta
 	if _save_t > 30.0:
