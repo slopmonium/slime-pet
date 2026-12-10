@@ -9,7 +9,7 @@ extends Node2D
 ##   Snack time!        the snacks, each with what it does
 ##   Let's play...      the games, with the stars it has earned at each
 ##   Looking good!      its colours and hats (it keeps them on as you try them)
-##   Settings           size, theme, quality; on top, next screen, quit
+##   Settings           size, theme, quality; 3D extras, on top, next screen, quit
 ##
 ## Reopened within a minute, it's on the page you were on last; after that,
 ## back on the first. Click outside it, right-click or press Escape to close
@@ -31,6 +31,7 @@ signal size_chosen(index: int)
 signal theme_chosen(index: int)
 signal quality_chosen(index: int)
 signal on_top_toggled
+signal extras_3d_toggled
 signal next_screen_chosen
 signal quit_chosen
 signal back_chosen  # Back to the first page (the slime shakes its head).
@@ -309,6 +310,8 @@ func _do(it: Item, part: int) -> void:
 			quality_chosen.emit(part)
 		&"on_top":
 			on_top_toggled.emit()
+		&"extras_3d":
+			extras_3d_toggled.emit()
 		&"next_screen":
 			next_screen_chosen.emit()
 			close()
@@ -359,6 +362,9 @@ func _build() -> Array[Item]:
 			out.append(_segments(&"size", "size", "Size", Settings.SIZE_NAMES, _settings.size_choice))
 			out.append(_segments(&"theme", "theme", "Theme", THEME_NAMES, _settings.look))
 			out.append(_segments(&"quality", "quality", "Quality", RenderQuality.NAMES, _settings.quality))
+			var extras := _item(Kind.TOGGLE, &"extras_3d", null, "extras_3d", "3D extras")
+			extras.on = _settings.extras_3d
+			out.append(extras)
 			if desktop:
 				var top := _item(Kind.TOGGLE, &"on_top", null, "pin", "Always on top")
 				top.on = _settings.on_top

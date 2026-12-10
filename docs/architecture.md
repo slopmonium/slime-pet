@@ -30,7 +30,7 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 
 ## The 3D slime
 
-- **Only the slime is 3D, and only where it is:** the window itself draws only 2D. The slime is rendered off-screen on a small *stage* that follows it around (`scripts/util/stage_3d.gd`). The stage is its own viewport, a little bigger than the slime, with an orthographic camera set up so that one 3D unit is exactly one screen pixel (3D *y* points up, screen *y* points down). Its picture is drawn into the window on whole pixels, behind the snacks, particles and bubbles, which are 2D. This saves the GPU from clearing, multisampling and resolving a screen-sized 3D buffer every frame. In a test on a 1920×1080 screen with Mesa's software renderer (llvmpipe), GPU time per frame went from 23 ms to 8 ms at the same quality (4 ms on *Low*).
+- **Only the slime (and its slimelings) is 3D, and only where it is:** the window itself draws only 2D. The slime is rendered off-screen on a small *stage* that follows it around (`scripts/util/stage_3d.gd`). The stage is its own viewport, a little bigger than the slime, with an orthographic camera set up so that one 3D unit is exactly one screen pixel (3D *y* points up, screen *y* points down). Its picture is drawn into the window on whole pixels, behind the snacks, particles and bubbles, which are 2D. This saves the GPU from clearing, multisampling and resolving a screen-sized 3D buffer every frame. In a test on a 1920×1080 screen with Mesa's software renderer (llvmpipe), GPU time per frame went from 23 ms to 8 ms at the same quality (4 ms on *Low*).
 - **Soft body** (`scripts/slime/soft_body.gd`): the slime's body is 72 particles spread over its surface, held together by **shape matching** (Müller et al., 2005). Every physics step it finds the rotation, plus a little volume-preserving stretch, that best fits the particles to their rest shape. Then it pulls each particle part of the way back toward where that fit says it belongs. Each particle bumps into the floor and screen edges on its own, so landings, wall splats and dangling all come out of the simulation. It runs at a fixed 120 Hz and costs about 0.1 ms per frame.
   - A spring-damper on each particle's distance from its goal makes wobbles settle.
   - A strain limit stops a wild shake from pulling it into a noodle.
@@ -83,7 +83,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `hand.gd` | The mouse (and touch): pokes, drags, petting, bubble pops, right-click or touch and hold; signals `touched` on every interaction |
 | `slime_menu.gd` | The right-click menu: the slime's thought bubble, with pages. Only emits signals (`feed_chosen`, `hat_chosen`, …) |
 | `menu_icons.gd` | The menu's icons, as SVG text, rendered and cached at each size |
-| `settings.gd`, `save_store.gd` | Size/screen/on-top/theme/quality settings, and saving/loading them with the pet |
+| `settings.gd`, `save_store.gd` | Size/screen/on-top/theme/quality/3D-extras settings, and saving/loading them with the pet |
 | `frame_pacer.gd` | Sets the frame rate: full while anything is busy (it's given checks to ask), lower once all has been calm for a moment |
 | `slime_effects.gd` | Listens to the slime's signals (landed, ate, hummed…) and spawns particles. The slime never touches particles itself |
 | **`scripts/slime/`** | **The slime** |
@@ -112,7 +112,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `toy.gd`, `toybox.gd` | What every toy shares (the hand, fading away, bouncing off the slime); the toys on screen, in sets of which at most three are out |
 | `ball.gd`, `stick.gd`, `paper_plane.gd`, `kite.gd` | The ball, the fetch stick, the paper plane and the kite: each one's physics and drawing |
 | `block_tower.gd`, `box_world.gd` | Building blocks: carrying, placing, the tower and noticing when it topples; the rigid-box physics they use |
-| `rain_cloud.gd`, `treasure.gd`, `dirt_pile.gd`, `slimeling.gd` | The rain cloud and its puddles; coins and gems; the pile left by digging; the tiny slimes |
+| `rain_cloud.gd`, `treasure.gd`, `dirt_pile.gd`, `slimeling.gd` | The rain cloud and its puddles; coins and gems; the pile left by digging; the tiny slimes (with *3D extras*, each has its own `SlimeBody` and `SlimeView`, the big slime's soft body and renderer at a third of the size) |
 | `snowball.gd`, `butterfly.gd` | A snowball (rolled, carried, thrown, bursting into snow); a butterfly (fluttering, fleeing the slime, resting on your cursor or its head) |
 | `magic_hat.gd`, `dove.gd`, `bunny.gd`, `bouquet.gd` | The magic show: the upside-down top hat and wand, and what comes out of it |
 | `balloon.gd`, `bird.gd` | The keepy-uppy balloon (floaty physics, its string, counting bats); the visiting bird (flying in, hopping, trusting the slime, perching on its head, being frightened off) |

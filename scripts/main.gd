@@ -261,6 +261,12 @@ func _apply_quality() -> void:
 	var q := RenderQuality.preset(settings.quality)
 	slime.quality = q
 	pacer.quality = q
+	Slimeling.in_3d = settings.extras_3d
+
+
+func _toggle_extras_3d() -> void:
+	settings.extras_3d = not settings.extras_3d
+	_apply_quality()
 
 
 # ---------------------------------------------------------------- Menu
@@ -277,6 +283,7 @@ func _connect_menu() -> void:
 	menu.theme_chosen.connect(appearance.choose)
 	menu.quality_chosen.connect(_set_quality)
 	menu.on_top_toggled.connect(func() -> void: desktop.set_on_top(not settings.on_top))
+	menu.extras_3d_toggled.connect(_toggle_extras_3d)
 	menu.next_screen_chosen.connect(_next_screen)
 	menu.quit_chosen.connect(quit)
 	menu.used.connect(_on_menu_used)

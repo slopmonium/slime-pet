@@ -23,7 +23,7 @@ Right-click the slime and its menu pops up over its head as a thought bubble, sh
 - **Snack time!** Every snack, with what it does.
 - **Let's play…** Every game. The stars it has earned at a game with practice show beside it.
 - **Looking good!** Its colours and hats. Click one and it puts it on straight away, so you can try a few before closing the menu.
-- **Settings:** *Size*, *Theme* and *Quality* (pick one of each), *Always on top*, *Move to next screen* and *Quit*. A browser has no window to keep on top or move, so there it's just the first three.
+- **Settings:** *Size*, *Theme* and *Quality* (pick one of each), *3D extras*, *Always on top*, *Move to next screen* and *Quit*. A browser has no window to keep on top or move, so there it's just the first four.
 
 The slime watches what you point at and reacts: it licks its lips at a snack, beams at a game, a colour, a hat or *Pet*, and yawns at *Nap*. Buttons squash when you press them and spring back when you let go. The arrow at the top left of a page (or Backspace) goes back, and the slime shakes its head: no, no. Click anywhere outside the menu, right-click or press Escape to close it. Open it again within a minute and it's on the page you used last; after that it starts from the first page.
 
@@ -86,7 +86,7 @@ Now and then the slime brings out a toy and plays with it. Every toy is yours to
 | 🌧️ **Rain cloud** | It puffs out a sleepy little rain cloud. Rain on the slime gives it a shower (then it hops out and shakes itself off); rain on the floor makes puddles it splashes in. Drag the cloud around and the slime follows it |
 | 🪁 **Kite** | It flies a kite on a string, tugged about by a gusty breeze. Grab the kite and pull, and the slime is dragged along holding on, even off its feet |
 | 💰 **Dig for treasure** | It digs in the floor, dirt flying, and flings up coins and gems that bounce and settle. Click them to collect them: a coin is worth 1, a ruby, sapphire or emerald 5, a diamond 10. Your total shows in its menu's stats and is saved |
-| 🟢 **Slimelings** | It splits off two to four tiny slimes, and is a little smaller while they're out. They hop about on their own; pick them up and toss them (too hard and they get dizzy). After a while they hop home and merge back in |
+| 🟢 **Slimelings** | It splits off two to four tiny slimes, and is a little smaller while they're out. They hop about on their own; pick them up and toss them (too hard and they get dizzy). After a while they hop home and merge back in. With *3D extras* on they're little 3D jellies with the same soft body as the slime: they squash when they land, wobble when they bump into it and dangle when you hold them |
 | ❄️ **Snowball fight** | It rolls three or four snowballs into a pile, carries one over on its head and lobs it at your cursor. It's a fair shot, not a perfect one: a hit bursts into a puff of snow and it crows about it. Grab a snowball and throw it back: it splats on the jelly and the slime laughs and throws back sooner. Sometimes it sees yours coming and ducks or hops over it. Dropped gently, a snowball sits on the floor until it melts |
 | 🦋 **Butterflies** | It lets a few butterflies out of the top of its head and hops after them, leaping for the high ones. Now and then it catches one, which settles on its head for a rest. Click a butterfly and it lands on your cursor for a few seconds; move too fast and it flutters off |
 | 🎈 **Balloon** | It puffs out a balloon and plays keepy-uppy, shuffling about underneath it and bouncing it back up off its head, counting every bat out loud. Click the balloon to help. When it touches the floor the rally's over: a short one and it says "Oops!", a long one and it's very proud, and it remembers its best |
@@ -121,6 +121,8 @@ Fullness lasts about 3 hours and energy about 40 minutes awake. When energy runs
 | High | Smoothest (4× multisampling) | Full | 60 | 60 |
 | Medium (default) | Smooth (2×) | Full | 60 | 30 |
 | Low | Smooth (2×) | A quarter of the points | 30 | 20 |
+
+*3D extras* (on by default) draws the slimelings in 3D with their own soft bodies, like the slime. Each one costs a little: its physics, and a small 3D stage of its own. Turn it off for flat, drawn slimelings (they switch over straight away).
 
 ## The web version
 
