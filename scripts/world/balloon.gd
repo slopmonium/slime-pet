@@ -123,6 +123,32 @@ func _meet_slime() -> void:
 		vel += n * into * 1.2
 
 
+# ---------------------------------------------------------------- Other toys
+
+
+func solids() -> Array[ToyPhysics.Solid]:
+	return [_solid(position, RADIUS * ui, vel, 0.04, 0.6)]  # Light as air.
+
+
+func bumped(_s: ToyPhysics.Solid, dv: Vector2, push: Vector2, speed: float) -> void:
+	vel = (vel + dv).limit_length(BAT * 1.2 * ui)  # The air holds it back.
+	position += push
+	if dv.length() > 2.0 or push.length() > 0.5:
+		_rest = false
+	if speed > 120.0 * ui:
+		_squash = clampf(speed / (900.0 * ui), _squash, 0.25)
+
+
+func catches_rain() -> bool:
+	return not held
+
+
+## Each drop pats it down a little.
+func rained_on(_at: Vector2, _cloud: Toy) -> void:
+	vel.y += 9.0 * ui
+	_rest = false
+
+
 func _bat() -> void:
 	_last_bat = _age
 	_rest = false

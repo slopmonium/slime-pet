@@ -98,6 +98,8 @@ Now and then the slime brings out a toy and plays with it. Every toy is yours to
 
 **Practice makes perfect:** the more it plays a game, the better it gets. Its block towers get steadier (and taller), its snowballs land closer to your cursor, kite flights last longer, more butterflies are caught, the magic show fizzles less, balloon rallies get longer, its chalk lines get neater, and a visiting bird learns to trust it sooner. A star comes after about three minutes of a game and five stars after about 45, and it's chuffed each time it earns one. *Play ▸* in its menu shows the stars it has earned at each game.
 
+**Toys meet each other:** throw the ball at a block tower and it comes down; a paper plane just bounces off it. The ball, snowballs, balloons, slimelings, paper planes and the stick all bump into each other and into the blocks, heavier ones pushing lighter ones about, and whatever you're holding swats the rest. A snowball thrown hard bursts on whatever it hits. Rain stops on the toys it falls on: a paper plane flying through it gets soggy, slows and sinks until it dries out; a balloon gets patted down; snowballs melt sooner; butterflies flutter out from under the cloud. Rain also washes chalk doodles away, and a bouncing ball or a slimeling landing in a puddle splashes it.
+
 **A tidy desktop:** at most three sets of toys are out at once (a whole block tower, or one dig's treasure, is one set). Bringing out another sends the oldest away. Each toy also fades away once nobody has touched it for a while (25 seconds for the ball), and after a longer while without *you* touching it, however much the slime plays with it. Slimelings never fade: they hop home instead.
 
 ## Care

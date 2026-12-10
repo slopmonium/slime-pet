@@ -13,6 +13,11 @@ extends Node2D
 ## a click on one that isn't calls tap() instead (treasure gets collected).
 ## A `sticky` one (the chalk) rides on the cursor once clicked, button up or
 ## down, until you put it down; your button works it (pen()).
+##
+## Toys meet each other through the toybox (toy_physics.gd): round ones give
+## their shape in solids() and get pushed about in bumped(); rain stops on
+## the ones that catches_rain() (on their rain_shape()), which hear of each
+## drop in rained_on().
 
 signal hit_body(at: Vector2, speed: float)  # Bounced off the slime.
 signal grabbed  # You picked it up.
@@ -25,11 +30,11 @@ signal happened(what: StringName, at: Vector2, amount: float)
 
 const FADE_TIME := 1.2
 
-## Which kind of toy (the name of the activity that plays with it).
 ## 3D extras (the setting, set by main.gd): toys that have a 3D look use it
 ## (the slimelings, the paper plane); off, they're flat drawings.
 static var in_3d := true
 
+## Which kind of toy (the name of the activity that plays with it).
 var kind := ""
 ## The game it belongs to, when that isn't the one playing with its kind (a
 ## bunny out of the magic hat belongs to the magic show).
@@ -58,6 +63,10 @@ var _since_user := 0.0  # Seconds since you touched it.
 var _age := 0.0
 var _fade := 1.0
 var _sent_away := false
+## How fast it's moving (pixels/second), measured from where it was each
+## frame, whoever moved it: your hand, the slime or itself.
+var moving := Vector2.ZERO
+var _last_pos := Vector2.INF
 var _grab_off := Vector2.ZERO
 
 
@@ -68,6 +77,9 @@ func _process(delta: float) -> void:
 		_idle += delta
 		_since_user += delta
 	tick(delta)
+	if _last_pos != Vector2.INF and delta > 0.0:
+		moving = (position - _last_pos) / delta
+	_last_pos = position
 	if _sent_away or _idle > lifetime or _since_user > play_limit:
 		gone = true
 		_fade -= delta / FADE_TIME
@@ -99,6 +111,61 @@ func touched(by_user := false) -> void:
 ## else the toy keeps in window pixels moves too (subclasses).
 func shifted(_offset: Vector2) -> void:
 	pass
+
+
+# ---------------------------------------------------------------- Meeting other toys
+
+
+## Its round parts in the toys' shared physics (toy_physics.gd), where it is
+## right now; none for a toy that doesn't bump into things.
+func solids() -> Array[ToyPhysics.Solid]:
+	return []
+
+
+## One of its solids() (`s`) ran into something: its speed changes by `dv`
+## and it moves by `push` to get clear. `speed`: how hard it hit, along the
+## hit (pixels/second).
+func bumped(_s: ToyPhysics.Solid, _dv: Vector2, _push: Vector2, _speed: float) -> void:
+	pass
+
+
+## Whether rain stops on it (rather than falling past).
+func catches_rain() -> bool:
+	return false
+
+
+## Where rain lands on it: circles, like solids() (which it is unless a toy
+## says otherwise); none means wherever hit() says.
+func rain_shape() -> Array[ToyPhysics.Solid]:
+	return solids()
+
+
+## A raindrop from `cloud` landed on it at `at`.
+func rained_on(_at: Vector2, _cloud: Toy) -> void:
+	pass
+
+
+## Rain from `cloud` reached the floor at `x` (whatever's drawn there gets
+## wet).
+func rain_on_floor(_x: float, _cloud: Toy) -> void:
+	pass
+
+
+## A solid for solids(): in your hand it can't be pushed (it pushes) and
+## moves as your hand does; `bounce`: share of the speed kept in a hit;
+## `mass` in blocks (at ui 1).
+func _solid(at: Vector2, radius: float, vel: Vector2, mass: float, bounce: float) -> ToyPhysics.Solid:
+	if held:
+		return ToyPhysics.Solid.new(at, radius, moving, INF, bounce)
+	return ToyPhysics.Solid.new(at, radius, vel, mass * ui * ui, bounce)
+
+
+## It landed on the floor at `at`, `impact` pixels/second: a puddle there
+## splashes.
+func _splash_down(at: Vector2, impact: float) -> void:
+	var box := get_parent() as Toybox
+	if box != null:
+		box.splash(at, impact)
 
 
 ## Something (the slime) landed on the floor at `at`, `impact`

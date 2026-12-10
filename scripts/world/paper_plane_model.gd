@@ -23,6 +23,7 @@ var _stage := Stage3D.new()
 var _paper := MeshInstance3D.new()
 var _edges := MeshInstance3D.new()
 var _edge_mat := ShaderMaterial.new()
+var _paper_mat := ShaderMaterial.new()
 var _roll := TILT
 var _sway := 0.0
 
@@ -30,10 +31,9 @@ var _sway := 0.0
 func _init() -> void:
 	top_level = true
 	add_child(_stage)
-	var paper_mat := ShaderMaterial.new()
-	paper_mat.shader = PAPER_SHADER
+	_paper_mat.shader = PAPER_SHADER
 	_edge_mat.shader = EDGE_SHADER
-	_paper.material_override = paper_mat
+	_paper.material_override = _paper_mat
 	_edges.material_override = _edge_mat
 	_build()
 	var root := Node3D.new()
@@ -46,8 +46,8 @@ func _init() -> void:
 ## Shows it at `at` (window pixels) with its nose pointing at `angle`
 ## (radians, screen y down) and facing right (`facing` 1) or left (-1),
 ## `length` pixels long, its edge lines `line` pixels wide. `gliding`: it
-## sways a little in the air.
-func show_plane(at: Vector2, angle: float, facing: float, length: float, line: float, gliding: bool, delta: float) -> void:
+## sways a little in the air. `wet`: 0-1, how soaked (it goes darker).
+func show_plane(at: Vector2, angle: float, facing: float, length: float, line: float, gliding: bool, wet: float, delta: float) -> void:
 	# Facing left is the same plane rolled over onto its other side (and
 	# still tilted toward you).
 	var want := TILT if facing > 0.0 else PI - TILT
@@ -58,6 +58,7 @@ func show_plane(at: Vector2, angle: float, facing: float, length: float, line: f
 	var node := _paper.get_parent() as Node3D
 	node.transform = Transform3D(b.scaled(Vector3.ONE * length), Vector3(at.x, -at.y, 0.0))
 	_edge_mat.set_shader_parameter("width", line)
+	_paper_mat.set_shader_parameter("wet", wet)
 	var r := length * 0.62 + line + 2.0
 	_stage.frame(Rect2(at - Vector2(r, r), Vector2(r, r) * 2.0))
 

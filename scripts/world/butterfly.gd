@@ -91,6 +91,21 @@ func tick(delta: float) -> void:
 	_fly(delta)
 
 
+func catches_rain() -> bool:
+	return mode == Mode.FLY and not gone
+
+
+## Caught in the rain: knocked down a little, it flutters out from under the
+## cloud.
+func rained_on(_at: Vector2, cloud: Toy) -> void:
+	var away := signf(position.x - cloud.position.x)
+	if away == 0.0:
+		away = 1.0 if randf() < 0.5 else -1.0
+	vel += Vector2(away * 30.0, 25.0) * ui
+	_goal = Vector2(clampf(cloud.position.x + away * 160.0 * ui, world.position.x + 30.0 * ui, world.end.x - 30.0 * ui), position.y)
+	_goal_t = 2.0
+
+
 func _take_off() -> void:
 	mode = Mode.FLY
 	perch = Callable()

@@ -7,6 +7,10 @@ extends Node2D
 ## treasure), and at most MAX_SETS sets are out at once: bringing out another
 ## sends the oldest away. Each toy also fades away by itself once nobody has
 ## played with it for a while (toy.gd).
+##
+## The toys meet each other here: once a frame, before they move, the shared
+## physics (toy_physics.gd) bumps the round ones into each other and into the
+## blocks. Rain falling from a cloud stops on the toys it hits (rain_hit()).
 
 signal hit_body(at: Vector2, speed: float)  # A toy bounced off the slime.
 signal grabbed(toy: Toy)  # You picked a toy up.
@@ -26,6 +30,49 @@ var obstacle := Callable()
 var cursor := Callable()
 
 var _next_set := 1
+var _rain_catchers: Array = []  # This frame's [Toy, its rain_shape()] that rain stops on.
+
+
+func _process(_delta: float) -> void:
+	# Runs before the toys' own _process (a parent goes first).
+	var toys := all()
+	ToyPhysics.step(toys, ui)
+	_rain_catchers.clear()
+	for t in toys:
+		if t.catches_rain() and not t.is_queued_for_deletion():
+			_rain_catchers.append([t, t.rain_shape()])
+
+
+## The first toy that a raindrop from `cloud` at `p` lands on, or null:
+## inside its rain shape, or on it (Toy.hit()) if it has none.
+func rain_hit(p: Vector2, cloud: Toy) -> Toy:
+	for c: Array in _rain_catchers:
+		var t: Toy = c[0]
+		if t == cloud or not is_instance_valid(t) or t.is_queued_for_deletion():
+			continue
+		var solids: Array = c[1]
+		if solids.is_empty():
+			if t.hit(p, 0.0):
+				return t
+			continue
+		for s: ToyPhysics.Solid in solids:
+			if s.p.distance_squared_to(p) <= s.r * s.r:
+				return t
+	return null
+
+
+## Rain from `cloud` reached the floor at `x`.
+func rain_on_floor(x: float, cloud: Toy) -> void:
+	for t: Toy in get_children():
+		t.rain_on_floor(x, cloud)
+
+
+## Something landed on the floor at `at` (a toy, not the slime): puddles
+## splash.
+func splash(at: Vector2, impact: float) -> void:
+	for t: Toy in get_children():
+		if t is RainCloud:
+			t.stepped_on(at, impact)
 
 
 ## The first toy of `kind` still in play, or null.
@@ -172,6 +219,7 @@ func set_world(w: Rect2, size: float) -> void:
 func shift(offset: Vector2) -> void:
 	for t: Toy in get_children():
 		t.position += offset
+		t._last_pos += offset
 		t.shifted(offset)
 
 

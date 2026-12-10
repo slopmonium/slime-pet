@@ -5,6 +5,10 @@ extends Toy
 ## up into a loop-the-loop before it settles into a glide. It skids to a stop
 ## on the floor. The slime can carry it on its head and catch it.
 ##
+## Rain soaks it (`wet`): soggy paper is heavier, drags more and lifts less,
+## so it slows and sinks; it dries out again in a few seconds. It weighs
+## next to nothing, so it bounces off other toys and barely nudges a block.
+##
 ## With 3D extras on (`Toy.in_3d`) it's a folded paper dart in 3D
 ## (paper_plane_model.gd); off, a flat drawing. Its whoosh is drawn flat
 ## either way.
@@ -14,8 +18,11 @@ const GRAVITY := 800.0
 const GLIDE_SPEED := 300.0  # Speed at which lift holds it up.
 const GLIDE_RATIO := 5.0  # Lift over drag.
 const MAX_LIFT := 10.0  # In g's.
+const DRY_TIME := 6.0  # Seconds for a soaked plane to dry out.
 
 var vel := Vector2.ZERO
+## 0-1: how soaked it is (rain).
+var wet := 0.0
 var facing := 1.0  # 1: nose to the right, -1: to the left.
 ## While the slime carries it: returns [Vector2 where, float angle]. Unset
 ## (an empty Callable) while it's loose.
@@ -72,11 +79,12 @@ func _process(delta: float) -> void:
 	if _model != null:
 		var a := alpha()
 		_model.modulate = Color(a, a, a, a)  # The stage's picture is premultiplied.
-		_model.show_plane(position, _ang, facing, _length(), maxf(1.0, 1.4 * ui), is_flying(), minf(delta, 0.05))
+		_model.show_plane(position, _ang, facing, _length(), maxf(1.0, 1.4 * ui), is_flying(), wet, minf(delta, 0.05))
 
 
 func tick(delta: float) -> void:
 	_trail_t -= delta
+	wet = maxf(0.0, wet - delta / DRY_TIME)
 	if held:
 		return
 	if carrier.is_valid():
@@ -102,14 +110,14 @@ func tick(delta: float) -> void:
 
 
 func _step(h: float) -> void:
-	var g := GRAVITY * ui
+	var g := GRAVITY * ui * (1.0 + 0.6 * wet)  # Soggy paper is heavy...
 	var speed := vel.length()
 	var acc := Vector2(0.0, g)
 	if speed > 1.0:
-		var k := g / pow(GLIDE_SPEED * ui, 2.0)
+		var k := GRAVITY * ui / pow(GLIDE_SPEED * ui, 2.0)
 		var dir := vel / speed
-		var lift := Vector2(dir.y, -dir.x) * facing * minf(k * speed * speed, MAX_LIFT * g)
-		acc += lift - dir * k / GLIDE_RATIO * speed * speed
+		var lift := Vector2(dir.y, -dir.x) * facing * minf(k * speed * speed, MAX_LIFT * g) * (1.0 - 0.55 * wet)  # ...and limp.
+		acc += lift - dir * k / GLIDE_RATIO * (1.0 + 3.0 * wet) * speed * speed
 	vel += acc * h
 	position += vel * h
 	var r := 4.0 * ui
@@ -140,6 +148,46 @@ func _on_floor() -> bool:
 func shifted(offset: Vector2) -> void:
 	for i in _trail.size():
 		_trail[i] += offset
+
+
+# ---------------------------------------------------------------- Other toys
+
+
+func solids() -> Array[ToyPhysics.Solid]:
+	if carrier.is_valid():
+		return []
+	return [_solid(position, 6.0 * ui, vel, 0.04, 0.2)]
+
+
+func bumped(_s: ToyPhysics.Solid, dv: Vector2, push: Vector2, _speed: float) -> void:
+	if held:
+		return
+	vel += dv
+	position += push
+	if dv.length() > 2.0 or push.length() > 0.5:
+		_rest = false
+		if absf(vel.x) > 30.0 * ui:
+			facing = signf(vel.x)
+
+
+func catches_rain() -> bool:
+	return not held and not carrier.is_valid()
+
+
+## Rain lands all along its wings, not just where it bumps into things.
+func rain_shape() -> Array[ToyPhysics.Solid]:
+	var out: Array[ToyPhysics.Solid] = []
+	var along := Vector2.from_angle(_ang) * _length() * 0.32
+	for k: float in [-1.0, 0.0, 1.0]:
+		out.append(ToyPhysics.Solid.new(position + along * k, _length() * 0.2, vel, 0.0, 0.0))
+	return out
+
+
+## Each drop knocks it down a little and soaks in.
+func rained_on(_at: Vector2, _cloud: Toy) -> void:
+	wet = minf(1.0, wet + 0.12)
+	if not _rest:
+		vel = vel * 0.95 + Vector2(0.0, 30.0 * ui)
 
 
 # ---------------------------------------------------------------- The hand
@@ -190,9 +238,10 @@ func _draw() -> void:
 	var keel := PackedVector2Array([nose, Vector2(tail + l * 0.1, l * 0.02), Vector2(tail + l * 0.05, l * 0.19)])
 	var line := Color(0.3, 0.33, 0.45, 0.9 * a)
 	var w := maxf(1.0, 1.4 * ui)
-	draw_colored_polygon(keel, Color(0.78, 0.84, 0.95, a))
+	var soak := Color(0.72, 0.78, 0.9)  # Wet paper goes dark and see-through-ish.
+	draw_colored_polygon(keel, Color(Color(0.78, 0.84, 0.95).lerp(soak, wet * 0.6), a))
 	draw_polyline(keel + PackedVector2Array([keel[0]]), line, w, true)
-	draw_colored_polygon(wing, Color(1.0, 1.0, 0.99, a))
+	draw_colored_polygon(wing, Color(Color(1.0, 1.0, 0.99).lerp(soak, wet * 0.6), a))
 	draw_polyline(wing + PackedVector2Array([wing[0]]), line, w, true)
 	# The centre fold, and a stripe for a bit of character.
 	draw_line(nose, Vector2(tail + l * 0.12, l * 0.02), Color(line, 0.5 * a), w * 0.8, true)

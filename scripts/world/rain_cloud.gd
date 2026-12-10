@@ -5,7 +5,10 @@ extends Toy
 ## up once the rain stops. Moving it brings on more rain.
 ##
 ## Rain falling on the slime gives it a shower (Toy.happened "rain"), and
-## the slime landing in a puddle splashes it about (stepped_on()).
+## the slime landing in a puddle splashes it about (stepped_on()). The drops
+## stop on any toy that catches rain, which gets wet (Toy.rained_on(): a
+## paper plane goes soggy and sinks), and rain reaching the floor washes
+## away chalk (Toy.rain_on_floor()). Toys landing in puddles splash too.
 
 const RAIN_TIME := 22.0  # Seconds of rain.
 const MORE_RAIN := 8.0  # At least this much more after you move it.
@@ -80,18 +83,25 @@ func _fall(delta: float) -> void:
 	var info := slime_body()
 	var box: Rect2 = info[0]
 	var floor_y := world.end.y - 1.0
+	var toys := get_parent() as Toybox
 	var keep := PackedVector2Array()
 	for p in _drops:
 		p += Vector2(vel.x * 0.15, DROP_SPEED * ui) * delta
 		var moved := [p]
+		var on: Toy = toys.rain_hit(p, self) if toys != null else null
 		if push_out_of(box, p, 0.0, moved) != Vector2.ZERO:
 			_splash(p, 2, 120.0)  # Pitter-patter on the slime.
 			if _rain_sent > 0.15:
 				_rain_sent = 0.0
 				happened.emit(&"rain", p, 1.0)
+		elif on != null:
+			_splash(p, 2, 100.0)  # Pitter-patter on a toy.
+			on.rained_on(p, self)
 		elif p.y >= floor_y:
 			_splash(Vector2(p.x, floor_y), 2, 140.0)
 			_feed_puddle(p.x)
+			if toys != null:
+				toys.rain_on_floor(p.x, self)
 		else:
 			keep.append(p)
 	_drops = keep

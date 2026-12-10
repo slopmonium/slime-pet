@@ -6,6 +6,10 @@ extends Toy
 ## with real physics (box_world.gd). When most of a tower comes down it tells
 ## the app (Toy.happened "toppled"), and the slime reacts.
 ##
+## Other toys bump into its blocks inside its physics (hit_circle(), called
+## by the toys' shared physics, toy_physics.gd): a thrown ball can knock the
+## tower down. Rain stops on its blocks.
+##
 ## One toy holds all the blocks of a set, so they can collide with each
 ## other. They're kept in window pixels (the node's position is just their
 ## middle, for the toybox), and the physics sleeps once they're all still.
@@ -360,6 +364,83 @@ func _check_toppled() -> void:
 		peak = 0
 		fell = true
 		happened.emit(&"toppled", Vector2(base_x, world.end.y), float(now))
+
+
+# ---------------------------------------------------------------- Other toys
+
+
+## A round toy (`s`, from ToyPhysics) running into the blocks: it and the
+## blocks it touches push each other apart, by mass, with a bounce and a
+## little friction, as in the blocks' own solver; a block can be sent
+## spinning. Returns [its change of speed, how far it must move to get clear,
+## how hard it hit], or [] if it touched nothing.
+func hit_circle(s: ToyPhysics.Solid) -> Array:
+	var im := s.inv_mass()
+	var dv := Vector2.ZERO
+	var push := Vector2.ZERO
+	var hardest := 0.0
+	var touched_any := false
+	for i in _n:
+		if _mode[i] != Mode.FREE:
+			continue
+		var b := _w.boxes[i]
+		var c := s.p + push
+		if not b.aabb().grow(s.r).has_point(c):
+			continue
+		var l := (c - b.p).rotated(-b.a)
+		var q := l.clamp(-b.h, b.h)
+		var d := l - q
+		var dist := d.length()
+		var n_local: Vector2
+		var pen: float
+		if dist > 1.0e-4:
+			if dist >= s.r:
+				continue
+			n_local = d / dist
+			pen = s.r - dist
+		else:
+			# Its middle is inside the block: out by the nearest side.
+			var gap := b.h - l.abs()
+			if gap.x < gap.y:
+				n_local = Vector2(1.0 if l.x >= 0.0 else -1.0, 0.0)
+				q = Vector2(n_local.x * b.h.x, l.y)
+				pen = gap.x + s.r
+			else:
+				n_local = Vector2(0.0, 1.0 if l.y >= 0.0 else -1.0)
+				q = Vector2(l.x, n_local.y * b.h.y)
+				pen = gap.y + s.r
+		touched_any = true
+		var n := n_local.rotated(b.a)  # From the block to the circle.
+		var arm := q.rotated(b.a)  # From the block's middle to where they touch.
+		push += n * pen
+		var rel := s.v + dv - (b.v + Vector2(-b.w * arm.y, b.w * arm.x))
+		var vn := rel.dot(n)
+		if vn >= 0.0:
+			continue
+		var rn := arm.cross(n)
+		var k := im + b.im + b.ii * rn * rn
+		if k <= 0.0:
+			continue
+		var e := s.bounce if -vn > ToyPhysics.REST_SPEED * ui else 0.0
+		var j := -(1.0 + e) * vn / k
+		var t := Vector2(-n.y, n.x)
+		var rt := arm.cross(t)
+		var kt := im + b.im + b.ii * rt * rt
+		var jt := clampf(-rel.dot(t) / kt, -ToyPhysics.FRICTION * j, ToyPhysics.FRICTION * j)
+		var impulse := n * j + t * jt  # On the circle; the block gets the opposite.
+		dv += impulse * im
+		b.v -= impulse * b.im
+		b.w -= arm.cross(impulse) * b.ii
+		hardest = maxf(hardest, -vn)
+	if not touched_any:
+		return []
+	if dv != Vector2.ZERO:
+		_wake()
+	return [dv, push, hardest]
+
+
+func catches_rain() -> bool:
+	return true
 
 
 # ---------------------------------------------------------------- The hand

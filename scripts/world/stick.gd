@@ -96,6 +96,35 @@ func _contact(arm: Vector2, n: Vector2) -> void:
 	spin += rt * jt * inv_i
 
 
+# ---------------------------------------------------------------- Other toys
+
+
+## Three circles along it: its ends and its middle, a quarter of a block's
+## weight each.
+func solids() -> Array[ToyPhysics.Solid]:
+	if carrier.is_valid():
+		return []
+	var out: Array[ToyPhysics.Solid] = []
+	var along := Vector2.from_angle(ang) * LENGTH * 0.42 * ui
+	for k: float in [-1.0, 0.0, 1.0]:
+		var arm := along * k
+		out.append(_solid(position + arm, THICK * 0.9 * ui, vel + Vector2(-spin * arm.y, spin * arm.x), 0.25, BOUNCE))
+	return out
+
+
+## A push on one of its circles: it moves and turns, as a rod would.
+func bumped(s: ToyPhysics.Solid, dv: Vector2, push: Vector2, _speed: float) -> void:
+	if held:
+		return
+	var arm := s.p - position
+	var impulse := dv * 0.25  # Per circle; the stick weighs 0.75 in all.
+	vel += impulse / 0.75
+	spin += arm.cross(impulse) / (0.75 * pow(LENGTH * ui, 2.0) / 12.0)
+	position += push * 0.5
+	if dv.length() > 2.0 or push.length() > 0.5:
+		_rest = false
+
+
 func _on_floor() -> bool:
 	var half := absf(sin(ang)) * LENGTH * 0.5 * ui + THICK * 0.5 * ui
 	return position.y + half >= world.end.y - 1.0

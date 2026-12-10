@@ -141,6 +141,36 @@ func _burst(what: StringName, at: Vector2, amount: float) -> void:
 	queue_free()
 
 
+# ---------------------------------------------------------------- Other toys
+
+
+func solids() -> Array[ToyPhysics.Solid]:
+	if carrier.is_valid():
+		return []
+	return [_solid(position, reach(), vel, 0.45 * size * size, 0.15)]
+
+
+## Thrown hard into another toy, it bursts all over it.
+func bumped(_s: ToyPhysics.Solid, dv: Vector2, push: Vector2, speed: float) -> void:
+	if speed > BURST * ui and thrown_by != "" and not held:
+		_burst(&"snow_burst", position - dv.normalized() * reach() * 0.5, 0.0)
+		return
+	vel += dv
+	position += push
+	if dv.length() > 2.0 or push.length() > 0.5:
+		_rest = false
+
+
+func catches_rain() -> bool:
+	return not held and not carrier.is_valid()
+
+
+## Rain melts it a little (and it melts away sooner).
+func rained_on(_at: Vector2, _cloud: Toy) -> void:
+	size = maxf(0.45, size - 0.004)
+	_idle += 0.25
+
+
 # ---------------------------------------------------------------- The hand
 
 

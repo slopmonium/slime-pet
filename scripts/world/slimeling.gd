@@ -92,6 +92,7 @@ func tick(delta: float) -> void:
 		position.y = world.end.y - r
 		if vel.y > 260.0 * ui:
 			_squash(clampf(vel.y / (1400.0 * ui), 0.15, 0.5))
+			_splash_down(Vector2(position.x, world.end.y), vel.y * 0.6)  # Splish.
 			if vel.y > 1300.0 * ui:
 				_dizzy = 1.6  # Thrown down hard.
 			vel.y = -vel.y * BOUNCE
@@ -213,6 +214,34 @@ func release(mouse_vel: Vector2) -> void:
 	super(mouse_vel)
 
 
+# ---------------------------------------------------------------- Other toys
+
+
+func solids() -> Array[ToyPhysics.Solid]:
+	return [_solid(position, RADIUS * ui * 0.95, vel, 0.6, 0.3)]  # Squishy: hardly bounces.
+
+
+func bumped(_s: ToyPhysics.Solid, dv: Vector2, push: Vector2, speed: float) -> void:
+	if held:
+		return
+	if _jelly == null:
+		vel += dv
+		position += push
+		if speed > 150.0 * ui:
+			_squash(clampf(speed / 2000.0, 0.1, 0.35))
+		return
+	_jelly.soft.add_velocity(_to_world(dv))
+	_jelly.shift(push)
+	if speed > 150.0 * ui:
+		var from := (push if push != Vector2.ZERO else dv).normalized()
+		_jelly.bump(position - from * RADIUS * ui, speed)  # The jelly dents in there.
+	_from_jelly()
+
+
+func catches_rain() -> bool:
+	return not held
+
+
 func shifted(offset: Vector2) -> void:
 	if _jelly != null:
 		_jelly.shift(offset)
@@ -236,7 +265,7 @@ func _go_3d(on: bool) -> void:
 	b.soft.stiffness_hz = JELLY_HZ
 	b.place(position + Vector2(0.0, RADIUS * ui), _jelly_size())
 	b.soft.add_velocity(_to_world(vel))
-	b.landed.connect(_landed)
+	b.landed.connect(_on_landed)
 	if held:
 		b.grab(position)
 	_jelly = b
@@ -286,7 +315,9 @@ func _from_jelly() -> void:
 	vel = Vector2(s.com_vel.x, -s.com_vel.y)
 
 
-func _landed(fall_speed: float) -> void:
+func _on_landed(fall_speed: float) -> void:
+	if fall_speed > 260.0 * ui:
+		_splash_down(Vector2(position.x, world.end.y), fall_speed * 0.6)  # Splish.
 	if fall_speed > 1300.0 * ui:
 		_dizzy = 1.6  # Thrown down hard.
 	if fall_speed > 500.0 * ui and not held:

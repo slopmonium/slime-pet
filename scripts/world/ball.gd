@@ -54,6 +54,8 @@ func _move(delta: float) -> void:
 		position.y = world.end.y - r
 		if vel.y > 120.0:
 			_bounce_squash(Vector2.DOWN, vel.y)
+			if vel.y > 250.0:
+				_splash_down(position + Vector2(0.0, r), vel.y * 0.5)
 			vel.y = -vel.y * BOUNCE
 		else:
 			vel.y = 0.0
@@ -101,6 +103,26 @@ func _bounce_off_body() -> void:
 func _bounce_squash(dir: Vector2, speed := 600.0) -> void:
 	_squash = clampf(speed / 1400.0, _squash, 0.35)
 	_squash_dir = dir.normalized() if dir != Vector2.ZERO else Vector2.DOWN
+
+
+# ---------------------------------------------------------------- Other toys
+
+
+func solids() -> Array[ToyPhysics.Solid]:
+	return [_solid(position, radius, vel, 0.7, BOUNCE)]  # Rubber: a bit lighter than a block.
+
+
+func bumped(_s: ToyPhysics.Solid, dv: Vector2, push: Vector2, speed: float) -> void:
+	vel += dv
+	position += push
+	if dv != Vector2.ZERO:
+		spin += dv.x / maxf(radius, 1.0) * 0.3
+	if speed > 150.0 * ui:
+		_bounce_squash(-dv, speed)
+
+
+func catches_rain() -> bool:
+	return not held
 
 
 # ---------------------------------------------------------------- The hand

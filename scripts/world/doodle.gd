@@ -5,7 +5,7 @@ extends Toy
 ## (a mouse pointer with a smile). The slime draws it bit by bit (`shown`);
 ## yours appears as you draw with the chalk (chalk.gd), dots and all. Click
 ## one to rub it out (Toy.happened "rubbed"). Its position is the middle of
-## its bottom edge.
+## its bottom edge. Rain washes it away, bit by bit.
 
 const COLORS := [Color(0.97, 0.97, 0.94), Color(1.0, 0.72, 0.82), Color(1.0, 0.9, 0.52), Color(0.62, 0.83, 1.0), Color(0.7, 0.95, 0.76)]
 const SHAPES := ["heart", "star", "flower", "sun", "house", "cat", "rainbow", "slime", "you"]
@@ -25,6 +25,7 @@ var _box := Rect2()
 var _has_box := false
 var _specks := PackedVector3Array()  # Chalk grain: x, y and how far along the line.
 var _speck_at := 0.0
+var _washed := 0.0  # 0-1: how much the rain has washed away.
 
 
 func _init() -> void:
@@ -250,6 +251,20 @@ func hit(p: Vector2, slop: float) -> bool:
 			if Geometry2D.get_closest_point_to_segment(q, line[i - 1], line[i]).distance_to(q) <= near:
 				return true
 	return false
+
+
+func rain_on_floor(x: float, _cloud: Toy) -> void:
+	var b := bounds()
+	if x < b.position.x or x > b.end.x or gone:
+		return
+	_washed += 0.006  # A few seconds of rain right over it.
+	touched()
+	if _washed >= 1.0:
+		send_away()
+
+
+func alpha() -> float:
+	return super() * (1.0 - 0.8 * minf(_washed, 1.0))
 
 
 ## Clicked: rubbed out in a puff of chalk dust.
