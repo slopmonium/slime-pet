@@ -6,12 +6,15 @@ extends RefCounted
 ##   click a bubble                 pops it
 ##   click treasure                 collects it
 ##   press on a toy or a snack      picks it up (drag and throw it)
+##   click the chalk                it rides on the cursor: hold the button
+##                                  to draw; right-click or shake it off
 ##   press on the slime             it dents; release on it: a poke
 ##   press on the slime and move    picks it up (drag and throw it)
 ##   rub the cursor over the slime  pets it; rest the cursor there: stats card
 ##   right-click                    asks for the menu
 ##
-## On a touchscreen: tap, drag and throw work the same, and touching and
+## On a touchscreen: tap, drag and throw work the same (the chalk draws as
+## you drag it), and touching and
 ## holding still (anywhere) asks for the menu when the finger lifts (so the
 ## lift doesn't pick an item). There's no hovering, so no
 ## petting by rubbing (Pet is in the menu) and no stats card.
@@ -19,15 +22,21 @@ extends RefCounted
 signal drag_started
 signal touched  # Anything above: the user is playing with the slime.
 signal menu_requested(at: Vector2)
+signal carry_started  # A sticky toy (the chalk) is riding on the cursor now.
 
 const DRAG_START := 6.0  # Pixels the mouse must move before a press becomes a drag.
 const RUB_PER_PET := 150.0  # Pixels of rubbing per pet.
 const LONG_PRESS := 0.5  # Seconds to touch and hold for the menu.
 const AWAY := Vector2(-100000, -100000)  # Where a lifted finger "is".
+const SHAKE_SPEED := 900.0  # A shake moves the cursor at least this fast (pixels/second).
+const SHAKE_TURNS := 3  # Turns back the other way that make a shake...
+const SHAKE_TIME := 0.8  # ...within this many seconds.
+const CARRY_IDLE := 30.0  # Seconds the cursor can rest before what rides on it is put down.
 
 var position := Vector2.ZERO
 var velocity := Vector2.ZERO
 var dragging: Variant = null  # The slime, a toy or a Food while the mouse holds it.
+var carrying := false  # `dragging` is a sticky toy riding on the cursor.
 var ui_scale := 1.0
 
 var _slime: Slime
@@ -44,6 +53,11 @@ var _touch := false  # The last input came from a touchscreen.
 var _finger := false  # A finger is on the screen.
 var _hold_from := -1  # When (ms) the finger went down and stayed still (-1: not counting).
 var _menu_on_lift := false  # Held long enough: the menu opens when it lifts.
+var _pen := false  # The button is down on a sticky toy riding on the cursor.
+var _clock := 0.0
+var _turns: Array[float] = []  # When the cursor turned back the other way, quickly.
+var _swing := Vector2.ZERO  # Which way it was going.
+var _still := 0.0  # Seconds the cursor has rested while carrying.
 
 
 ## `read_cursor` returns the cursor position in window coordinates.
@@ -113,6 +127,9 @@ func handle(event: InputEvent) -> void:
 	var mb := event as InputEventMouseButton
 	if mb and _touch and mb.button_index == MOUSE_BUTTON_LEFT:
 		_finger = mb.pressed
+	if mb and carrying:
+		_carry_button(mb)
+		return
 	if mb:
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if mb.pressed:
@@ -133,6 +150,7 @@ func handle(event: InputEvent) -> void:
 ## Moves whatever is held, and pets the slime when the cursor rubs it.
 func update(delta: float) -> void:
 	_update_drag(delta)
+	_update_carry(delta)
 	_update_hover(delta)
 	_update_hold()
 
@@ -179,6 +197,16 @@ func _begin_drag(obj: Node2D, at: Vector2) -> void:
 	_press_on_slime = false
 	obj.grab(at)
 	drag_started.emit()
+	if obj is Toy and obj.sticky:
+		if _touch:
+			obj.pen(true, at)  # A finger draws as it drags.
+		else:
+			carrying = true  # It stays on the cursor when the button comes up.
+			_pen = false
+			_still = 0.0
+			_turns.clear()
+			_swing = Vector2.ZERO
+			carry_started.emit()
 
 
 func _update_drag(delta: float) -> void:
@@ -186,6 +214,7 @@ func _update_drag(delta: float) -> void:
 		return
 	if not is_instance_valid(dragging) or dragging.is_queued_for_deletion():
 		dragging = null  # The snack got eaten out of your hand (or the toy faded).
+		carrying = false
 		return
 	touched.emit()
 	dragging.drag_to(position, velocity, delta)
@@ -195,6 +224,43 @@ func _end_drag() -> void:
 	if is_instance_valid(dragging):
 		dragging.release(velocity)
 	dragging = null
+	carrying = false
+	_pen = false
+
+
+## Something rides on the cursor: the left button works it (pen()), the right
+## one puts it down (and opens no menu).
+func _carry_button(mb: InputEventMouseButton) -> void:
+	touched.emit()
+	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed != _pen:
+		_pen = mb.pressed
+		dragging.pen(_pen, mb.position)
+	elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+		_end_drag()
+
+
+## While something rides on the cursor: a shake puts it down (several quick
+## turns back and forth, with the button up), and so does leaving it be for a
+## while or taking the cursor off the screen.
+func _update_carry(delta: float) -> void:
+	if not carrying:
+		return
+	_clock += delta
+	var step := position - _prev
+	_still = 0.0 if step.length() > 0.5 or _pen else _still + delta
+	var speed := step.length() / maxf(delta, 0.001)
+	if not _pen and speed > SHAKE_SPEED * ui_scale:
+		var dir := step / step.length()
+		var turn := dir.dot(_swing)
+		if turn < -0.3:
+			_turns.append(_clock)
+		if turn < -0.3 or turn > 0.5 or _swing == Vector2.ZERO:
+			_swing = dir
+	while not _turns.is_empty() and _clock - _turns[0] > SHAKE_TIME:
+		_turns.pop_front()
+	var off_screen := not _slime.world.grow(2.0).has_point(position)
+	if _turns.size() >= SHAKE_TURNS or _still > CARRY_IDLE or off_screen:
+		_end_drag()
 
 
 func _update_hover(delta: float) -> void:

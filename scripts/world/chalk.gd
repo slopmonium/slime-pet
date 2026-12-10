@@ -1,13 +1,15 @@
 class_name Chalk
 extends Toy
 ## A stick of chalk. The slime draws with it, holding it out on a stretchy
-## jelly arm (`arm`). You can pick it up too and draw along the floor: the
-## chalk leaves a line (doodle.gd) wherever you drag it, in a band above the
-## floor (lift it above the band to move it without drawing). Whatever you
-## draw, the slime comes and adds a smiley. Its position is the tip that
-## draws.
+## jelly arm (`arm`). Click it and it rides on your cursor (Toy.sticky): hold
+## the button down to draw (doodle.gd), anywhere in a band above the floor,
+## and let go to lift it. Right-click or shake the cursor to put it down.
+## Whatever you draw, the slime comes and adds a smiley. On a touchscreen it
+## draws as you drag it. Its position is the tip that draws.
 
 const BAND := 130.0  # How far above the floor you can draw (pixels at ui 1).
+const JOIN := 40.0  # A line begun this close to one of your doodles adds to it (pixels at ui 1).
+const GUIDE := 110.0  # How far either side of the chalk the band's edge shows (pixels at ui 1).
 const LENGTH := 13.0
 const GRAVITY := 1500.0
 
@@ -20,11 +22,13 @@ var vel := Vector2.ZERO
 var _ang := -0.9  # The stick's angle (from the tip back along it).
 var _rest := false
 var _doodle: Doodle  # The one you're drawing.
-var _lifted := false  # You've lifted it off the desktop (above the band).
+var _pen := false  # Your button is down.
+var _line := false  # A line is under way (pen down, in the band).
 
 
 func _init() -> void:
 	kind = "chalk"
+	sticky = true
 	lifetime = 45.0
 	play_limit = 120.0
 	color = Doodle.COLORS.pick_random()
@@ -52,7 +56,10 @@ func tick(delta: float) -> void:
 		_ang = lerp_angle(_ang, -2.3 if (arm.call()[0] as Vector2).x < position.x else -0.85, 1.0 - exp(-10.0 * delta))
 		_rest = false
 		return
-	if held or _rest:
+	if held:
+		_ang = lerp_angle(_ang, -1.2 if _pen else -0.75, 1.0 - exp(-14.0 * delta))  # Pressed to the desktop.
+		return
+	if _rest:
 		return
 	vel.y += GRAVITY * ui * delta
 	position += vel * delta
@@ -65,47 +72,85 @@ func tick(delta: float) -> void:
 	position.x = clampf(position.x, world.position.x + 4.0 * ui, world.end.x - LENGTH * ui)
 
 
-## You picked it up: a new doodle starts under its tip.
+## You picked it up (out of the slime's hand, maybe).
 func grab(at: Vector2) -> void:
 	super(at)
 	arm = Callable()
 	_rest = false
 	_ang = -0.9
 	_doodle = null
-	_lifted = false
+	_pen = false
+	_line = false
 
 
 func drag_to(mouse: Vector2, _mouse_vel: Vector2, _delta: float) -> void:
-	position = Vector2(clampf(mouse.x, world.position.x + 4.0 * ui, world.end.x - 4.0 * ui),
-			clampf(mouse.y, world.position.y + 4.0 * ui, world.end.y - 3.0 * ui))
+	_move_to(mouse)
 	touched(true)
-	if position.y < world.end.y - BAND * ui:
-		_lifted = true  # Up off the desktop: no line.
+	_mark()
+
+
+## Your button: down draws, up lifts it off the desktop.
+func pen(down: bool, at: Vector2) -> void:
+	_pen = down
+	_line = false
+	if down:
+		_move_to(at)
+		_mark()
+
+
+func _move_to(p: Vector2) -> void:
+	position = Vector2(clampf(p.x, world.position.x + 4.0 * ui, world.end.x - 4.0 * ui),
+			clampf(p.y, world.position.y + 4.0 * ui, world.end.y - 3.0 * ui))
+
+
+## Whether it's down on the desktop, drawing.
+func is_drawing() -> bool:
+	return _line
+
+
+## Draws where the tip is, if the pen is down there.
+func _mark() -> void:
+	if not _pen or position.y < world.end.y - BAND * ui:
+		_line = false  # Up off the desktop: no line.
 		return
-	if _lifted and is_instance_valid(_doodle):
-		_lifted = false
-		_doodle.begin(position - _doodle.position)  # Back down: a new line.
+	if _line and is_instance_valid(_doodle):
+		_doodle.extend(position - _doodle.position)
+		_doodle.touched(true)
 		return
-	_lifted = false
-	if _doodle == null or not is_instance_valid(_doodle):
-		var box := get_parent() as Toybox
-		if box == null:
-			return
+	var box := get_parent() as Toybox
+	if box == null:
+		return
+	_line = true
+	_doodle = _doodle_near(box)
+	if _doodle == null:
 		_doodle = Doodle.new()
 		_doodle.by_you = true
 		_doodle.color = color
 		_doodle.position = Vector2(position.x, world.end.y - 3.0 * ui)
 		box.add(_doodle, set_id)
-		_doodle.begin(position - _doodle.position)
-	else:
-		_doodle.extend(position - _doodle.position)
-		_doodle.touched(true)
+	_doodle.begin(position - _doodle.position)  # A new line.
+	_doodle.touched(true)
+
+
+## Your doodle that a line begun here adds to: the one you drew last, or any
+## other of yours close by. Null: a new one.
+func _doodle_near(box: Toybox) -> Doodle:
+	var near := JOIN * ui
+	if is_instance_valid(_doodle) and not _doodle.gone and _doodle.bounds().grow(near).has_point(position):
+		return _doodle
+	for toy_: Toy in box.all("doodle"):
+		var d := toy_ as Doodle
+		if d.by_you and d.bounds().grow(near).has_point(position):
+			return d
+	return null
 
 
 func release(mouse_vel: Vector2) -> void:
-	if is_instance_valid(_doodle) and _doodle.total() < 10.0 * ui:
-		_doodle.queue_free()  # Just a dot: not a doodle.
+	if _line and is_instance_valid(_doodle) and _doodle.lines() == 1 and _doodle.total() < 10.0 * ui:
+		_doodle.queue_free()  # A finger let go after a tap: not a doodle.
 	_doodle = null
+	_pen = false
+	_line = false
 	vel = Vector2(mouse_vel.x * 0.2, 0.0)
 	_rest = false
 	super(mouse_vel)
@@ -164,6 +209,8 @@ func _draw() -> void:
 		for i in range(2, pts.size() - 3):
 			shine.append(pts[i] - position + Vector2(0.0, -thick * lerpf(0.4, 0.25, i / float(pts.size()))))
 		draw_polyline(shine, Color(1, 1, 1, 0.3 * a), maxf(1.0, thick * 0.3), true)
+	if held:
+		_draw_band_edge(a)
 	# The stick.
 	var d := Vector2.from_angle(_ang)
 	var n := Vector2(-d.y, d.x) * 2.2 * ui
@@ -171,3 +218,19 @@ func _draw() -> void:
 	var stick := PackedVector2Array([n * 0.8, back + n, back - n, -n * 0.8])
 	draw_colored_polygon(stick, Color(color.darkened(0.25), a))
 	draw_colored_polygon(PackedVector2Array([n * 0.5, back + n * 0.6, back - n * 0.4, -n * 0.3]), Color(color, a))
+
+
+## While you hold it: the top of the band you can draw in, as a dashed chalk
+## line either side of it, fading out; clearer when it's above the band.
+func _draw_band_edge(a: float) -> void:
+	var top := world.end.y - BAND * ui
+	var above := position.y < top
+	var y := top - position.y
+	var reach_x := GUIDE * ui
+	var dash := 6.0 * ui
+	var strength := (0.7 if above else 0.25) * a
+	var x := -reach_x
+	while x < reach_x:
+		var k := 1.0 - absf(x + dash * 0.5) / reach_x
+		draw_line(Vector2(x, y), Vector2(x + dash, y), Color(color, strength * k * k), maxf(1.0, 1.6 * ui), true)
+		x += dash * 2.0

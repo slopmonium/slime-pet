@@ -37,6 +37,7 @@ var hand: Hand
 var menu: ContextMenu
 var shop: HatShop
 var _closing_tap := false  # Ignoring the rest of the press that closed the shop.
+var _carry_tips := 0  # Times the slime has explained the chalk this run.
 var pantry: Pantry
 var toybox: Toybox
 var slime: Slime
@@ -81,6 +82,7 @@ func _ready() -> void:
 	hand = Hand.new(slime, pantry, toybox, fx, _read_cursor)
 	hand.touched.connect(slime.interacted)
 	hand.menu_requested.connect(_open_menu)
+	hand.carry_started.connect(_carry_tip)
 
 	menu = ContextMenu.new()
 	if OS.has_feature("web"):
@@ -294,6 +296,13 @@ func _connect_menu() -> void:
 	menu.next_screen_chosen.connect(_next_screen)
 	menu.quit_chosen.connect(quit)
 	menu.used.connect(_on_menu_used)
+
+
+## You picked up the chalk: the first couple of times, the slime explains.
+func _carry_tip() -> void:
+	if _carry_tips < 2:
+		_carry_tips += 1
+		slime.say("Hold the button to draw!\nRight-click or shake\nto put it down.", 6.0)
 
 
 func _open_menu(at: Vector2) -> void:

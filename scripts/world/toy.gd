@@ -11,6 +11,8 @@ extends Node2D
 ##
 ## The hand picks up a toy that's `grabbable` (grab(), drag_to(), release());
 ## a click on one that isn't calls tap() instead (treasure gets collected).
+## A `sticky` one (the chalk) rides on the cursor once clicked, button up or
+## down, until you put it down; your button works it (pen()).
 
 signal hit_body(at: Vector2, speed: float)  # Bounced off the slime.
 signal grabbed  # You picked it up.
@@ -41,6 +43,9 @@ var cursor := Callable()
 var held := false
 var gone := false  # Fading away: no longer playable.
 var grabbable := true
+## Click it and it rides on your cursor until a right-click or a shake puts it
+## down (with a mouse; a finger drags it as usual).
+var sticky := false
 var lifetime := 25.0  # Seconds untouched before it fades away.
 var play_limit := 90.0  # Seconds without you touching it before it fades away.
 
@@ -160,6 +165,12 @@ func release(_mouse_vel: Vector2) -> void:
 	held = false
 	touched(true)
 	thrown.emit()
+
+
+## A sticky toy riding on the cursor: your button went down or up, at `at`.
+## (A finger dragging one has it down all along.)
+func pen(_down: bool, _at: Vector2) -> void:
+	pass
 
 
 ## The areas that should catch the mouse.

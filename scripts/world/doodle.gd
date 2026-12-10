@@ -3,8 +3,9 @@ extends Toy
 ## A chalk doodle on the desktop, standing on the floor: a heart, a star, a
 ## flower, a sun, a little house, a cat, a rainbow, the slime itself, or you
 ## (a mouse pointer with a smile). The slime draws it bit by bit (`shown`);
-## yours appears as you drag the chalk (chalk.gd). Click one to rub it out
-## (Toy.happened "rubbed"). Its position is the middle of its bottom edge.
+## yours appears as you draw with the chalk (chalk.gd), dots and all. Click
+## one to rub it out (Toy.happened "rubbed"). Its position is the middle of
+## its bottom edge.
 
 const COLORS := [Color(0.97, 0.97, 0.94), Color(1.0, 0.72, 0.82), Color(1.0, 0.9, 0.52), Color(0.62, 0.83, 1.0), Color(0.7, 0.95, 0.76)]
 const SHAPES := ["heart", "star", "flower", "sun", "house", "cat", "rainbow", "slime", "you"]
@@ -43,6 +44,11 @@ func is_busy() -> bool:
 ## How long its lines are altogether (pixels).
 func total() -> float:
 	return _total
+
+
+## How many lines it has.
+func lines() -> int:
+	return _strokes.size()
 
 
 ## Whether it's all drawn.
@@ -238,6 +244,8 @@ func hit(p: Vector2, slop: float) -> bool:
 		return false
 	var near := 6.0 * ui + slop
 	for line in _strokes:
+		if line.size() == 1 and line[0].distance_to(q) <= near:
+			return true  # A dot.
 		for i in range(1, line.size()):
 			if Geometry2D.get_closest_point_to_segment(q, line[i - 1], line[i]).distance_to(q) <= near:
 				return true
@@ -263,8 +271,12 @@ func _draw() -> void:
 	var core := Color(color.lightened(0.2), 0.85 * a)
 	var left := shown
 	for line in _strokes:
-		if left <= 0.0 or line.size() < 2:
+		if left <= 0.0:
 			break
+		if line.size() == 1:
+			draw_circle(line[0], w * 1.1, soft)  # A dot.
+			draw_circle(line[0], w * 0.55, core)
+			continue
 		var part := PackedVector2Array([line[0]])
 		for i in range(1, line.size()):
 			var d := line[i - 1].distance_to(line[i])
