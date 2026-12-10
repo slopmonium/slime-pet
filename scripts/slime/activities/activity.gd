@@ -87,6 +87,11 @@ func _toy_set(kind: String) -> int:
 	return t.set_id if t != null else s.toys.new_set()
 
 
+## How good it's got at this game with practice, 0-1 (skills.gd).
+func _skill() -> float:
+	return s.skills.skill(name)
+
+
 ## Something you threw hit it mid-activity (a snowball).
 func on_hit() -> void:
 	pass

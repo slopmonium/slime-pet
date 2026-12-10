@@ -205,7 +205,8 @@ func _on_head() -> Vector2:
 func _throw(at: Vector2) -> void:
 	var px := s.body.px
 	var p0 := _ball.position
-	var aim := at + Vector2(randf_range(-42.0, 42.0), randf_range(-30.0, 30.0)) * px
+	var miss := lerpf(1.0, 0.3, _skill())  # Practice makes perfect.
+	var aim := at + Vector2(randf_range(-42.0, 42.0), randf_range(-30.0, 30.0)) * px * miss
 	var d := aim - p0
 	var tt := clampf(d.length() / (650.0 * px), 0.5, 1.2)
 	_ball.throw(Vector2(d.x / tt, d.y / tt - 0.5 * Snowball.GRAVITY * tt), "slime")

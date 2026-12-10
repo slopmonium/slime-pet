@@ -69,7 +69,8 @@ func update(_delta: float) -> bool:
 					near = b
 			_look_at(near.position)
 			brain.face_hint = "happy" if body.grounded else "wheee"
-			if body.rect.grow(6.0 * px).has_point(near.position) and _catches < 2:
+			var deft := _skill()  # Practice makes perfect.
+			if body.rect.grow((6.0 + 10.0 * deft) * px).has_point(near.position) and _catches < 2 + int(deft * 3.0):
 				_catch(near)
 				return false
 			if body.grounded and t >= _next:

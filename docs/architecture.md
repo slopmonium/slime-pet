@@ -49,6 +49,8 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 - **The toybox** (`scripts/world/toybox.gd`) is the toys' parent. Toys come out in *sets* (a block tower, one dig's treasure); bringing out a fourth set sends the oldest away, never the newest or one you're holding.
 - **Activities and toys:** an activity that plays with a toy names its kind (`toy`), so picking that toy up or throwing it invites the slime to that activity, and the *Play* menu starts one by name. A toy that belongs to someone else's game says so (`game`: the dove, bunny and flowers belong to the magic show). Its `finish()` runs however the activity ends (done, a snack, you picking the slime up), so it never leaves a stick stuck in mid-air.
 - **Favourite games** (`scripts/slime/favourites.gd`): grabbing, throwing or tapping a game's toy, or choosing the game from *Play*, adds a fondness point to that game (once per 20 seconds, so a flurry of throws counts once). A game the slime played with you never joining in loses half a point. `catalog.gd` multiplies each game's weight by 1.12 to the power of its points, and the points are saved with the pet.
+- **Practice** (`scripts/slime/skills.gd`): every second the slime spends in a game counts as practice at it, and its skill is `1 - e^(-seconds / 900)`. A game reads its own with `_skill()` (0 to nearly 1) and uses it to tighten its aim or its timing. The seconds and its records are saved with the pet.
+- **On the desktop itself:** a chalk doodle draws behind the slime (`z_index` -1), and when you click where a doodle and another toy overlap, the other toy wins. A bird can be drawn to crumbs: when the slime eats, the toybox passes `crumbs()` on to every toy.
 - **Physics, all in GDScript:** the engine's 2D physics isn't built into the slimmed-down export templates, so each toy moves itself. The paper plane is a little glider: lift that grows with its speed curves its path upward, so a gentle throw sails down in long swoops and a hard one loops the loop. The kite is lifted and pushed by a gusty breeze and held by its string, and the tug on the string is what drags the slime along; its tail is a chain of points that trails behind (Verlet). The stick is a rigid rod whose two ends bounce off the floor and walls separately, so it tumbles and skids.
 - **Building blocks** (`scripts/world/box_world.gd`) use a small rigid-body solver after Erin Catto's Box2D-Lite: boxes collide by separating axes and clipping (up to two contact points), and contacts are solved with sequential impulses and warm starting, which is what lets a tall stack stand still. The slime is an ellipse in it, moved from outside each step: it shoves blocks about, and blocks can rest on its head, but they never push it. Your hand holds a block with a soft spring, so you can yank one out of the middle of a tower. Once all the blocks are still the solver sleeps, and it costs nothing.
 
@@ -86,6 +88,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `gaze.gd`, `appetite.gd`, `mood.gd` | Where it looks; spotting and eating food; its mood text and face |
 | `form.gd` | Which shape it's in: its own, or (for a while after a sugar cube) a cube |
 | `favourites.gd` | How fond it is of each game, from how often you join in |
+| `skills.gd` | How good it's got at each game with practice, and its records |
 | `slime_hat.gd` | The hat it's wearing: where it sits on the head, its hit area, and handing it to the view |
 | `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech bubble and stats card |
 | **`scripts/hats/`** | **Hats** |
@@ -101,6 +104,8 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `rain_cloud.gd`, `treasure.gd`, `dirt_pile.gd`, `slimeling.gd` | The rain cloud and its puddles; coins and gems; the pile left by digging; the tiny slimes |
 | `snowball.gd`, `butterfly.gd` | A snowball (rolled, carried, thrown, bursting into snow); a butterfly (fluttering, fleeing the slime, resting on your cursor or its head) |
 | `magic_hat.gd`, `dove.gd`, `bunny.gd`, `bouquet.gd` | The magic show: the upside-down top hat and wand, and what comes out of it |
+| `balloon.gd`, `bird.gd` | The keepy-uppy balloon (floaty physics, its string, counting bats); the visiting bird (flying in, hopping, trusting the slime, perching on its head, being frightened off) |
+| `chalk.gd`, `doodle.gd` | The stick of chalk (and the slime's jelly arm holding it, or you drawing with it); a doodle, its shapes, and drawing it bit by bit |
 | `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles, puffs of snow and smoke |
 | `scripts/util/shapes.gd` | Small polygon helpers |
 | `scripts/util/ui_palette.gd` | The UI's light and dark colours |

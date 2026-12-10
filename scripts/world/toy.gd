@@ -98,6 +98,11 @@ func stepped_on(_at: Vector2, _impact: float) -> void:
 	pass
 
 
+## Crumbs fell on the floor at `at` (the slime ate a snack) (subclasses).
+func crumbs(_at: Vector2) -> void:
+	pass
+
+
 ## Tidied away: it fades out now, whatever happens.
 func send_away() -> void:
 	_sent_away = true

@@ -94,7 +94,7 @@ func update(_delta: float) -> bool:
 			_look_at(_hat.mouth())
 			_hat.touched()
 			if since > 1.4:
-				if not _fizzled and randf() < 0.15:
+				if not _fizzled and randf() < 0.15 * (1.0 - 0.8 * _skill()):  # Fewer flops with practice.
 					_fizzled = true
 					_hat.poof(false)
 					s.feelings.surprise = 0.5

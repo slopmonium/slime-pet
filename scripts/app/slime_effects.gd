@@ -23,6 +23,7 @@ func _init(slime: Slime, fx: Fx) -> void:
 	slime.transformed.connect(_on_transformed)
 	slime.hat_changed.connect(_on_hat_changed)
 	slime.dug.connect(func(at: Vector2) -> void: _fx.crumbs(at, Color(0.5, 0.34, 0.2), 3))
+	slime.got_better.connect(func(at: Vector2) -> void: _fx.sparkles(at, 10, Color(1.0, 0.85, 0.35)))
 
 
 func _on_recolored() -> void:

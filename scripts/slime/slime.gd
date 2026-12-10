@@ -40,6 +40,7 @@ signal shook(at: Vector2, half_width: float)  # Shook itself off: droplets fly.
 signal transformed(at: Vector2, radius: float)  # Turned into a cube, or back: poof!
 signal hat_changed(at: Vector2, radius: float)  # Put on a hat, or took it off.
 signal dug(at: Vector2)  # Dirt flies as it digs for treasure.
+signal got_better(at: Vector2)  # Earned a star at one of its games.
 
 const COLOR_NAMES: PackedStringArray = ["Mint", "Sky", "Bubblegum", "Grape", "Lemon", "Tangerine", "Rainbow"]
 const COLORS := [
@@ -84,6 +85,7 @@ var body := SlimeBody.new()
 var needs := SlimeNeeds.new()
 var feelings := SlimeFeelings.new()
 var favourites := SlimeFavourites.new()  # The games you play with it most.
+var skills := SlimeSkills.new()  # How good it's got at each game (practice makes perfect).
 var speech := SlimeSpeech.new()
 var attention := SlimeAttention.new()
 var belly := SlimeBelly.new()
@@ -281,6 +283,45 @@ func tower_fell(_at: Vector2) -> void:
 	brain.offer_toy("blocks")
 
 
+## Its balloon was batted up again: it counts out loud. (You clicked it, if
+## it wasn't playing: it joins in.)
+func counted(n: int) -> void:
+	if brain.activity == null:
+		brain.offer_toy("balloon")
+	var counting := speech.say_time <= 0.0 or speech.text.trim_suffix("!").is_valid_int()
+	if n >= 2 and counting and speech.thought_time <= 0.0:
+		say("%d!" % n, 0.9)  # (It doesn't talk over anything else it's saying.)
+
+
+## Its balloon touched the floor after `n` bats: the rally's over.
+func rally_over(n: int) -> void:
+	if skills.record("balloon", n):
+		say("%d! A new record!" % n, 2.2)
+		needs.cheer(5.0)
+		feelings.happy = 2.0
+		felt_love.emit(head(), 3)
+	elif n >= 10:
+		say("Wow, %d!" % n, 1.8)
+		needs.cheer(3.0)
+		feelings.happy = 1.6
+		felt_love.emit(head(), 2)
+	elif n >= 3:
+		say("%d!" % n, 1.2)
+		needs.cheer(1.0)
+	else:
+		say("Oops!", 1.0)
+		feelings.surprise = maxf(feelings.surprise, 0.3)
+
+
+## It earned a star at `game` by playing it a lot: it's chuffed.
+func improved(_game: String) -> void:
+	feelings.happy = maxf(feelings.happy, 1.2)
+	needs.cheer(2.0)
+	got_better.emit(top())
+	if speech.say_time <= 0.0:
+		say(["Getting good at this!", "Practice makes perfect!", "I'm getting better!"].pick_random(), 2.0)
+
+
 ## A little jiggle, to show a touch and hold worked.
 func jiggle() -> void:
 	body.soft.wobble(4.0)
@@ -432,6 +473,7 @@ func snapshot() -> Dictionary:
 	d["hat"] = hat.id()
 	d["treasure"] = treasure
 	d["favourites"] = favourites.to_dict()
+	d["skills"] = skills.to_dict()
 	return d
 
 
@@ -441,6 +483,7 @@ func restore(d: Dictionary) -> void:
 	hat.wear(str(d.get("hat", "")))
 	treasure = maxi(0, int(d.get("treasure", 0)))
 	favourites.from_dict(d.get("favourites", {}))
+	skills.from_dict(d.get("skills", {}))
 
 
 ## The areas that should catch the mouse: around the body and its bubbles.

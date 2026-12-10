@@ -24,6 +24,8 @@ var pal: UiPalette:
 var _s: Slime
 var _stats_a := 0.0  # Stats card fade in/out.
 var _card := Rect2()
+var _best := ""  # The stats card's "Best at..." line ("" if it isn't good at anything yet).
+var _best_stars := 0
 var _speech_box := Rect2()
 var _thought_c := Vector2.ZERO
 var _notice_c := Vector2.ZERO
@@ -54,6 +56,14 @@ func layout() -> void:
 	_speech_box = Rect2()
 	if _stats_a > 0.01:
 		var size := Vector2(150.0, 104.0) * ui
+		var game := _s.skills.best()
+		_best = ""
+		if game != "":
+			# Practice makes perfect: what it's best at, and how many stars.
+			_best = "Best at %s" % _s.brain.game_title(game)
+			_best_stars = _s.skills.stars(game)
+			var w := ThemeDB.fallback_font.get_string_size(_best, HORIZONTAL_ALIGNMENT_LEFT, -1, int(11.0 * ui)).x
+			size = Vector2(maxf(size.x, w + (24.0 + 8.0 + SlimeSkills.STARS * 10.0) * ui), size.y + 18.0 * ui)
 		_card = _fit(Rect2(top + Vector2(-size.x * 0.5, -14.0 * ui - size.y), size))
 		ui_rects.append(_card.grow(6.0 * ui))
 	elif _s.speech.say_time > 0.0:
@@ -196,6 +206,13 @@ func _draw_card(ci: CanvasItem, r: Rect2, edge: Color, a: float) -> void:
 	var eaten := "1 snack eaten" if _s.needs.snacks == 1 else "%d snacks eaten" % _s.needs.snacks
 	var fs := int(11.0 * ui)
 	var base_y := r.end.y - 9.0 * ui
+	if _best != "":
+		var y := base_y - 18.0 * ui
+		ci.draw_string(font, Vector2(x, y), _best, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(text, 0.75 * a))
+		for i in SlimeSkills.STARS:
+			var c := Vector2(r.end.x - 12.0 * ui - (SlimeSkills.STARS - 1 - i) * 10.0 * ui - 4.0 * ui, y - 4.0 * ui)
+			var gold := Color(1.0, 0.78, 0.25, a) if i < _best_stars else Color(pal.track, pal.track.a * a)
+			ci.draw_colored_polygon(Shapes.star(c, 5.0 * ui, 2.2 * ui, 5), gold)
 	ci.draw_string(font, Vector2(x, base_y), eaten, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(text, 0.6 * a))
 	if _s.treasure > 0:
 		# The treasure you've collected: a coin and how much.

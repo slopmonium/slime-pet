@@ -3,7 +3,7 @@ extends RefCounted
 ## Saves and loads the pet and the settings, in user://slime_buddy.cfg.
 
 const PATH := "user://slime_buddy.cfg"
-const PET_KEYS: PackedStringArray = ["fullness", "happiness", "energy", "snacks", "color", "hat", "treasure", "favourites"]
+const PET_KEYS: PackedStringArray = ["fullness", "happiness", "energy", "snacks", "color", "hat", "treasure", "favourites", "skills"]
 
 
 ## Writes `pet` (Slime.snapshot()), where along the screen it is (`x`, 0-1)

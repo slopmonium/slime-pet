@@ -7,6 +7,7 @@ extends SlimeState
 func update(delta: float) -> void:
 	var a := brain.activity
 	a.t += delta
+	brain.practised(a, delta)
 	if s.body.grounded and s.appetite.nearest(true) != null:
 		brain.end_activity()  # Snack time beats everything.
 		return

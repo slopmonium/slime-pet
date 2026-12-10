@@ -193,6 +193,7 @@ func _connect_toys() -> void:
 	toybox.gone.connect(func(at: Vector2) -> void: fx.sparkles(at, 6))
 	toybox.happened.connect(_on_toy_happened)
 	slime.landed.connect(toybox.stepped_on)
+	slime.ate.connect(func(_kind: int) -> void: toybox.crumbs(Vector2(slime.mouth().x, slime.world.end.y)))
 
 
 func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
@@ -227,6 +228,14 @@ func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 		&"gift":
 			fx.sparkles(at, 10, Color(1.0, 0.7, 0.85))
 			slime.got_gift(at)
+		&"balloon_bat":
+			slime.counted(int(amount))
+		&"balloon_down":
+			slime.rally_over(int(amount))
+		&"chirp":
+			fx.note(at)
+		&"rubbed":
+			fx.puff(at, Color(0.95, 0.95, 0.92, 0.8), 10, 8.0)
 
 
 ## The monitor, its scale or the chosen size changed: tell everyone. If the

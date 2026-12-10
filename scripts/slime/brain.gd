@@ -124,6 +124,17 @@ func end_activity() -> void:
 		think_t = randf_range(2.0, 5.0)
 
 
+## It spent `delta` seconds more on activity `a`: practice, if it's a game.
+func practised(a: SlimeActivity, delta: float) -> void:
+	if _catalog.is_game(a.name) and _s.skills.practise(a.name, delta):
+		_s.improved(a.name)
+
+
+## The Play menu's name for game `activity_name` ("" if it isn't a game).
+func game_title(activity_name: String) -> String:
+	return SlimeActivityCatalog.GAMES.get(activity_name, "")
+
+
 ## Jumps straight out of its activity (a pounce), with no pause afterwards.
 func leap_out_of_activity() -> void:
 	var a := activity

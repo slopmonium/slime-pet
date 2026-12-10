@@ -31,7 +31,7 @@ func weight() -> float:
 
 func _begin() -> void:
 	_kite = s.toys.first("kite") as Kite
-	_dur = randf_range(18.0, 28.0)
+	_dur = randf_range(18.0, 28.0) * (1.0 + _skill())  # Longer flights with practice.
 	_next = 0.0
 	_step = Step.LAUNCH if _kite == null else Step.REACH
 
@@ -89,7 +89,7 @@ func update(delta: float) -> bool:
 	body.squash_goal = 1.0 + clampf(-pull.y / (900.0 * px), 0.0, 0.15)
 	if not _kite.held and body.grounded and t >= _next:
 		_next = t + randf_range(0.8, 1.6)
-		if _kite.position.y > body.feet.y - 120.0 * px:
+		if _kite.position.y > body.feet.y - (120.0 + 90.0 * _skill()) * px:
 			# It's coming down: run into the wind to lift it again.
 			_hop_toward(body.feet.x - _kite.wind_dir * 90.0 * px)
 		elif _kite.gustiness() > 0.8 and randf() < 0.5:

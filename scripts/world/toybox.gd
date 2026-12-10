@@ -129,6 +129,12 @@ func stepped_on(at: Vector2, impact: float) -> void:
 		t.stepped_on(at, impact)
 
 
+## Crumbs fell on the floor at `at` (a bird might come for them).
+func crumbs(at: Vector2) -> void:
+	for t: Toy in get_children():
+		t.crumbs(at)
+
+
 ## Whether any toy is on the move.
 func is_busy() -> bool:
 	for t: Toy in get_children():
@@ -141,10 +147,14 @@ func is_busy() -> bool:
 func toy_at(p: Vector2, slop: float) -> Toy:
 	var items := get_children()
 	items.reverse()
+	var under: Toy = null  # One drawn on the desktop itself (a doodle) loses to any other.
 	for t: Toy in items:
 		if not t.gone and t.hit(p, slop):
-			return t
-	return null
+			if t.z_index >= 0:
+				return t
+			if under == null:
+				under = t
+	return under
 
 
 func set_world(w: Rect2, size: float) -> void:

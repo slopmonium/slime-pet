@@ -48,7 +48,7 @@ func _begin() -> void:
 		_tower = BlockTower.new()
 		s.toys.add(_tower)
 		_tower.base_x = _pick_base()
-		_pour = randi_range(5, 7)
+		_pour = randi_range(5, 7) + int(_skill() * 2.5)  # Taller towers with practice.
 		_poured = 0
 		_go(Step.POUR)
 	elif _tower.fell:
@@ -117,7 +117,8 @@ func update(_delta: float) -> bool:
 			var close := absf(body.feet.x - _tower.base_x) < body.rect.size.x * 0.5 + 200.0 * px
 			if body.grounded and (absf(stand - body.feet.x) < 14.0 * px or (close and _in_the_way(stand))):
 				# Right here will do (rather than shove a block into its tower).
-				_tower.place(_block, _tower.base_x + randf_range(-4.0, 4.0) * px)
+				var wobble := lerpf(5.0, 1.0, _skill())  # Steadier with practice.
+				_tower.place(_block, _tower.base_x + randf_range(-wobble, wobble) * px)
 				_go(Step.PLACE)
 			elif body.grounded and t >= _next:
 				_hop_toward(stand)
