@@ -71,13 +71,13 @@ func tick(delta: float) -> void:
 	_move_string(delta)
 	if _rest:
 		var moved := [position]
-		if push_out_of(slime_body()[0], position, reach(), moved) == Vector2.ZERO:
+		if push_out_of(slime_body()[0], position, reach(), moved) == Vector2.ZERO and absf(air.x) < 120.0 * ui:
 			return
-		_rest = false  # Nudged.
+		_rest = false  # Nudged, or blown along by a stiff breeze.
 	var r := RADIUS * ui
 	vel.y += GRAVITY * ui * delta
 	vel.x += sin(_age * 1.3 + _phase) * 22.0 * ui * delta  # Swaying on the air.
-	vel *= exp(-DRAG * delta)
+	vel = air + (vel - air) * exp(-DRAG * delta)  # The air slows it, and carries it in a breeze (Toy.air).
 	position += vel * delta
 	if gone:
 		vel.y -= GRAVITY * 2.0 * ui * delta  # Fading away: it floats off.

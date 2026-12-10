@@ -25,6 +25,7 @@ func _init() -> void:
 	lean = Vector3.ZERO
 	rim = 6.0
 	height = TALL + 12.0
+	hold = Vector3(0.0, TALL + 1.5, 0.0)  # On top of the stem, between the leaves.
 	width = LEAF_LONG
 
 

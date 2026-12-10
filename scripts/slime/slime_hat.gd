@@ -153,6 +153,30 @@ func hit(p: Vector2) -> bool:
 	return _hull.size() >= 3 and Geometry2D.is_point_in_polygon(p, _hull)
 
 
+## How near a soft part of the hat (a brim, a pom-pom) its hold spot must be
+## to ride along with it (hat units).
+const HOLD_REACH := 12.0
+
+
+## Where it holds things the slime carries on its head (the design's `hold`),
+## in window pixels as the hat is now; Vector2.INF without a hat. Near a soft
+## part it moves with that part's nearest node (as the mesh does), so a bird
+## on a brim bobs with the brim; anywhere else, with the hat itself.
+func hold_point() -> Vector2:
+	if rig == null or _model == null or not _model.visible:
+		return Vector2.INF
+	var h := design.hold if design.hold != Vector3.INF else Vector3(0.0, design.height, 0.0)
+	var w := rig.pose * h
+	var best := HOLD_REACH
+	for part in rig.parts:
+		for i in mini(part.rest.size(), part.x.size()):
+			var d := part.rest[i].distance_to(h)
+			if d < best:
+				best = d
+				w = part.x[i] + part.rot[i] * ((h - part.rest[i]) * rig.scale)
+	return Vector2(w.x, -w.y)
+
+
 ## The highest point of the hat (window pixels, y), or INF without one.
 func top_y() -> float:
 	var y := INF

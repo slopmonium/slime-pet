@@ -481,6 +481,14 @@ func top() -> Vector2:
 	return Vector2(h.x, minf(h.y, hat.top_y()))
 
 
+## Where it holds things up on its head (a butterfly, the paper plane, a
+## snowball, a block, a bird): on its hat, at the spot that suits the hat
+## (a flat top, a pom-pom, a brim: HatDesign.hold), or on top of its head.
+func hold_point() -> Vector2:
+	var p := hat.hold_point()
+	return p if p != Vector2.INF else body.head()
+
+
 func mouth() -> Vector2:
 	return body.mouth()
 

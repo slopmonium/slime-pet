@@ -131,7 +131,7 @@ func _let_one_out() -> void:
 func _catch(b: Butterfly) -> void:
 	_caught = b
 	_catches += 1
-	b.land_on(func() -> Vector2: return s.top() + Vector2(0.0, -2.0 * s.body.px), randf_range(2.5, 4.0))
+	b.land_on(func() -> Vector2: return s.hold_point() + Vector2(0.0, -2.0 * s.body.px), randf_range(2.5, 4.0))
 	s.feelings.happy = 1.6
 	s.needs.cheer(2.0)
 	s.felt_love.emit(s.head(), 1)

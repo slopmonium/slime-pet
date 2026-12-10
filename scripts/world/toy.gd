@@ -66,6 +66,10 @@ var _sent_away := false
 ## How fast it's moving (pixels/second), measured from where it was each
 ## frame, whoever moved it: your hand, the slime or itself.
 var moving := Vector2.ZERO
+## How the air is moving where it is (pixels/second): the breeze while a
+## kite is flying (kite.gd), else still. Set by the toybox each frame; toys
+## that the air carries (a paper plane, a balloon) fly relative to it.
+var air := Vector2.ZERO
 var _last_pos := Vector2.INF
 var _grab_off := Vector2.ZERO
 

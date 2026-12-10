@@ -41,7 +41,7 @@ func _begin() -> void:
 		var x := clampf(feet + side * randf_range(110.0, 170.0) * s.body.px, w.position.x + 20.0 * s.ui, w.end.x - 20.0 * s.ui)
 		var from := Vector2(w.end.x + 30.0 * s.ui if side > 0.0 else w.position.x - 30.0 * s.ui, w.end.y - randf_range(220.0, 320.0) * s.ui)
 		_bird.arrive(from, x)
-	_bird.perch = func() -> Vector2: return s.top()
+	_bird.perch = func() -> Vector2: return s.hold_point()
 	_bird.trust_rate = lerpf(1.0 / 10.0, 1.0 / 4.0, _skill())  # Calmer with practice.
 
 

@@ -8,6 +8,7 @@ extends Toy
 ## Rain soaks it (`wet`): soggy paper is heavier, drags more and lifts less,
 ## so it slows and sinks; it dries out again in a few seconds. It weighs
 ## next to nothing, so it bounces off other toys and barely nudges a block.
+## It flies through the air, so a kite's breeze (Toy.air) carries it along.
 ##
 ## With 3D extras on (`Toy.in_3d`) it's a folded paper dart in 3D
 ## (paper_plane_model.gd); off, a flat drawing. Its whoosh is drawn flat
@@ -111,11 +112,14 @@ func tick(delta: float) -> void:
 
 func _step(h: float) -> void:
 	var g := GRAVITY * ui * (1.0 + 0.6 * wet)  # Soggy paper is heavy...
-	var speed := vel.length()
+	# It flies through the air, so in a breeze (`air`) a tailwind carries it
+	# and a headwind lifts it.
+	var through := vel - air
+	var speed := through.length()
 	var acc := Vector2(0.0, g)
 	if speed > 1.0:
 		var k := GRAVITY * ui / pow(GLIDE_SPEED * ui, 2.0)
-		var dir := vel / speed
+		var dir := through / speed
 		var lift := Vector2(dir.y, -dir.x) * facing * minf(k * speed * speed, MAX_LIFT * g) * (1.0 - 0.55 * wet)  # ...and limp.
 		acc += lift - dir * k / GLIDE_RATIO * (1.0 + 3.0 * wet) * speed * speed
 	vel += acc * h

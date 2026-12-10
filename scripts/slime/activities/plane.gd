@@ -114,10 +114,10 @@ func finish() -> void:
 		_plane.launch(Vector2(_dir * 90.0, -40.0) * s.body.px)  # Lets go of it.
 
 
-## Holds the plane up on top of its head (or hat).
+## Holds the plane up on its head (or its hat: Slime.hold_point()).
 func _hold_up() -> void:
 	_plane.carrier = func() -> Array:
-		return [s.top() + Vector2(0.0, -5.0 * s.body.px), -0.2 if _step == Step.AIM else 0.0]
+		return [s.hold_point() + Vector2(0.0, -5.0 * s.body.px), -0.2 if _step == Step.AIM else 0.0]
 	_plane.touched()
 
 

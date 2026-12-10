@@ -25,6 +25,11 @@ var lean := Vector3(0.22, 0.0, 0.0)
 ## head where it sits.
 var rim := 0.0
 var height := 40.0  # From the band to the top of the hat, hat units.
+## Where things the slime carries on its head sit on this hat (a butterfly,
+## the paper plane, a snowball, a block, a bird), hat space: somewhere that
+## suits its shape, like a flat top, a pom-pom or a brim. INF: the very top
+## (0, height, 0). It rides along with whatever's there (SlimeHat.hold_point()).
+var hold := Vector3.INF
 var width := 40.0  # Half its width, hat units (for the menu's previews).
 
 

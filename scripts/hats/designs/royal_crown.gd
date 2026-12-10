@@ -19,6 +19,7 @@ func _init() -> void:
 	seat = 0.91
 	lean = Vector3(0.16, 0.0, 0.08)
 	height = BAND + 15.0
+	hold = Vector3(0.0, BAND + 5.0, 0.0)  # Inside, on the velvet, among the points.
 	width = R + 2.0
 
 

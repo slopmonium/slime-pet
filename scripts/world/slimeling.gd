@@ -263,6 +263,7 @@ func _go_3d(on: bool) -> void:
 	var b := SlimeBody.new()
 	b.world = world
 	b.soft.stiffness_hz = JELLY_HZ
+	b.setup()  # Works out where its middle is (`rc`), which the face is placed from.
 	b.place(position + Vector2(0.0, RADIUS * ui), _jelly_size())
 	b.soft.add_velocity(_to_world(vel))
 	b.landed.connect(_on_landed)

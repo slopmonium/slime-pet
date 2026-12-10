@@ -196,9 +196,9 @@ func _start_rolling() -> void:
 	s.toys.add(_ball, _set)
 
 
-## Where a snowball rides, ready to throw: on top of its head (or hat).
+## Where a snowball rides, ready to throw: on its head (or hat).
 func _on_head() -> Vector2:
-	return s.top() + Vector2(0.0, -Snowball.RADIUS * s.ui + 2.0 * s.body.px)
+	return s.hold_point() + Vector2(0.0, -Snowball.RADIUS * s.ui + 2.0 * s.body.px)
 
 
 ## Lobs its snowball at `at`, not quite on target.

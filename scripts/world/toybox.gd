@@ -10,7 +10,8 @@ extends Node2D
 ##
 ## The toys meet each other here: once a frame, before they move, the shared
 ## physics (toy_physics.gd) bumps the round ones into each other and into the
-## blocks. Rain falling from a cloud stops on the toys it hits (rain_hit()).
+## blocks. Rain falling from a cloud stops on the toys it hits (rain_hit()),
+## and a flying kite's breeze blows about the toys the air carries (Toy.air).
 
 signal hit_body(at: Vector2, speed: float)  # A toy bounced off the slime.
 signal grabbed(toy: Toy)  # You picked a toy up.
@@ -36,6 +37,17 @@ var _rain_catchers: Array = []  # This frame's [Toy, its rain_shape()] that rain
 func _process(_delta: float) -> void:
 	# Runs before the toys' own _process (a parent goes first).
 	var toys := all()
+	# The breeze, while a kite flies.
+	var kites: Array[Kite] = []
+	for t in toys:
+		if t is Kite and t.is_flying():
+			kites.append(t)
+	for t in toys:
+		t.air = Vector2.ZERO
+		if t is Kite:
+			continue
+		for k in kites:
+			t.air += k.wind_at(t.position)
 	ToyPhysics.step(toys, ui)
 	_rain_catchers.clear()
 	for t in toys:

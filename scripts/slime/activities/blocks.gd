@@ -210,7 +210,7 @@ func _stand_x() -> float:
 
 ## Where a carried block rides: on its head (or hat).
 func _on_head() -> Vector2:
-	return s.top() + Vector2(0.0, 2.0 * s.body.px)
+	return s.hold_point() + Vector2(0.0, 2.0 * s.body.px)
 
 
 ## Tips a block out of the top of its head, away from where it'll build.

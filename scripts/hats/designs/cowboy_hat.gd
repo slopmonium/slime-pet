@@ -20,6 +20,7 @@ func _init() -> void:
 	seat = 0.86
 	lean = Vector3(0.14, 0.0, 0.06)
 	height = TOP
+	hold = Vector3(0.0, TOP - 3.5, 0.0)  # In the dent of its crown.
 	width = BRIM
 
 

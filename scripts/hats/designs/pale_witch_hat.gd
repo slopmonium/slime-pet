@@ -55,6 +55,10 @@ func _init() -> void:
 	lean = Vector3(0.05, 0.0, -0.04)
 	height = 56.0
 	width = BRIM
+	# Out on the brim, front left, away from the flopped tip and where the
+	# brim sags less than at the very side.
+	hold = Vector3(-37.0, 0.0, 37.0)
+	hold.y = _lift(hold) + 1.0
 	var p := Vector3.ZERO
 	_path.append(p)
 	for i in ceili(LENGTH / PATH_STEP) + 1:

@@ -65,6 +65,15 @@ func line_length() -> float:
 	return LINE * ui
 
 
+## The breeze at `p` (pixels/second) while it flies, for the other toys
+## (Toy.air): weaker near the floor, full strength up at its height.
+func wind_at(p: Vector2) -> Vector2:
+	if not is_flying():
+		return Vector2.ZERO
+	var up := clampf((world.end.y - p.y) / (LINE * ui), 0.0, 1.0)
+	return Vector2(_wind * wind_dir * lerpf(0.35, 1.0, up), 0.0)
+
+
 ## Strength of the wind right now, 0-1 (1 at a strong gust).
 func gustiness() -> float:
 	return clampf((_wind / ui - BREEZE * 0.6) / (BREEZE * 1.4), 0.0, 1.0)

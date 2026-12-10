@@ -24,6 +24,9 @@ func _init() -> void:
 	seat = 0.84
 	lean = Vector3(0.12, 0.0, -0.05)
 	height = TALL
+	# Out on the brim, front left (its crooked tip is no place to sit).
+	hold = Vector3(-44.0, 0.0, 12.0)
+	hold.y = _lift(hold) + 1.0
 	width = BRIM
 
 
