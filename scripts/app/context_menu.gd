@@ -7,6 +7,7 @@ extends PopupMenu
 ## are vector drawings rendered at that scale), in the light or dark palette.
 
 signal feed_chosen(kind: int)
+signal play_chosen(activity_name: String)
 signal pet_chosen
 signal nap_chosen
 signal color_chosen(index: int)
@@ -23,7 +24,7 @@ signal used  # After any choice but Quit.
 # get their index as id, which could clash with these.)
 enum {
 	ID_PET = 1, ID_NAP, ID_ON_TOP, ID_NEXT_SCREEN, ID_QUIT, ID_HAT_SHOP,
-	ID_FEED = 100, ID_COLOR = 200, ID_SIZE = 300, ID_THEME = 400, ID_QUALITY = 500, ID_OTHER = 900,
+	ID_FEED = 100, ID_COLOR = 200, ID_SIZE = 300, ID_THEME = 400, ID_QUALITY = 500, ID_PLAY = 600, ID_OTHER = 900,
 }
 
 # The icons, drawn in a 16x16 box. INK and PAPER are replaced by colours.
@@ -37,6 +38,7 @@ const _ICONS := {
 }
 
 var _feed := PopupMenu.new()
+var _play := PopupMenu.new()
 var _color := PopupMenu.new()
 var _size := PopupMenu.new()
 var _theme := PopupMenu.new()
@@ -46,6 +48,9 @@ var _quality := PopupMenu.new()
 func _init() -> void:
 	for i in Food.NAMES.size():
 		_feed.add_item(Food.NAMES[i], ID_FEED + i)
+	var games := SlimeActivityCatalog.GAMES.keys()
+	for i in games.size():
+		_play.add_item(SlimeActivityCatalog.GAMES[games[i]], ID_PLAY + i)
 	for i in Slime.COLOR_NAMES.size():
 		_color.add_radio_check_item(Slime.COLOR_NAMES[i], ID_COLOR + i)
 	for i in Settings.SIZE_NAMES.size():
@@ -55,6 +60,7 @@ func _init() -> void:
 	for i in RenderQuality.NAMES.size():
 		_quality.add_radio_check_item(RenderQuality.NAMES[i], ID_QUALITY + i)
 	add_submenu_node_item("Feed", _feed, ID_OTHER + 1)
+	add_submenu_node_item("Play", _play, ID_OTHER + 8)
 	add_item("Pet", ID_PET)
 	add_item("Nap", ID_NAP)
 	add_separator("", ID_OTHER + 2)
@@ -103,7 +109,7 @@ func open(at: Vector2, asleep: bool, on_top: bool, screens: int, settings: Setti
 
 
 func _menus() -> Array[PopupMenu]:
-	return [self, _feed, _color, _size, _theme, _quality]
+	return [self, _feed, _play, _color, _size, _theme, _quality]
 
 
 static func _tick(menu: PopupMenu, chosen: int) -> void:
@@ -114,7 +120,9 @@ static func _tick(menu: PopupMenu, chosen: int) -> void:
 func _on_id(id: int) -> void:
 	if id >= ID_OTHER:
 		return
-	if id >= ID_QUALITY:
+	if id >= ID_PLAY:
+		play_chosen.emit(SlimeActivityCatalog.GAMES.keys()[id - ID_PLAY])
+	elif id >= ID_QUALITY:
 		quality_chosen.emit(id - ID_QUALITY)
 	elif id >= ID_THEME:
 		theme_chosen.emit(id - ID_THEME)

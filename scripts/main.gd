@@ -5,7 +5,7 @@ extends Node2D
 ## covers the usable area of one monitor (app/desktop_window.gd). Carry the
 ## slime onto another monitor and the window moves there with it. Every frame
 ## the OS gets a polygon around the things that are actually there (the slime,
-## snacks, its ball, bubbles) and clicks anywhere else fall straight through to the
+## snacks, its toys, bubbles) and clicks anywhere else fall straight through to the
 ## windows behind (app/click_through.gd).
 ##
 ## In a browser (the web version) there's no desktop to sit on: the page
@@ -15,7 +15,7 @@ extends Node2D
 ## and runs the ones that aren't nodes each frame. It holds no game logic.
 ##
 ##   slime/slime.gd           the slime (and its parts, in slime/)
-##   world/pantry.gd, toybox.gd, fx.gd   snacks, its ball, and particles
+##   world/pantry.gd, toybox.gd, fx.gd   snacks, its toys, and particles
 ##   app/desktop_window.gd    the window (app/browser_window.gd on the web)
 ##   app/hand.gd              mouse and touch: petting, poking, dragging, throwing
 ##   app/context_menu.gd      the right-click menu
@@ -59,7 +59,7 @@ func _ready() -> void:
 	else:
 		desktop = DesktopWindow.new(get_window(), settings)
 
-	# Children update in this order every frame: snacks, slime, ball, particles.
+	# Children update in this order every frame: snacks, slime, toys, particles.
 	pantry = Pantry.new()
 	pantry.name = "Food"
 	add_child(pantry)
@@ -94,7 +94,7 @@ func _ready() -> void:
 	# Full frame rate while any of these is busy (app/frame_pacer.gd).
 	pacer = FramePacer.new([
 		hand.is_busy, slime.is_lively, pantry.is_busy,
-		func() -> bool: return toybox.ball() != null,
+		toybox.is_busy,
 		menu.is_visible,
 		shop.is_visible,  # Its pictures move.
 	])
@@ -178,15 +178,31 @@ func _read_cursor() -> Vector2:
 	return desktop.cursor()
 
 
-## The ball bounces off the slime's body, and the slime reacts to it.
+## Toys bounce off the slime's body, and the slime reacts to them.
 func _connect_toys() -> void:
 	toybox.obstacle = func() -> Array:
 		var v := slime.body.soft.com_vel
 		return [slime.body.rect, Vector2(v.x, -v.y)]
-	toybox.ball_hit_body.connect(slime.bonked)
-	toybox.ball_grabbed.connect(slime.offer_toy)
-	toybox.ball_thrown.connect(slime.offer_toy)
-	toybox.ball_gone.connect(func(at: Vector2) -> void: fx.sparkles(at, 6))
+	toybox.hit_body.connect(slime.bonked)
+	toybox.grabbed.connect(slime.offer_toy)
+	toybox.thrown.connect(slime.offer_toy)
+	toybox.gone.connect(func(at: Vector2) -> void: fx.sparkles(at, 6))
+	toybox.happened.connect(_on_toy_happened)
+	slime.landed.connect(toybox.stepped_on)
+
+
+func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
+	match what:
+		&"treasure":
+			slime.found_treasure(int(amount))
+			fx.sparkles(at, 8, Color(1.0, 0.9, 0.45))
+			_save()
+		&"rain":
+			slime.rained_on(at)
+		&"merge":
+			slime.absorb(at)
+		&"toppled":
+			slime.tower_fell(at)
 
 
 ## The monitor, its scale or the chosen size changed: tell everyone. If the
@@ -233,6 +249,7 @@ func _apply_quality() -> void:
 
 func _connect_menu() -> void:
 	menu.feed_chosen.connect(feed)
+	menu.play_chosen.connect(slime.play)
 	menu.pet_chosen.connect(slime.pet)
 	menu.nap_chosen.connect(slime.toggle_sleep)
 	menu.color_chosen.connect(slime.set_color)

@@ -6,6 +6,9 @@ extends RefCounted
 ## catalog.gd picks one at random by weight().
 
 var name := ""
+## The kind of toy it plays with (toy.gd), if any: picking that toy up or
+## throwing it invites the slime to this activity.
+var toy := ""
 ## More likely during a sugar rush.
 var hyped := false
 
@@ -45,6 +48,43 @@ func _begin() -> void:
 ## One frame. Returns true when it's done.
 func update(_delta: float) -> bool:
 	return true
+
+
+## It stopped, done or not (interrupted by a snack, picked up...): let go of
+## anything it's holding.
+func finish() -> void:
+	pass
+
+
+# ---------------------------------------------------------------- Helpers
+
+
+## Jumps off at `v` (screen pixels/second, y down), whatever it was doing:
+## the sideways speed it still had from its last hop doesn't add on.
+func _jump(v: Vector2) -> void:
+	s.launch(Vector2(v.x - s.body.soft.com_vel.x, v.y))
+
+
+## Hops toward `x` (screen pixels): a small hop when it's close.
+func _hop_toward(x: float) -> void:
+	var px := s.body.px
+	var dx := x - s.body.feet.x
+	var vx := clampf(dx * 1.4, -420.0, 420.0) * sqrt(px)
+	var vy := lerpf(330.0, 460.0, clampf(absf(dx) / (500.0 * px), 0.0, 1.0)) * sqrt(px)
+	_jump(Vector2(vx, -vy))
+
+
+## Looks at `p` (screen pixels) this frame.
+func _look_at(p: Vector2) -> void:
+	var to := p - s.body.eyes()
+	brain.look_override = to / maxf(to.length(), 1.0) * clampf(to.length() / (120.0 * s.body.px), 0.0, 1.0)
+
+
+## Its toys of `kind` go into one set (toybox.gd): a new one, or the set of
+## the first toy of that kind already out.
+func _toy_set(kind: String) -> int:
+	var t := s.toys.first(kind)
+	return t.set_id if t != null else s.toys.new_set()
 
 
 ## It got poked mid-activity. Returns true if the activity reacted.

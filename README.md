@@ -2,7 +2,7 @@
 
 ![Slime Buddy preview](preview.gif)
 
-A small 3D jelly slime that lives on your desktop. It hops along the top of your taskbar while you work: it squishes when it lands, splats against screen edges, dangles when you pick it up and jiggles when you pet it. Feed it, dress it up in hats, or leave it to its own devices. It'll dance, blow bubbles, melt into a puddle or chase its ball around.
+A small 3D jelly slime that lives on your desktop. It hops along the top of your taskbar while you work: it squishes when it lands, splats against screen edges, dangles when you pick it up and jiggles when you pet it. Feed it, dress it up in hats, play with it, or leave it to its own devices. It'll dance, blow bubbles, melt into a puddle, fly a kite or build a wobbly tower of blocks.
 
 Clicks anywhere except the slime go straight through to the windows behind it, so it never gets in your way.
 
@@ -13,7 +13,8 @@ Clicks anywhere except the slime go straight through to the windows behind it, s
 - **A real soft body.** It's a shape-matching jelly simulation, not an animation, so every landing, wobble and splat is different.
 - **Snacks.** Apples, cookies, candy, rainbow berries that change its colour, and sugar cubes that turn it into a jelly cube for a while.
 - **Hats.** Nine 3D hats that stay snug on its head through every squash and hop. Witch brims flap, sprout leaves droop, pom-poms bounce.
-- **A life of its own.** Eleven idle activities, picked by mood and energy. It calms down when you're busy and perks up when you come back.
+- **Toys to share.** A ball, a stick to fetch, paper planes, building blocks, a rain cloud, a kite, buried treasure and tiny slimelings. Grab any of them and join in, or start a game from the *Play* menu. The desktop stays tidy: toys fade away when nobody plays with them.
+- **A life of its own.** Eighteen activities, picked by mood and energy. It calms down when you're busy and perks up when you come back.
 - **Looks after itself.** Hunger, happiness and energy are saved between runs, and it never starves while the app is closed.
 - **Desktop citizen.** Multi-monitor, high-DPI, dark mode aware, with a *Quality* setting that keeps the GPU idle while it naps.
 
@@ -36,9 +37,10 @@ Clicks anywhere except the slime go straight through to the windows behind it, s
 | **Hover** over it | Its mood, happiness, fullness and energy |
 | **Click** it | A poke. It giggles, or wakes up |
 | **Drag** it | Pick it up by the scruff and fling it about (gently, or it gets dizzy) |
-| **Right-click** it | Feed, pet, nap, recolour, visit the Hat Shop, and settings |
+| **Drag** a toy | Throw it about; the slime comes to play |
+| **Right-click** it | Feed, play, pet, nap, recolour, visit the Hat Shop, and settings |
 
-On a touchscreen, touch and hold to open the menu. The [player's guide](docs/guide.md) covers everything else: snacks, hats, activities, care and the web version.
+On a touchscreen, touch and hold to open the menu. The [player's guide](docs/guide.md) covers everything else: snacks, hats, toys and games, care and the web version.
 
 ## Platforms
 
@@ -54,9 +56,9 @@ Any GPU with OpenGL 3.3 or OpenGL ES 3.0 will do. Everything is made in code and
 
 ## Documentation
 
-- [Player's guide](docs/guide.md): every interaction, snack, hat and activity, plus monitors, quality settings, the web version and known limitations.
-- [How it works](docs/architecture.md): the click-through window, the soft body, hat physics and a map of the code.
-- [Tweaking](docs/tweaking.md): the knobs for hunger, jiggliness, activities, hats and more.
+- [Player's guide](docs/guide.md): every interaction, snack, hat, toy and activity, plus monitors, quality settings, the web version and known limitations.
+- [How it works](docs/architecture.md): the click-through window, the soft body, hat and toy physics, and a map of the code.
+- [Tweaking](docs/tweaking.md): the knobs for hunger, jiggliness, activities, hats, toys and more.
 - [Building and releasing](docs/building.md): CI releases, the slimmed-down export templates and supply-chain hardening.
 
 ## License

@@ -14,6 +14,7 @@ var yawn := 0.0
 var hyper := 0.0  # Sugar rush.
 var notice := 0.0  # Just spotted a snack ("!").
 var press := 0.0  # Being pressed by the mouse.
+var wet := 0.0  # In the rain.
 var blink := 0.0  # > 0 while the eyes close and open again.
 
 var _blink_t := 2.0
@@ -30,6 +31,7 @@ func tick(delta: float) -> void:
 	hyper = maxf(0.0, hyper - delta)
 	notice = maxf(0.0, notice - delta)
 	press = maxf(0.0, press - delta)
+	wet = maxf(0.0, wet - delta)
 	if was_chewing and chew <= 0.0:
 		happy = 1.6  # Yum!
 		swallowed.emit(_hearts_after_chew)

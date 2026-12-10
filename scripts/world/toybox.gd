@@ -1,27 +1,59 @@
 class_name Toybox
 extends Node2D
-## The slime's toys lying around (this node is their parent). For now that's
-## at most one ball: the slime brings it out to play, and it fades away by
-## itself once nobody has played with it for a while (ball.gd).
+## The slime's toys lying around (this node is their parent): its ball, a
+## stick, paper planes, blocks, rain clouds, kites, treasure, slimelings.
+##
+## Tidy desktop: toys come out in sets (a whole block tower, one dig's
+## treasure), and at most MAX_SETS sets are out at once: bringing out another
+## sends the oldest away. Each toy also fades away by itself once nobody has
+## played with it for a while (toy.gd).
 
-signal ball_hit_body(at: Vector2, speed: float)  # The ball bounced off the slime.
-signal ball_grabbed  # You picked the ball up.
-signal ball_thrown  # You threw the ball.
-signal ball_gone(at: Vector2)  # A ball faded away.
+signal hit_body(at: Vector2, speed: float)  # A toy bounced off the slime.
+signal grabbed(toy: Toy)  # You picked a toy up.
+signal thrown(toy: Toy)  # You let go of a toy.
+signal gone(at: Vector2)  # A toy faded away.
+signal happened(what: StringName, at: Vector2, amount: float)  # See Toy.happened.
+
+const MAX_SETS := 3
 
 var world := Rect2(0, 0, 1280, 720)
 var ui := 1.0  # Size of the toys: screen scale * chosen size.
-## Returns the slime's body as [Rect2 bounds, Vector2 velocity], for the ball
-## to bounce off. Set by the app.
+## Returns the slime's body as [Rect2 bounds, Vector2 velocity], for toys to
+## bounce off. Set by the app.
 var obstacle := Callable()
+
+var _next_set := 1
+
+
+## The first toy of `kind` still in play, or null.
+func first(kind: String) -> Toy:
+	for t: Toy in get_children():
+		if t.kind == kind and not t.gone and not t.is_queued_for_deletion():
+			return t
+	return null
+
+
+## All the toys of `kind` still in play (all of them if `kind` is "").
+func all(kind := "") -> Array[Toy]:
+	var out: Array[Toy] = []
+	for t: Toy in get_children():
+		if (kind == "" or t.kind == kind) and not t.gone and not t.is_queued_for_deletion():
+			out.append(t)
+	return out
+
+
+## How many toys of `kind` are out (fading ones too).
+func count(kind: String) -> int:
+	var n := 0
+	for t: Toy in get_children():
+		if t.kind == kind and not t.is_queued_for_deletion():
+			n += 1
+	return n
 
 
 ## The ball, if there's one still in play.
 func ball() -> Ball:
-	for b: Ball in get_children():
-		if not b.gone and not b.is_queued_for_deletion():
-			return b
-	return null
+	return first("ball") as Ball
 
 
 ## Brings out a ball at `at`, moving at `vel` (or returns the one already out).
@@ -31,51 +63,108 @@ func spawn_ball(at: Vector2, vel: Vector2) -> Ball:
 		existing.touched()
 		return existing
 	var b := Ball.new()
-	b.world = world
-	b.ui = ui
 	b.position = at
 	b.vel = vel
-	b.obstacle = obstacle
-	b.hit_body.connect(func(p: Vector2, speed: float) -> void: ball_hit_body.emit(p, speed))
-	b.grabbed.connect(func() -> void: ball_grabbed.emit())
-	b.thrown.connect(func() -> void: ball_thrown.emit())
-	b.tree_exiting.connect(func() -> void:
-		if b.gone:
-			ball_gone.emit(b.position))
-	add_child(b)
+	add(b)
 	return b
 
 
-## The toy under `p` (within `slop` extra pixels), or null.
-func toy_at(p: Vector2, slop: float) -> Ball:
-	for b: Ball in get_children():
-		if not b.gone and b.position.distance_to(p) <= b.radius * 1.3 + slop:
-			return b
+## A new set id: toys added with it are tidied away together.
+func new_set() -> int:
+	_next_set += 1
+	return _next_set
+
+
+## Puts `toy` out, in set `set_id` (a set of its own if -1). If that makes
+## too many sets, the oldest goes away.
+func add(toy: Toy, set_id := -1) -> Toy:
+	toy.set_id = set_id if set_id >= 0 else new_set()
+	toy.world = world
+	toy.ui = ui
+	toy.obstacle = obstacle
+	toy.hit_body.connect(func(p: Vector2, speed: float) -> void: hit_body.emit(p, speed))
+	toy.grabbed.connect(func() -> void: grabbed.emit(toy))
+	toy.thrown.connect(func() -> void: thrown.emit(toy))
+	toy.happened.connect(func(what: StringName, p: Vector2, amount: float) -> void: happened.emit(what, p, amount))
+	toy.tree_exiting.connect(func() -> void:
+		if toy.gone:
+			gone.emit(toy.position))
+	add_child(toy)
+	_tidy(toy.set_id)
+	return toy
+
+
+## Sends the oldest sets away while there are more than MAX_SETS (never the
+## set `keep`, nor one you're holding a toy of).
+func _tidy(keep: int) -> void:
+	var sets: Array[int] = []
+	var held: Array[int] = []
+	for t: Toy in get_children():
+		if t.gone or t.is_queued_for_deletion():
+			continue
+		if t.set_id not in sets:
+			sets.append(t.set_id)
+		if t.held:
+			held.append(t.set_id)
+	var extra := sets.size() - MAX_SETS
+	for id in sets:  # Oldest first: children keep the order they were added.
+		if extra <= 0:
+			break
+		if id == keep or id in held:
+			continue
+		for t: Toy in get_children():
+			if t.set_id == id:
+				t.send_away()
+		extra -= 1
+
+
+## The slime landed on the floor at `at` (puddles splash).
+func stepped_on(at: Vector2, impact: float) -> void:
+	for t: Toy in get_children():
+		t.stepped_on(at, impact)
+
+
+## Whether any toy is on the move.
+func is_busy() -> bool:
+	for t: Toy in get_children():
+		if t.is_busy():
+			return true
+	return false
+
+
+## The topmost toy under `p` (within `slop` extra pixels), or null.
+func toy_at(p: Vector2, slop: float) -> Toy:
+	var items := get_children()
+	items.reverse()
+	for t: Toy in items:
+		if not t.gone and t.hit(p, slop):
+			return t
 	return null
 
 
 func set_world(w: Rect2, size: float) -> void:
 	world = w
 	ui = size
-	for b: Ball in get_children():
-		if not w.grow(64.0 * size).has_point(b.position):
-			b.queue_free()  # Left behind on another monitor.
+	for t: Toy in get_children():
+		if not w.grow(64.0 * size).has_point(t.position):
+			t.queue_free()  # Left behind on another monitor.
 			continue
-		b.world = w
-		b.ui = size
+		t.world = w
+		t.ui = size
 
 
 ## The window moved by `-offset`: keeps the toys where they are on the desktop.
 func shift(offset: Vector2) -> void:
-	for b: Ball in get_children():
-		b.position += offset
+	for t: Toy in get_children():
+		t.position += offset
+		t.shifted(offset)
 
 
 func clear() -> void:
-	for b in get_children():
-		b.queue_free()
+	for t in get_children():
+		t.queue_free()
 
 
 func collect_regions(out: Array[PackedVector2Array]) -> void:
-	for b: Ball in get_children():
-		b.collect_regions(out)
+	for t: Toy in get_children():
+		t.collect_regions(out)

@@ -39,6 +39,7 @@ signal twirled(at: Vector2)
 signal shook(at: Vector2, half_width: float)  # Shook itself off: droplets fly.
 signal transformed(at: Vector2, radius: float)  # Turned into a cube, or back: poof!
 signal hat_changed(at: Vector2, radius: float)  # Put on a hat, or took it off.
+signal dug(at: Vector2)  # Dirt flies as it digs for treasure.
 
 const COLOR_NAMES: PackedStringArray = ["Mint", "Sky", "Bubblegum", "Grape", "Lemon", "Tangerine", "Rainbow"]
 const COLORS := [
@@ -69,12 +70,13 @@ var quality := RenderQuality.preset(RenderQuality.DEFAULT):  # How finely it's d
 		if view:
 			view.quality = v
 var pantry: Pantry  # Where the snacks are.
-var toys: Toybox  # Its ball.
+var toys: Toybox  # Its toys.
 var cursor := Vector2(-99999, -99999)
 var hovered := false
 var show_stats := false
 
 var color_index := 0
+var treasure := 0  # Worth of the treasure you've collected (coins 1, gems 5).
 var time := 0.0  # Seconds since it started; drives breathing and animations.
 
 # --- Parts ---
@@ -189,9 +191,47 @@ func bonked(at: Vector2, speed: float) -> void:
 		feelings.surprise = maxf(feelings.surprise, 0.4)
 
 
-## You picked up or threw its ball: it wants to play.
-func offer_toy() -> void:
-	brain.offer_toy()
+## You picked up or threw one of its toys: it wants to play.
+func offer_toy(toy: Toy) -> void:
+	brain.offer_toy(toy.kind)
+
+
+## You picked `activity_name` from the Play menu.
+func play(activity_name: String) -> void:
+	brain.play(activity_name)
+
+
+## You collected treasure it dug up, worth `value`.
+func found_treasure(value: int) -> void:
+	treasure += value
+	feelings.happy = maxf(feelings.happy, 0.8)
+
+
+## Rain from a cloud is falling on it at `at`: a little shower.
+func rained_on(at: Vector2) -> void:
+	feelings.wet = 1.2
+	needs.cheer(0.04)
+	if randf() < 0.3:
+		body.bump(at, 300.0)
+	if brain.state == SlimeBrain.State.IDLE:
+		brain.offer_toy("cloud")  # Ooh, a shower.
+
+
+## One of its slimelings hopped back in at `at`.
+func absorb(at: Vector2) -> void:
+	body.bump(at, 700.0)
+	body.soft.wobble(3.0)
+	body.soft.squeeze(2.0)
+	feelings.happy = maxf(feelings.happy, 1.0)
+	felt_love.emit(head(), 1)
+
+
+## Its block tower fell down: oh no! It goes to see.
+func tower_fell(_at: Vector2) -> void:
+	if brain.state == SlimeBrain.State.SLEEP:
+		return
+	feelings.surprise = maxf(feelings.surprise, 0.6)
+	brain.offer_toy("blocks")
 
 
 ## A little jiggle, to show a touch and hold worked.
@@ -343,6 +383,7 @@ func snapshot() -> Dictionary:
 	var d := needs.to_dict()
 	d["color"] = color_index
 	d["hat"] = hat.id()
+	d["treasure"] = treasure
 	return d
 
 
@@ -350,6 +391,7 @@ func restore(d: Dictionary) -> void:
 	needs.from_dict(d)
 	color_index = clampi(int(d.get("color", 0)), 0, COLORS.size() - 1)
 	hat.wear(str(d.get("hat", "")))
+	treasure = maxi(0, int(d.get("treasure", 0)))
 
 
 ## The areas that should catch the mouse: around the body and its bubbles.
@@ -383,6 +425,8 @@ func _process(delta: float) -> void:
 	brain.muse(delta)
 
 	brain.update(delta)
+	if toys:
+		body.puff_goal *= 1.0 - 0.05 * toys.count("slimeling")  # A little of it is out hopping about.
 	if feelings.press > 0.0:
 		body.squash_goal = 0.85
 	if feelings.yawn > 0.0:

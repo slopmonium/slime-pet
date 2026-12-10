@@ -1,0 +1,185 @@
+class_name Toy
+extends Node2D
+## Something the slime plays with, lying around on the desktop: its ball, a
+## stick, a paper plane, building blocks, a rain cloud, a kite, treasure, its
+## little slimelings. Each kind is a subclass; this holds what they share.
+##
+## Tidy: nothing stays forever. A toy fades away once nobody (you or the
+## slime) has touched it for `lifetime` seconds, and once you haven't touched
+## it for `play_limit` seconds, however much the slime plays with it. The
+## toybox also sends the oldest set of toys away when too many are out.
+##
+## The hand picks up a toy that's `grabbable` (grab(), drag_to(), release());
+## a click on one that isn't calls click() instead (treasure gets collected).
+
+signal hit_body(at: Vector2, speed: float)  # Bounced off the slime.
+signal grabbed  # You picked it up.
+signal thrown  # You let go of it.
+## Anything else worth telling the app about: "treasure" (collected, `amount`
+## its value), "rain" (raining on the slime), "merge" (a slimeling hopped
+## back in), "toppled" (a block tower fell down).
+signal happened(what: StringName, at: Vector2, amount: float)
+
+const FADE_TIME := 1.2
+
+## Which kind of toy (the name of the activity that plays with it).
+var kind := ""
+## Toys brought out together (a tower's blocks, one dig's treasure) share a
+## set; the toybox tidies away whole sets.
+var set_id := 0
+var ui := 1.0
+var world := Rect2(0, 0, 1280, 720)
+## Returns the slime's body as [Rect2 bounds, Vector2 velocity], so toys can
+## bounce off it without knowing what a slime is. Set by the toybox.
+var obstacle := Callable()
+var held := false
+var gone := false  # Fading away: no longer playable.
+var grabbable := true
+var lifetime := 25.0  # Seconds untouched before it fades away.
+var play_limit := 90.0  # Seconds without you touching it before it fades away.
+
+var _idle := 0.0  # Seconds since anyone touched it.
+var _since_user := 0.0  # Seconds since you touched it.
+var _age := 0.0
+var _fade := 1.0
+var _sent_away := false
+var _grab_off := Vector2.ZERO
+
+
+func _process(delta: float) -> void:
+	delta = minf(delta, 0.05)
+	_age += delta
+	if not held:
+		_idle += delta
+		_since_user += delta
+	tick(delta)
+	if _sent_away or _idle > lifetime or _since_user > play_limit:
+		gone = true
+		_fade -= delta / FADE_TIME
+		if _fade <= 0.0:
+			queue_free()
+	queue_redraw()
+
+
+## One frame of the toy's own motion (subclasses).
+func tick(_delta: float) -> void:
+	pass
+
+
+## Someone touched it (`by_user`: you): it stays around longer.
+func touched(by_user := false) -> void:
+	if _sent_away:
+		return
+	if by_user:
+		_since_user = 0.0
+	elif _since_user > play_limit:
+		return  # Time to go, slime.
+	if _fade > 0.0:
+		_fade = 1.0
+	gone = false
+	_idle = 0.0
+
+
+## The window moved by `-offset` (`position` has moved already): anything
+## else the toy keeps in window pixels moves too (subclasses).
+func shifted(_offset: Vector2) -> void:
+	pass
+
+
+## Something (the slime) landed on the floor at `at`, `impact`
+## pixels/second (subclasses).
+func stepped_on(_at: Vector2, _impact: float) -> void:
+	pass
+
+
+## Tidied away: it fades out now, whatever happens.
+func send_away() -> void:
+	_sent_away = true
+
+
+## Whether it's on the move (so the app keeps its full frame rate).
+func is_busy() -> bool:
+	return true
+
+
+## How much it shows (fading in and out), 0-1.
+func alpha() -> float:
+	return clampf(_fade, 0.0, 1.0)
+
+
+## How big it is to the hand: within this of `position` counts as on it.
+func reach() -> float:
+	return 16.0 * ui
+
+
+## Whether `p` is on it (within `slop` extra pixels).
+func hit(p: Vector2, slop: float) -> bool:
+	return position.distance_to(p) <= reach() * 1.3 + slop
+
+
+## A click on a toy that isn't grabbable.
+func click(_at: Vector2) -> void:
+	pass
+
+
+# ---------------------------------------------------------------- The hand
+
+
+func grab(at: Vector2) -> void:
+	_grab_off = position - at
+	held = true
+	touched(true)
+	grabbed.emit()
+
+
+func drag_to(mouse: Vector2, _mouse_vel: Vector2, delta: float) -> void:
+	var r := Vector2.ONE * reach()
+	position = position.lerp(mouse + _grab_off, 1.0 - exp(-30.0 * delta)).clamp(world.position + r, world.end - r)
+	touched(true)
+
+
+func release(_mouse_vel: Vector2) -> void:
+	held = false
+	touched(true)
+	thrown.emit()
+
+
+## The areas that should catch the mouse.
+func collect_regions(out: Array[PackedVector2Array]) -> void:
+	if _fade <= 0.0:
+		return
+	var r := reach() * 1.25 + 6.0 * ui
+	out.append(Shapes.ellipse((position / 2.0).round() * 2.0, r, r, 0.0, 14))
+
+
+# ---------------------------------------------------------------- Helpers
+
+
+## The slime's body: [Rect2 bounds, Vector2 velocity] (an empty rect if
+## there's no slime to ask).
+func slime_body() -> Array:
+	if not obstacle.is_valid():
+		return [Rect2(), Vector2.ZERO]
+	return obstacle.call()
+
+
+## Pushes a circle at `pos` (radius `r`) out of the slime's body, treated as
+## an ellipse. Returns the outward normal if they touched, else ZERO; `pos` is
+## given back moved in `out_pos`[0].
+static func push_out_of(box: Rect2, pos: Vector2, r: float, out_pos: Array) -> Vector2:
+	out_pos[0] = pos
+	if not box.has_area():
+		return Vector2.ZERO
+	var half := box.size * 0.5
+	var c := box.get_center()
+	var d := pos - c
+	var rx := half.x + r
+	var ry := half.y + r
+	var k := Vector2(d.x / rx, d.y / ry)
+	if k.length() >= 1.0:
+		return Vector2.ZERO
+	var n := Vector2(d.x / (rx * rx), d.y / (ry * ry)).normalized()
+	if n == Vector2.ZERO:
+		n = Vector2.UP
+	out_pos[0] = c + (k.normalized() if k != Vector2.ZERO else Vector2.UP) * Vector2(rx, ry)
+	return n

@@ -7,7 +7,7 @@ A tour of the code: the transparent window trick, the soft-body slime, the hats,
 Godot can't draw outside its own window, so the trick is to make the window the whole screen and then make most of it "not there":
 
 1. **The window** is borderless, transparent (`display/window/size/transparent` plus per-pixel transparency), always on top, and sized to the screen's *usable* area, so the slime's floor is the top of your taskbar or dock (`scripts/app/desktop_window.gd`).
-2. **Click-through:** every frame, `scripts/app/click_through.gd` collects a shape for everything on screen (slime, snacks, ball, speech bubbles, particles) and passes it to `Window.mouse_passthrough_polygon`. The OS only sends mouse events inside that polygon to the window. Everywhere else, clicks reach the app underneath.
+2. **Click-through:** every frame, `scripts/app/click_through.gd` collects a shape for everything on screen (slime, snacks, toys, speech bubbles, particles) and passes it to `Window.mouse_passthrough_polygon`. The OS only sends mouse events inside that polygon to the window. Everywhere else, clicks reach the app underneath.
 3. **One polygon, many things:** the OS takes a single polygon. `scripts/app/passthrough.gd` merges overlapping shapes, then joins separate ones with zero-width "bridges" (out along a line and back along the same line, which adds no area).
 4. **On Windows** that polygon also *clips drawing* (Godot uses `SetWindowRgn`), which is why bubbles and particles are included in it too.
 5. **While you drag**, the whole window takes the mouse, so a fast flick can't escape the shape and drop the slime.
@@ -43,6 +43,14 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 - **Drawing** (`shaders/hat*.gdshader*`): each hat is one mesh (`scripts/hats/hat_mesh.gd`, built from surfaces of revolution, bent into shape). Each vertex follows up to four of the rig's nodes by weight (*linear blend skinning*, done in the vertex shader from uniform arrays). The hat is drawn on the slime's 3D stage, so the two hide each other where they should. It's drawn in the same cartoon style, with a soft light/shade edge, a glint on shiny things and an inside-out outline.
 - **The shop** (`scripts/app/hat_shop.gd`, `scripts/hats/hat_showcase.gd`): on the desktop it's a normal window of its own; in a browser it floats inside the page, and a tap outside it closes it. It fits the screen: as many cards to a row as fit (two to five, shrinking them a little if that fits one more), and if they're still too tall it scrolls (drag it or use the mouse wheel). A card is picked when you let go of it without dragging, so scrolling on a phone doesn't pick one. All the hats are drawn by one small 3D stage, each on its own turning, bobbing slime head, and the shop draws that picture over its cards.
 
+## Toys
+
+- **One base class** (`scripts/world/toy.gd`): every toy is a `Toy`, a 2D node that draws itself in code. It knows whether it's in your hand, fades itself away when nobody has played with it for a while, and bounces off the slime by asking for its body (a rectangle and a velocity) rather than knowing what a slime is. The hand drags a toy that's grabbable and clicks one that isn't (treasure). A toy tells the app about anything else through one signal, `happened` ("treasure", "rain", "merge", "toppled"), and `main.gd` turns that into the slime's reaction.
+- **The toybox** (`scripts/world/toybox.gd`) is the toys' parent. Toys come out in *sets* (a block tower, one dig's treasure); bringing out a fourth set sends the oldest away, never the newest or one you're holding.
+- **Activities and toys:** an activity that plays with a toy names its kind (`toy`), so picking that toy up or throwing it invites the slime to that activity, and the *Play* menu starts one by name. Its `finish()` runs however the activity ends (done, a snack, you picking the slime up), so it never leaves a stick stuck in mid-air.
+- **Physics, all in GDScript:** the engine's 2D physics isn't built into the slimmed-down export templates, so each toy moves itself. The paper plane is a little glider: lift that grows with its speed curves its path upward, so a gentle throw sails down in long swoops and a hard one loops the loop. The kite is lifted and pushed by a gusty breeze and held by its string, and the tug on the string is what drags the slime along; its tail is a chain of points that trails behind (Verlet). The stick is a rigid rod whose two ends bounce off the floor and walls separately, so it tumbles and skids.
+- **Building blocks** (`scripts/world/box_world.gd`) use a small rigid-body solver after Erin Catto's Box2D-Lite: boxes collide by separating axes and clipping (up to two contact points), and contacts are solved with sequential impulses and warm starting, which is what lets a tall stack stand still. The slime is an ellipse in it, moved from outside each step: it shoves blocks about, and blocks can rest on its head, but they never push it. Your hand holds a block with a soft spring, so you can yank one out of the middle of a tower. Once all the blocks are still the solver sleeps, and it costs nothing.
+
 ## Rendering and frame rate
 
 The renderer is *Compatibility* (OpenGL), which is the most reliable for transparent windows and the lightest on your GPU. The frame rate is at most 60, lower while all is calm (`scripts/app/frame_pacer.gd`, see [Graphics quality](guide.md#graphics-quality)), and the project doesn't stop your screen from sleeping.
@@ -73,7 +81,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `needs.gd`, `feelings.gd`, `speech.gd`, `belly.gd` | Stats; short-lived emotions and blinking; speech/thought bubbles; snacks digesting inside |
 | `attention.gd` | How long since you last interacted, and the resulting pace for idle behaviour (the falloff) |
 | `brain.gd`, `states/` | The behaviour state machine (State pattern): idle, crouch, air, held, sleep, activity |
-| `activities/` | One file per idle activity (Strategy pattern), plus `catalog.gd`, which picks one by weight |
+| `activities/` | One file per activity (Strategy pattern), plus `catalog.gd`, which picks one by weight and lists the games for the *Play* menu |
 | `gaze.gd`, `appetite.gd`, `mood.gd` | Where it looks; spotting and eating food; its mood text and face |
 | `form.gd` | Which shape it's in: its own, or (for a while after a sugar cube) a cube |
 | `slime_hat.gd` | The hat it's wearing: where it sits on the head, its hit area, and handing it to the view |
@@ -85,7 +93,10 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `hat_showcase.gd` | The shop's pictures: every hat on a little turning head, on one 3D stage |
 | **`scripts/world/`** | **Things around the slime** |
 | `pantry.gd`, `food.gd` | The snacks on screen; one snack's physics, drawing and stats |
-| `toybox.gd`, `ball.gd` | The slime's ball (at most one); the ball's physics, drawing, dragging and fading away |
+| `toy.gd`, `toybox.gd` | What every toy shares (the hand, fading away, bouncing off the slime); the toys on screen, in sets of which at most three are out |
+| `ball.gd`, `stick.gd`, `paper_plane.gd`, `kite.gd` | The ball, the fetch stick, the paper plane and the kite: each one's physics and drawing |
+| `block_tower.gd`, `box_world.gd` | Building blocks: carrying, placing, the tower and noticing when it topples; the rigid-box physics they use |
+| `rain_cloud.gd`, `treasure.gd`, `dirt_pile.gd`, `slimeling.gd` | The rain cloud and its puddles; coins and gems; the pile left by digging; the tiny slimes |
 | `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles |
 | `scripts/util/shapes.gd` | Small polygon helpers |
 | `scripts/util/ui_palette.gd` | The UI's light and dark colours |

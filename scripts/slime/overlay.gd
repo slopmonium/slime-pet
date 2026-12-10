@@ -194,4 +194,13 @@ func _draw_card(ci: CanvasItem, r: Rect2, edge: Color, a: float) -> void:
 		if fill.size.x > 0.5:
 			ci.draw_rect(fill, Color(bar_cols[i], a))
 	var eaten := "1 snack eaten" if _s.needs.snacks == 1 else "%d snacks eaten" % _s.needs.snacks
-	ci.draw_string(font, Vector2(x, r.end.y - 9.0 * ui), eaten, HORIZONTAL_ALIGNMENT_LEFT, -1, int(11.0 * ui), Color(text, 0.6 * a))
+	var fs := int(11.0 * ui)
+	var base_y := r.end.y - 9.0 * ui
+	ci.draw_string(font, Vector2(x, base_y), eaten, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(text, 0.6 * a))
+	if _s.treasure > 0:
+		# The treasure you've collected: a coin and how much.
+		var worth := str(_s.treasure)
+		var right := r.end.x - 12.0 * ui
+		var w := font.get_string_size(worth, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		ci.draw_string(font, Vector2(right - w, base_y), worth, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(text, 0.75 * a))
+		Treasure.draw_coin(ci, Vector2(right - w - 8.0 * ui, base_y - 4.0 * ui), 5.0 * ui, 0.0, a)

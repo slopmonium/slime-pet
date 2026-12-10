@@ -2,13 +2,20 @@ class_name SlimeActivityCatalog
 extends RefCounted
 ## All the activities, and a weighted random pick among them.
 
+## The games it plays with toys, by activity name, as the Play menu lists them.
+const GAMES := {
+	"ball": "Ball", "fetch": "Fetch", "plane": "Paper plane", "blocks": "Block tower",
+	"cloud": "Rain cloud", "kite": "Kite", "dig": "Dig for treasure", "slimelings": "Slimelings",
+}
+
 var _s: Slime
 var _all: Array[SlimeActivity] = []
 
 
 func _init(slime: Slime) -> void:
 	_s = slime
-	for script: GDScript in [DanceActivity, StretchActivity, MeltActivity, SpinActivity, BubblesActivity, BoingActivity, PounceActivity, LookActivity, PlayBallActivity, ShakeActivity, SlitherActivity]:
+	for script: GDScript in [DanceActivity, StretchActivity, MeltActivity, SpinActivity, BubblesActivity, BoingActivity, PounceActivity, LookActivity, PlayBallActivity, ShakeActivity, SlitherActivity,
+			FetchActivity, PlaneActivity, BlocksActivity, CloudActivity, KiteActivity, DigActivity, SlimelingsActivity]:
 		_all.append(script.new(slime))
 
 
@@ -16,6 +23,14 @@ func _init(slime: Slime) -> void:
 func find(activity_name: String) -> SlimeActivity:
 	for a in _all:
 		if a.name == activity_name:
+			return a
+	return null
+
+
+## The activity that plays with toys of `kind`, or null.
+func for_toy(kind: String) -> SlimeActivity:
+	for a in _all:
+		if a.toy == kind:
 			return a
 	return null
 

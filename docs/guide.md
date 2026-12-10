@@ -11,8 +11,9 @@ Everything your slime can do, and how to look after it. For the short version, s
 | **Click** it | A poke. It dents under your click and giggles, or wakes up if asleep |
 | **Drag** it | Pick it up by the scruff. It dangles and swings below the cursor. Fling it and it splats off the screen edges (too hard and it gets dizzy). Carry it onto another monitor and it moves there |
 | **Click a bubble** it blew | Pop! |
-| **Drag its ball** | Pick it up and throw it. The slime watches you hold it, then chases after it |
-| **Right-click** it | The menu: Feed, Pet, Nap, Color, Hat Shop, Size, Theme, Quality, Always on top, Move to next screen, Quit |
+| **Drag a toy** | Pick it up and throw it: the ball, the stick, a paper plane, a block, the rain cloud, the kite or a slimeling. The slime watches you hold it, then comes to play |
+| **Click treasure** | Collects it |
+| **Right-click** it | The menu: Feed, Play, Pet, Nap, Color, Hat Shop, Size, Theme, Quality, Always on top, Move to next screen, Quit |
 
 ## Snacks
 
@@ -55,13 +56,27 @@ What it picks depends on its mood and energy.
 | 🏀 **Boing** | Bounces in place, higher each time |
 | 🐾 **Pounce** | Crouches, wiggles its bottom with a determined look... and pounces at your cursor |
 | 👀 **Peek around** | Turns to look one way, then the other |
-| ⚽ **Play ball** | Pops a beach ball out of the top of its head, then hops after it, bounces it off its head and kicks it around |
 | 💦 **Shake off** | Shakes itself like a wet dog, flinging droplets everywhere |
 | 🐌 **Slither** | Flattens out and inches along the floor like a slug, turning back at the walls |
 
-**The ball** is yours to play with too: drag it, throw it at the slime and it bounces off the jelly. It doesn't hang around forever. It fades away after 25 seconds with nobody touching it, or after 90 seconds without *you* touching it, however much the slime plays with it. While a ball is lying around, the slime keeps an eye on it and is much more likely to go and play with it.
+It also still wanders around, comes over to say hi to your cursor, and does happy wiggles. It plays games with its toys too (next section).
 
-It also still wanders around, comes over to say hi to your cursor, and does happy wiggles.
+## Toys and games
+
+Now and then the slime brings out a toy and plays with it. Every toy is yours to play with too: pick it up or throw it and the slime comes to join in. *Play ▸* in the menu starts any of these games straight away (it wakes up for it, unless it's worn out).
+
+| | |
+| --- | --- |
+| ⚽ **Ball** | It pops a beach ball out of the top of its head, then hops after it, bounces it off its head and kicks it around. Throw it at the slime and it bounces off the jelly |
+| 🪵 **Fetch** | It brings you a stick, right up to your cursor, and waits for you to take it. Throw it and it dashes after it, catching it in the air if it can, and brings it back. Leave it waiting and it drops the stick and wanders off |
+| ✈️ **Paper plane** | It folds a plane and throws it. The plane glides and swoops, and a hard throw loops the loop. It fetches it and throws it again. Throw it back yourself and it jumps to catch it |
+| 🧱 **Block tower** | It tips out a pile of wooden blocks, then carries them over one at a time on its head and stacks them into a wobbly tower (leaping right over it for a block on the other side). Pull a block out of the middle or knock the lot over, and they tumble with real physics. Then it either proudly builds it up again or sulks for a bit |
+| 🌧️ **Rain cloud** | It puffs out a sleepy little rain cloud. Rain on the slime gives it a shower (then it hops out and shakes itself off); rain on the floor makes puddles it splashes in. Drag the cloud around and the slime follows it |
+| 🪁 **Kite** | It flies a kite on a string, tugged about by a gusty breeze. Grab the kite and pull, and the slime is dragged along holding on, even off its feet |
+| 💰 **Dig for treasure** | It digs in the floor, dirt flying, and flings up coins and gems that bounce and settle. Click them to collect them: a coin is worth 1, a ruby, sapphire or emerald 5, a diamond 10. Your total shows on its stats card and is saved |
+| 🟢 **Slimelings** | It splits off two to four tiny slimes, and is a little smaller while they're out. They hop about on their own; pick them up and toss them (too hard and they get dizzy). After a while they hop home and merge back in |
+
+**A tidy desktop:** at most three sets of toys are out at once (a whole block tower, or one dig's treasure, is one set). Bringing out another sends the oldest away. Each toy also fades away once nobody has touched it for a while (25 seconds for the ball), and after a longer while without *you* touching it, however much the slime plays with it. Slimelings never fade: they hop home instead.
 
 ## Care
 
@@ -77,7 +92,7 @@ Fullness lasts about 3 hours and energy about 40 minutes awake. When energy runs
 
 ## Graphics quality
 
-*Quality* in the menu sets how hard your graphics card works. Below High, the frame rate drops once things have been calm for a moment and jumps straight back as soon as anything happens. Calm means the slime sitting or sleeping, nothing in your hand, the cursor off it, no ball out, and no snack falling or rolling (one hanging in the air waiting for you counts as calm).
+*Quality* in the menu sets how hard your graphics card works. Below High, the frame rate drops once things have been calm for a moment and jumps straight back as soon as anything happens. Calm means the slime sitting or sleeping, nothing in your hand, the cursor off it, no toy on the move (a ball counts while it's out), and no snack falling or rolling (one hanging in the air waiting for you counts as calm).
 
 | Quality | Edges | Mesh | Frames per second | When calm |
 | --- | --- | --- | --- | --- |
@@ -93,7 +108,7 @@ Everything works as on the desktop, except:
 
 - **On a phone or tablet:** drag, throw and tap work the same. **Touch and hold** (anywhere) and let go for the menu. There's no hovering on a touchscreen, so pet it with *Pet* from the menu, and the stats card doesn't show.
 - No *Always on top*, *Move to next screen* or *Quit* (close the tab), and no click-through.
-- Its stats are saved in the browser (IndexedDB), when you switch away from the tab and every 30 seconds.
+- Its stats (and your treasure) are saved in the browser (IndexedDB), when you switch away from the tab and every 30 seconds.
 - The UI's light/dark mode is read when the page loads. The page's wallpaper switches straight away, but the slime's bubbles and menu only catch up on a reload (or pick *Theme* in the menu).
 
 ## Platform notes

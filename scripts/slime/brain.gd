@@ -19,7 +19,8 @@ var target_food: Food = null  # The snack it's going for.
 var nap_queued := false  # Asked to nap mid-hop: sleeps once it lands.
 var activity: SlimeActivity = null
 var last_activity := ""
-var toy_offered := false  # You played with its ball mid-hop: it plays once it lands.
+var toy_offered := ""  # You played with a toy (this kind) mid-hop: it plays once it lands.
+var play_queued := ""  # You picked this from the Play menu mid-hop: it starts once it lands.
 
 # Set fresh every frame by the current activity.
 var face_hint := ""  # Expression it wants ("" = whatever it feels).
@@ -101,6 +102,8 @@ func pick_activity() -> SlimeActivity:
 
 
 func start_activity(a: SlimeActivity) -> void:
+	if activity != null:
+		activity.finish()
 	change(State.ACT)
 	activity = a
 	last_activity = a.name
@@ -110,7 +113,9 @@ func start_activity(a: SlimeActivity) -> void:
 func end_activity() -> void:
 	if activity == null:
 		return
+	var a := activity
 	activity = null
+	a.finish()
 	if state == State.ACT:
 		change(State.IDLE if _s.body.grounded else State.AIR)
 		think_t = randf_range(2.0, 5.0)
@@ -118,7 +123,10 @@ func end_activity() -> void:
 
 ## Jumps straight out of its activity (a pounce), with no pause afterwards.
 func leap_out_of_activity() -> void:
+	var a := activity
 	activity = null
+	if a != null:
+		a.finish()
 	change(State.AIR)
 
 
@@ -163,9 +171,16 @@ func settle() -> void:
 		nap_queued = false
 		go_to_sleep()
 		return
-	if toy_offered:
-		toy_offered = false
-		offer_toy()
+	if play_queued != "":
+		var queued := play_queued
+		play_queued = ""
+		play(queued)
+		if state == State.ACT:
+			return
+	if toy_offered != "":
+		var kind := toy_offered
+		toy_offered = ""
+		offer_toy(kind)
 		if state == State.ACT:
 			return
 	think_t = randf_range(0.12, 0.3) if hop_chain > 0 else randf_range(1.0, 3.5)
@@ -242,19 +257,42 @@ func notice(f: Food) -> void:
 			_s.think("food", 3.0)  # It's hanging up there: it asks you for it.
 
 
-## You picked up or threw its ball: it comes to play, if it's free (or as
-## soon as it lands).
-func offer_toy() -> void:
+## You picked up or threw one of its toys (`kind`): it comes to play, if
+## it's free (or as soon as it lands).
+func offer_toy(kind: String) -> void:
 	if state == State.CROUCH or state == State.AIR:
-		toy_offered = true
+		toy_offered = kind
 		return
 	if state != State.IDLE or _s.feelings.chew > 0.0 or is_instance_valid(target_food):
 		return
-	var a := _catalog.find("ball")
+	var a := _catalog.for_toy(kind)
 	if a != null and a.weight() > 0.0:
 		_s.feelings.notice = 0.0
 		hop_chain = 0
 		start_activity(a)
+
+
+## You asked it to play `activity_name` (the Play menu): it drops whatever
+## it's doing (or wakes up) and gets going, unless it's worn out.
+func play(activity_name: String) -> void:
+	var a := _catalog.find(activity_name)
+	if a == null or state == State.HELD:
+		return
+	if _s.needs.energy < 8.0:
+		if state != State.SLEEP:
+			_s.think("sleep", 3.0)  # Too tired to play.
+		return
+	if state == State.SLEEP:
+		wake(false)
+	if state == State.CROUCH or state == State.AIR:
+		play_queued = activity_name
+		return
+	end_activity()
+	target_food = null
+	hop_chain = 0
+	_s.feelings.yawn = 0.0
+	_s.feelings.notice = 0.0
+	start_activity(a)
 
 
 func poked() -> void:
@@ -273,7 +311,8 @@ func grabbed() -> void:
 	_s.feelings.surprise = 0.7
 	target_food = null
 	hop_chain = 0
-	toy_offered = false
+	toy_offered = ""
+	play_queued = ""
 
 
 func thrown() -> void:

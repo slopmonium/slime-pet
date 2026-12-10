@@ -1,43 +1,20 @@
 class_name Ball
-extends Node2D
+extends Toy
 ## A bouncy ball the slime plays with. It falls, bounces, rolls and bounces
 ## off the slime; you can grab it, carry it and throw it.
-##
-## It doesn't stay forever: once nobody (you or the slime) has touched it for
-## LIFETIME seconds it fades away, and so it does once you haven't touched it
-## for PLAY_LIMIT seconds, however much the slime plays with it.
-
-signal hit_body(at: Vector2, speed: float)  # Bounced off the slime.
-signal grabbed  # You picked it up.
-signal thrown  # You let go of it.
 
 const BASE_RADIUS := 15.0
 const GRAVITY := 1700.0
 const BOUNCE := 0.72  # Share of speed kept bouncing off the floor or walls.
-const LIFETIME := 25.0  # Seconds untouched before it fades away.
-const PLAY_LIMIT := 90.0  # Seconds without you touching it before it fades away.
-const FADE_TIME := 1.2
 
 const COLORS := [Color(1.0, 0.42, 0.42), Color(1.0, 0.82, 0.3), Color(0.38, 0.7, 1.0)]
 
-var ui := 1.0
-var world := Rect2(0, 0, 1280, 720)
 var vel := Vector2.ZERO
 var spin := 0.0
 var ang := 0.0
-var held := false
-var gone := false  # Faded away (or fading): no longer playable.
-## Returns the slime's body as [Rect2 bounds, Vector2 velocity], so the ball
-## can bounce off it without knowing what a slime is. Set by the toybox.
-var obstacle := Callable()
 
-var _idle := 0.0  # Seconds since anyone touched it.
-var _since_user := 0.0  # Seconds since you touched it.
-var _age := 0.0
-var _fade := 1.0
 var _squash := 0.0  # Visual squash after a bounce (0-1).
 var _squash_dir := Vector2.DOWN
-var _grab_off := Vector2.ZERO
 var _prev_hit := false
 
 var radius: float:
@@ -45,32 +22,18 @@ var radius: float:
 		return BASE_RADIUS * ui
 
 
-func _process(delta: float) -> void:
-	delta = minf(delta, 0.05)
-	_age += delta
+func _init() -> void:
+	kind = "ball"
+
+
+func tick(delta: float) -> void:
 	_squash = move_toward(_squash, 0.0, delta * 5.0)
 	if not held:
-		_idle += delta
-		_since_user += delta
 		_move(delta)
-	if _idle > LIFETIME or _since_user > PLAY_LIMIT:
-		gone = true
-		_fade -= delta / FADE_TIME
-		if _fade <= 0.0:
-			queue_free()
-	queue_redraw()
 
 
-## Someone touched it (`by_user`: you): it stays around longer.
-func touched(by_user := false) -> void:
-	if by_user:
-		_since_user = 0.0
-	elif _since_user > PLAY_LIMIT:
-		return  # Time to go, slime.
-	if _fade > 0.0:
-		_fade = 1.0
-	gone = false
-	_idle = 0.0
+func reach() -> float:
+	return radius
 
 
 ## A kick (screen pixels/second, added to its velocity).
@@ -114,27 +77,14 @@ func _move(delta: float) -> void:
 
 ## Bounces off the slime, treating its body as an ellipse.
 func _bounce_off_body() -> void:
-	if not obstacle.is_valid():
-		return
-	var info: Array = obstacle.call()
-	var box: Rect2 = info[0]
+	var info := slime_body()
 	var body_vel: Vector2 = info[1]
-	if not box.has_area():
-		return
-	var half := box.size * 0.5
-	var c := box.get_center()
 	var r := radius
-	var d := position - c
-	# Distance in the ellipse's units, grown by the ball's radius.
-	var rx := half.x + r
-	var ry := half.y + r
-	var k := Vector2(d.x / rx, d.y / ry)
-	var hit := k.length() < 1.0
+	var moved := [position]
+	var n := push_out_of(info[0], position, r, moved)
+	var hit := n != Vector2.ZERO
 	if hit:
-		var n := Vector2(d.x / (rx * rx), d.y / (ry * ry)).normalized()
-		if n == Vector2.ZERO:
-			n = Vector2.UP
-		position = c + k.normalized() * Vector2(rx, ry)
+		position = moved[0]
 		var rel := vel - body_vel
 		var into := rel.dot(n)
 		if into < 0.0:
@@ -157,11 +107,8 @@ func _bounce_squash(dir: Vector2, speed := 600.0) -> void:
 
 
 func grab(at: Vector2) -> void:
-	_grab_off = position - at
-	held = true
 	vel = Vector2.ZERO
-	touched(true)
-	grabbed.emit()
+	super(at)
 
 
 func drag_to(mouse: Vector2, mouse_vel: Vector2, delta: float) -> void:
@@ -173,17 +120,8 @@ func drag_to(mouse: Vector2, mouse_vel: Vector2, delta: float) -> void:
 
 
 func release(mouse_vel: Vector2) -> void:
-	held = false
 	vel = mouse_vel.limit_length(2600.0)
-	touched(true)
-	thrown.emit()
-
-
-func collect_regions(out: Array[PackedVector2Array]) -> void:
-	if _fade <= 0.0:
-		return
-	var r := radius * 1.25 + 6.0 * ui
-	out.append(Shapes.ellipse((position / 2.0).round() * 2.0, r, r, 0.0, 14))
+	super(mouse_vel)
 
 
 # ---------------------------------------------------------------- Drawing
@@ -192,7 +130,7 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 func _draw() -> void:
 	var pop := minf(_age * 6.0, 1.0)
 	var size := radius * (0.3 + 0.7 * pop + sin(pop * PI) * 0.25)
-	var a := clampf(_fade, 0.0, 1.0)
+	var a := alpha()
 	# Squash along the last bounce, stretch across it.
 	var sq := 1.0 - _squash
 	var axis := _squash_dir.angle()

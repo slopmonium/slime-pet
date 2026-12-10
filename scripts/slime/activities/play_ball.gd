@@ -12,6 +12,7 @@ var _next := 0.0  # When it may hop or kick next (seconds since start).
 func _init(slime: Slime) -> void:
 	super(slime)
 	name = "ball"
+	toy = "ball"
 	hyped = true
 
 
@@ -47,7 +48,7 @@ func update(_delta: float) -> bool:
 	if not is_instance_valid(_ball) or _ball.gone:
 		return true  # The ball's gone.
 	var to_ball := _ball.position - body.eyes()
-	brain.look_override = to_ball / maxf(to_ball.length(), 1.0) * clampf(to_ball.length() / (120.0 * px), 0.0, 1.0)
+	_look_at(_ball.position)
 	if _ball.held:
 		# Waiting for you to throw it: bouncing on the spot, eyes on the ball.
 		brain.face_hint = "focused"
@@ -67,10 +68,7 @@ func update(_delta: float) -> bool:
 	if absf(dx) < reach and low:
 		_kick(signf(dx) if dx != 0.0 else _side)
 	else:
-		# Hop after it (a small hop when it's close).
-		var vx := clampf(dx * 1.4, -420.0, 420.0) * sqrt(px)
-		var vy := lerpf(330.0, 460.0, clampf(absf(dx) / (500.0 * px), 0.0, 1.0)) * sqrt(px)
-		s.launch(Vector2(vx, -vy))
+		_hop_toward(_ball.position.x)  # Hop after it.
 		_next = t + randf_range(0.15, 0.35)
 	return false
 

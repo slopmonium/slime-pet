@@ -1,10 +1,11 @@
 class_name Hand
 extends RefCounted
 ## The user's hand: follows the mouse and turns what it does into actions on
-## the slime, its ball, its snacks and its bubbles.
+## the slime, its toys, its snacks and its bubbles.
 ##
 ##   click a bubble                 pops it
-##   press on the ball or a snack   picks it up (drag and throw it)
+##   click treasure                 collects it
+##   press on a toy or a snack      picks it up (drag and throw it)
 ##   press on the slime             it dents; release on it: a poke
 ##   press on the slime and move    picks it up (drag and throw it)
 ##   rub the cursor over the slime  pets it; rest the cursor there: stats card
@@ -26,7 +27,7 @@ const AWAY := Vector2(-100000, -100000)  # Where a lifted finger "is".
 
 var position := Vector2.ZERO
 var velocity := Vector2.ZERO
-var dragging: Variant = null  # The slime, its ball or a Food while the mouse holds it.
+var dragging: Variant = null  # The slime, a toy or a Food while the mouse holds it.
 var ui_scale := 1.0
 
 var _slime: Slime
@@ -145,7 +146,10 @@ func _on_press(p: Vector2) -> void:
 		return
 	var toy := _toys.toy_at(p, 6.0 * ui_scale)
 	var f := _pantry.food_at(p, 6.0 * ui_scale)
-	if toy:
+	if toy and not toy.grabbable:
+		touched.emit()
+		toy.click(p)
+	elif toy:
 		_begin_drag(toy, p)
 	elif f:
 		_begin_drag(f, p)
@@ -181,7 +185,7 @@ func _update_drag(delta: float) -> void:
 	if dragging == null:
 		return
 	if not is_instance_valid(dragging) or dragging.is_queued_for_deletion():
-		dragging = null  # The snack got eaten out of your hand (or the ball faded).
+		dragging = null  # The snack got eaten out of your hand (or the toy faded).
 		return
 	touched.emit()
 	dragging.drag_to(position, velocity, delta)
