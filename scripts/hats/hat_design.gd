@@ -2,7 +2,7 @@ class_name HatDesign
 extends RefCounted
 ## A kind of hat: its name, where it sits on the head, its moving parts and
 ## its mesh. One design can make any number of hats (the slime's, and the
-## shop's previews), so it keeps no state: build() fills a fresh rig and
+## menu's previews), so it keeps no state: build() fills a fresh rig and
 ## mesh each time.
 ##
 ## Hat units are the slime's rest units: the slime is 100 wide and 68 tall.
@@ -25,7 +25,7 @@ var lean := Vector3(0.22, 0.0, 0.0)
 ## head where it sits.
 var rim := 0.0
 var height := 40.0  # From the band to the top of the hat, hat units.
-var width := 40.0  # Half its width, hat units (for the shop's previews).
+var width := 40.0  # Half its width, hat units (for the menu's previews).
 
 
 ## Gives `rig` this hat's moving parts (and a propeller's spin) and `mesh`

@@ -2,9 +2,10 @@ class_name SlimeGaze
 extends RefCounted
 ## Where the slime's eyes look: `look` is -1..1 each way (x right, y down).
 ##
-## In order of importance: whatever its current activity wants it to look at,
-## the snack it's after, the way it's swinging while held, your cursor when
-## it's nearby, any snack in sight, its ball, and otherwise wherever its eyes wander.
+## In order of importance: what you're pointing at in its menu, whatever its
+## current activity wants it to look at, the snack it's after, the way it's
+## swinging while held, your cursor when it's nearby, any snack in sight, its
+## ball, and otherwise wherever its eyes wander.
 
 var look := Vector2.ZERO
 var glance := Vector2.ZERO  # Where its eyes wander to when nothing's going on.
@@ -23,7 +24,9 @@ func update(delta: float) -> void:
 	var eye := body.eyes()
 	var target := glance
 	var focus := Vector2.INF
-	if brain.look_override != Vector2.INF:
+	if _s.menu_focus != Vector2.INF:
+		focus = _s.menu_focus  # What you're pointing at in its menu.
+	elif brain.look_override != Vector2.INF:
 		target = brain.look_override
 	elif is_instance_valid(brain.target_food) and not brain.target_food.eaten:
 		focus = brain.target_food.position

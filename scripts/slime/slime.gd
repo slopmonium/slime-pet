@@ -75,6 +75,11 @@ var toys: Toybox  # Its toys.
 var cursor := Vector2(-99999, -99999)
 var hovered := false
 var show_stats := false
+var show_bubbles := true  # Its speech and thought bubbles: off while its menu is open.
+## In its menu, what you're pointing at ("snack", "game", "nap", "pet",
+## "color", "hat"; "" for nothing) and where: it looks, and reacts.
+var menu_mood := &""
+var menu_focus := Vector2.INF
 
 var color_index := 0
 var treasure := 0  # Worth of the treasure you've collected (coins 1, gems 5).
@@ -325,6 +330,23 @@ func improved(_game: String) -> void:
 ## A little jiggle, to show a touch and hold worked.
 func jiggle() -> void:
 	body.soft.wobble(4.0)
+
+
+## You're pointing at `what` in its menu, at `at` (SlimeMenu.hover_changed):
+## it looks at it, licks its lips at a snack, yawns at Nap, perks up at a
+## game.
+func menu_hover(what: StringName, at: Vector2) -> void:
+	var was := menu_mood
+	menu_mood = what
+	menu_focus = at
+	if what == was or is_asleep():
+		return
+	match what:
+		&"nap":
+			if feelings.yawn <= 0.0:
+				feelings.yawn = 1.3
+		&"game":
+			body.soft.wobble(2.5)
 
 
 ## Clicked.

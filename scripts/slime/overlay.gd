@@ -66,14 +66,14 @@ func layout() -> void:
 			size = Vector2(maxf(size.x, w + (24.0 + 8.0 + SlimeSkills.STARS * 10.0) * ui), size.y + 18.0 * ui)
 		_card = _fit(Rect2(top + Vector2(-size.x * 0.5, -14.0 * ui - size.y), size))
 		ui_rects.append(_card.grow(6.0 * ui))
-	elif _s.speech.say_time > 0.0:
+	elif _s.speech.say_time > 0.0 and _s.show_bubbles:
 		var font := ThemeDB.fallback_font
 		var fs := int(14.0 * ui)
 		var text_size := font.get_multiline_string_size(_s.speech.text, HORIZONTAL_ALIGNMENT_CENTER, -1, fs)
 		var size := text_size + Vector2(24.0, 16.0) * ui
 		_speech_box = _fit(Rect2(top + Vector2(-size.x * 0.5, -16.0 * ui - size.y), size))
 		ui_rects.append(Rect2(_speech_box.position, _speech_box.size + Vector2(0, 12.0 * ui)).grow(4.0 * ui))
-	elif _s.speech.thought_time > 0.0:
+	elif _s.speech.thought_time > 0.0 and _s.show_bubbles:
 		_thought_c = top + Vector2(hw * 0.75, -30.0 * ui)
 		var r := 17.0 * ui
 		var box := _fit(Rect2(_thought_c - Vector2(r, r), Vector2(r, r) * 2.0))
@@ -114,7 +114,7 @@ func _draw() -> void:
 		_draw_card(ci, _card, edge, _stats_a)
 	elif _speech_box.has_area():
 		_draw_speech(ci, edge, minf(1.0, _s.speech.say_time * 3.0))
-	elif _s.speech.thought_time > 0.0:
+	elif _s.speech.thought_time > 0.0 and _s.show_bubbles:
 		_draw_thought(ci, edge, minf(1.0, _s.speech.thought_time * 3.0))
 
 

@@ -25,7 +25,7 @@ A normal Godot export template contains the whole engine: Vulkan, physics, navig
 
 - [`build/custom.py`](../build/custom.py): the SCons build options. Size-optimised with link-time optimisation; only the OpenGL (Compatibility) renderer; no physics, navigation, XR, audio, gamepads or Wayland; only the GDScript, font, simple text and SVG modules. D-Bus stays on (it's how Godot reads the Linux desktop's dark mode setting); libdbus is loaded at run time, so it needs nothing extra to build.
 - [`build/slime.gdbuild`](../build/slime.gdbuild): a Godot [build profile](https://docs.godotengine.org/en/stable/contributing/development/compiling/optimizing_for_size.html) listing the engine classes the game never uses (about 260 class trees), so they aren't compiled in. It's generated from the project by [`build/detect_classes.gd`](../build/detect_classes.gd), which works like the editor's **Project ▸ Tools ▸ Engine Compilation Configuration Editor ▸ Detect from Project** but keeps a class whenever in doubt.
-- Imported textures are stored as PNG rather than WebP (`rendering/textures/lossless_compression/force_png`), so the WebP module can stay out. The SVG module stays in: the right-click menu's arrows and checkmarks are SVG icons, rendered at each monitor's scale, and it only costs about 140 KB.
+- Imported textures are stored as PNG rather than WebP (`rendering/textures/lossless_compression/force_png`), so the WebP module can stay out. The SVG module stays in: the menu's icons are SVGs, rendered at each monitor's scale, and it only costs about 140 KB. So does Brotli, which reads the WOFF2 fonts (Godot's own and the UI's Nunito).
 
 The result: the Linux build is about 19 MB, where Godot's standard Linux template alone is 73 MB.
 

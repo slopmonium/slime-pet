@@ -10,7 +10,7 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 2. **Click-through:** every frame, `scripts/app/click_through.gd` collects a shape for everything on screen (slime, snacks, toys, speech bubbles, particles) and passes it to `Window.mouse_passthrough_polygon`. The OS only sends mouse events inside that polygon to the window. Everywhere else, clicks reach the app underneath.
 3. **One polygon, many things:** the OS takes a single polygon. `scripts/app/passthrough.gd` merges overlapping shapes, then joins separate ones with zero-width "bridges" (out along a line and back along the same line, which adds no area).
 4. **On Windows** that polygon also *clips drawing* (Godot uses `SetWindowRgn`), which is why bubbles and particles are included in it too.
-5. **While you drag**, the whole window takes the mouse, so a fast flick can't escape the shape and drop the slime.
+5. **While you drag**, or while the menu is open, the whole window takes the mouse, so a fast flick can't escape the shape and drop the slime, and a click anywhere closes the menu.
 6. The slime's eyes follow your cursor anywhere on screen because it reads the global mouse position (`DisplayServer.mouse_get_position()`) rather than waiting for mouse events.
 
 ## Monitors, scaling and dark mode
@@ -18,7 +18,15 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 - **Monitor layout** (`scripts/app/monitor_layout.gd`): each monitor's rectangle on the desktop, its usable area and its UI scale, re-read every 2 seconds so changes (resolution, scaling, taskbar, monitors plugged in, unplugged or rearranged) are followed.
 - **Crossing monitors:** a window can only sit on one monitor, so the window moves instead. While you hold the slime, its collision box covers every monitor's area rather than just the window's, so it can be pulled past the edge. As soon as the cursor is over another monitor, `main.gd` asks `desktop_window.gd` to move the window there, and everything placed in window pixels (the slime's particles, snacks, particles, the hand) is shifted by the window's movement, so nothing jumps on the desktop. The slime's size then eases to the new monitor's scale.
 - **UI scale** (`scripts/app/display_scale.gd`) follows the OS's setting. On **Windows** that's per monitor (its effective DPI). Godot only declares itself *system* DPI aware, which would make Windows blur the window on monitors with a different scale, so CI patches the exported `.exe`'s manifest to *per-monitor (v2)* DPI aware ([`build/windows-dpi-manifest.py`](../build/windows-dpi-manifest.py)). On **macOS**, Godot measures every screen in pixels of the sharpest one, so one scale fits all. **X11** has one setting for the whole desktop: `GDK_SCALE` or `QT_SCALE_FACTOR` if set, else `Xft.dpi` (read with `xrdb`), else a guess from the monitor's pixel density.
-- **Dark mode** (`scripts/app/appearance.gd`, colours in `scripts/util/ui_palette.gd`): `DisplayServer.is_dark_mode()`, with Godot's theme-change callback plus a re-check every 2 seconds. The menu's checkmarks and arrows are small SVGs rendered at the monitor's scale in the current palette, so they stay sharp.
+- **Dark mode** (`scripts/app/appearance.gd`, colours in `scripts/util/ui_palette.gd`): `DisplayServer.is_dark_mode()`, with Godot's theme-change callback plus a re-check every 2 seconds. The menu's icons are small SVGs rendered at the monitor's scale, so they stay sharp.
+
+## The menu
+
+- **Drawn, not a popup** (`scripts/app/slime_menu.gd`): the right-click menu is a node in the app's own window, drawn in code like the bubbles, so it can be any shape and animate. Its body is a rounded box with a gentle dome for a top, built as one polygon (`_outline()`). The dome is the slime's own profile, and a faint face sits in it that blinks and looks at your cursor. It pops open with an overshoot, and when you change page its body eases to the new page's size.
+- **Pages, not submenus:** each page is a list of items (chips, colour swatches, hat tiles, segmented choices and switches) that `_measure()` lays out in a grid. A page too big for the screen is scaled down to fit. The menu sits above the slime's head, leaning to whichever side has more room, and is kept on screen.
+- **It only reports:** a pick emits a signal (`feed_chosen`, `hat_chosen`, …) and `main.gd` acts on it. `hover_changed` tells the slime what you're pointing at, and `Slime.menu_hover()` turns that into a look (`menu_focus`, which `gaze.gd` puts first) and a face (`menu_mood`, which `mood.gd` reads).
+- **Icons** (`scripts/app/menu_icons.gd`): every icon is a small SVG kept as text in the script, rendered with `Image.load_svg_from_string()` at the monitor's UI scale and cached. The outline colour is swapped for the palette's ink, so they stay readable in dark mode.
+- **Font** (`scripts/util/ui_font.gd`): Nunito, a rounded font under the [SIL Open Font License](../assets/fonts/OFL.txt), as one variable-weight WOFF2 file of 39 KB holding the Latin letters. `FontVariation` picks each weight (body text 750, labels 800, titles 900). `UiFont.install()` makes it the default font, so the bubbles, the stats card and the menu all use it. Any letter it lacks falls back to Godot's built-in font.
 
 ## The 3D slime
 
@@ -41,7 +49,7 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 - **How it moves** (`scripts/hats/hat_rig.gd`): the hat stays on the seat; it never lifts off. It rocks a little on it: a damped spring, driven by the head's jerks and by gravity, tips it a few degrees and back, eased in so it never stops dead at its limit. This runs at a fixed 120 Hz, with the seat moving smoothly between frames.
 - **Soft parts** (`scripts/hats/hat_part.gd`): brims, the witch's crown, pom-poms and leaves are trees of nodes. Some nodes are pinned to the hat. Like the slime's own jelly, every other node has a damped spring pulling it back to its spot on the hat, set by how fast it wobbles: its stiffness picks 2 to 5 Hz, never faster than the slime, so parts sway and flop instead of buzzing. Each node's spring pulls toward its own spot on the hat rather than off its parent, so sagging tips don't drag the rest down. The springs hold the shape up against gravity only as far as the hat feels its weight: sitting still it looks as designed, in the air (where everything falls together) a brim doesn't flip up, and on landing it flops down. A node of stiffness 1 is firm (the cowboy hat's brim, the lower crowns of the witch hats): it doesn't wobble at all, starting each step on its spot and only giving way where the head pushes into it. A part can be softer up and down than across (`flap`): the witch brims flap up and down without twisting round, and linked neighbours are tied to flap together, so a brim moves in broad waves rather than scalloping between its spokes. Each node also keeps its distance from its parent, and brims are rings of spokes with links around each ring, so they move like cloth; those are solved with **position-based dynamics** (Müller et al., 2007). Each node's turn (which bends the mesh) is built on its parent's, so a curved crown doesn't twist flat however it's swung, and no joint bends more than about 45° from rest, so a whipped tip can't fold back on itself. Nodes are pushed out of the slime's body (`scripts/hats/hat_body.gd`), so a brim drapes over the head instead of sinking into it. The body's shape is fitted each frame through the middle of its sides and the top of its head as they're drawn. It's an ellipsoid over the gumdrop's dome, squashing and stretching with it, and squares off into a rounded box when the slime is a cube, so brims clear its corners. Once a hat has been still for half a second its parts stop simulating and ride along rigidly, and a jolt or quick turn of the head wakes them, so a resting hat costs next to nothing.
 - **Drawing** (`shaders/hat*.gdshader*`): each hat is one mesh (`scripts/hats/hat_mesh.gd`, built from surfaces of revolution, bent into shape). Each vertex follows up to four of the rig's nodes by weight (*linear blend skinning*, done in the vertex shader from uniform arrays). The hat is drawn on the slime's 3D stage, so the two hide each other where they should. It's drawn in the same cartoon style, with a soft light/shade edge, a glint on shiny things and an inside-out outline.
-- **The shop** (`scripts/app/hat_shop.gd`, `scripts/hats/hat_showcase.gd`): on the desktop it's a normal window of its own; in a browser it floats inside the page, and a tap outside it closes it. It fits the screen: as many cards to a row as fit (two to five, shrinking them a little if that fits one more), and if they're still too tall it scrolls (drag it or use the mouse wheel). A card is picked when you let go of it without dragging, so scrolling on a phone doesn't pick one. All the hats are drawn by one small 3D stage, each on its own turning, bobbing slime head, and the shop draws that picture over its cards.
+- **Hat pictures** (`scripts/hats/hat_showcase.gd`): the menu's *Style* page shows every hat, each on its own turning, bobbing slime head in the slime's colour. All of them are drawn by one small 3D stage into one picture, which the menu draws over its tiles. The stage only renders while the page is showing.
 
 ## Toys
 
@@ -72,8 +80,8 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `click_through.gd` | Collects shapes from everything clickable and updates the OS click-through polygon each frame |
 | `passthrough.gd` | Merges those shapes into the single click-through polygon |
 | `hand.gd` | The mouse (and touch): pokes, drags, petting, bubble pops, right-click or touch and hold; signals `touched` on every interaction |
-| `context_menu.gd` | The right-click menu. Only emits signals (`feed_chosen`, `color_chosen`, …) |
-| `hat_shop.gd` | The hat shop window: a card for each hat; signals `hat_chosen` |
+| `slime_menu.gd` | The right-click menu: the slime's thought bubble, with pages. Only emits signals (`feed_chosen`, `hat_chosen`, …) |
+| `menu_icons.gd` | The menu's icons, as SVG text, rendered and cached at each size |
 | `settings.gd`, `save_store.gd` | Size/screen/on-top/theme/quality settings, and saving/loading them with the pet |
 | `frame_pacer.gd` | Sets the frame rate: full while anything is busy (it's given checks to ask), lower once all has been calm for a moment |
 | `slime_effects.gd` | Listens to the slime's signals (landed, ate, hummed…) and spawns particles. The slime never touches particles itself |
@@ -96,7 +104,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `hat_catalog.gd`, `designs/` | Every hat (one file each, extending `HatDesign` in `hat_design.gd`): name, where it sits, its parts and its mesh |
 | `hat_rig.gd`, `hat_part.gd`, `hat_body.gd` | A hat's physics: sitting on the head (and rocking), its soft parts, and the body they stay out of |
 | `hat_mesh.gd`, `hat_model.gd` | Building a hat's mesh; drawing it, bent by its rig |
-| `hat_showcase.gd` | The shop's pictures: every hat on a little turning head, on one 3D stage |
+| `hat_showcase.gd` | The menu's hat pictures: every hat on a little turning head, on one 3D stage |
 | **`scripts/world/`** | **Things around the slime** |
 | `pantry.gd`, `food.gd` | The snacks on screen; one snack's physics, drawing and stats |
 | `toy.gd`, `toybox.gd` | What every toy shares (the hand, fading away, bouncing off the slime); the toys on screen, in sets of which at most three are out |
@@ -110,6 +118,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles, puffs of snow and smoke |
 | `scripts/util/shapes.gd` | Small polygon helpers |
 | `scripts/util/ui_palette.gd` | The UI's light and dark colours |
+| `scripts/util/ui_font.gd`, `assets/fonts/` | The UI's font (Nunito, with its licence) at each weight |
 | `scripts/util/render_quality.gd` | The *Quality* presets: multisampling, mesh detail, frame rates |
 | `scripts/util/stage_3d.gd` | A small 3D scene drawn into the 2D window, covering just the rectangle it's given |
 | `scripts/util/blob_shadow.gd` | A soft shadow ellipse |

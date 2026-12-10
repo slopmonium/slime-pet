@@ -18,8 +18,7 @@ extends Node2D
 ##   world/pantry.gd, toybox.gd, fx.gd   snacks, its toys, and particles
 ##   app/desktop_window.gd    the window (app/browser_window.gd on the web)
 ##   app/hand.gd              mouse and touch: petting, poking, dragging, throwing
-##   app/context_menu.gd      the right-click menu
-##   app/hat_shop.gd          the hat shop window (from the menu)
+##   app/slime_menu.gd        the right-click menu (the slime's thought bubble)
 ##   app/appearance.gd        light or dark UI, following the OS
 ##   app/frame_pacer.gd       fewer frames while all is calm (util/render_quality.gd)
 ##   app/slime_effects.gd     the slime's signals -> particles
@@ -34,9 +33,7 @@ var appearance := Appearance.new(settings)
 var desktop: DesktopWindow
 var click_through: ClickThrough  # Not in a browser.
 var hand: Hand
-var menu: ContextMenu
-var shop: HatShop
-var _closing_tap := false  # Ignoring the rest of the press that closed the shop.
+var menu: SlimeMenu
 var _carry_tips := 0  # Times the slime has explained the chalk this run.
 var pantry: Pantry
 var toybox: Toybox
@@ -51,6 +48,7 @@ var _first_run := false
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false  # Save before quitting.
+	UiFont.install()
 	# The window only draws 2D: the slime's 3D body is drawn on a small stage
 	# of its own (slime/slime_view.gd), which costs far less than 3D over the
 	# whole screen.
@@ -84,21 +82,17 @@ func _ready() -> void:
 	hand.menu_requested.connect(_open_menu)
 	hand.carry_started.connect(_carry_tip)
 
-	menu = ContextMenu.new()
-	if OS.has_feature("web"):
-		menu.drop_desktop_items()
+	menu = SlimeMenu.new(slime, settings)
+	menu.name = "Menu"
+	menu.desktop = not OS.has_feature("web")
 	_connect_menu()
 	add_child(menu)
-	shop = HatShop.new()
-	shop.hat_chosen.connect(_wear_hat)
-	add_child(shop)
 
 	# Full frame rate while any of these is busy (app/frame_pacer.gd).
 	pacer = FramePacer.new([
 		hand.is_busy, slime.is_lively, pantry.is_busy,
 		toybox.is_busy,
-		menu.is_visible,
-		shop.is_visible,  # Its pictures move.
+		menu.is_busy,
 	])
 
 	desktop.world_changed.connect(_apply_world)
@@ -117,7 +111,9 @@ func _ready() -> void:
 			slime.say("Hi! Drag me, pet me,\nright-click me for snacks!", 8.0)
 
 	if not OS.has_feature("web"):
-		click_through = ClickThrough.new(get_window(), [slime, pantry, toybox, fx], hand.is_dragging)
+		# While something's dragged, or the menu's open, the whole window
+		# takes the mouse.
+		click_through = ClickThrough.new(get_window(), [slime, pantry, toybox, fx], func() -> bool: return hand.is_dragging() or menu.is_busy())
 		hand.drag_started.connect(click_through.take_whole_window)
 
 
@@ -137,6 +133,11 @@ func _process(delta: float) -> void:
 	hand.sense(delta)
 	_follow_slime_across_screens()
 	hand.update(delta)
+	menu.tick(delta, hand.position)
+	slime.show_bubbles = not menu.is_busy()  # The menu's where they'd be.
+	if menu.is_busy():
+		slime.show_stats = false  # And its card.
+		slime.brain.delay_next(1.0)  # It waits to see what you pick.
 	_save_t += delta
 	if _save_t > 30.0:
 		_save()
@@ -153,24 +154,10 @@ func _follow_slime_across_screens() -> void:
 			desktop.move_to(i)
 
 
-## In a browser, a tap or click outside the shop (it gets those inside it)
-## closes it, and nothing else: the rest of that press is ignored.
-func _input(event: InputEvent) -> void:
-	var press: bool = (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and event.index == 0)
-	if not press:
-		if _closing_tap and (event is InputEventMouseMotion or event is InputEventScreenDrag):
-			get_viewport().set_input_as_handled()
-		return
-	if event.pressed and shop.visible and shop.is_floating():
-		shop.hide()
-		_closing_tap = true
-	if _closing_tap:
-		get_viewport().set_input_as_handled()
-		if not event.pressed and event is InputEventMouseButton:
-			_closing_tap = false  # The mouse button comes after the touch.
-
-
+## The menu, while it's open, gets the mouse and keys first.
 func _unhandled_input(event: InputEvent) -> void:
+	if menu.handle(event):
+		return
 	hand.handle(event)
 
 
@@ -261,7 +248,6 @@ func _apply_world(shift := Vector2.ZERO) -> void:
 	toybox.set_world(world, size)
 	hand.ui_scale = desktop.ui_scale
 	menu.style(appearance.palette, desktop.ui_scale)
-	_refresh_shop()
 	slime.keep_inside()
 
 
@@ -269,7 +255,6 @@ func _apply_world(shift := Vector2.ZERO) -> void:
 func _apply_look() -> void:
 	slime.palette = appearance.palette
 	menu.style(appearance.palette, desktop.ui_scale)
-	_refresh_shop()
 
 
 ## The graphics quality changed (or the app is starting).
@@ -288,7 +273,7 @@ func _connect_menu() -> void:
 	menu.pet_chosen.connect(slime.pet)
 	menu.nap_chosen.connect(slime.toggle_sleep)
 	menu.color_chosen.connect(slime.set_color)
-	menu.hat_shop_chosen.connect(_open_shop)
+	menu.hat_chosen.connect(_wear_hat)
 	menu.size_chosen.connect(_set_size)
 	menu.theme_chosen.connect(appearance.choose)
 	menu.quality_chosen.connect(_set_quality)
@@ -296,6 +281,7 @@ func _connect_menu() -> void:
 	menu.next_screen_chosen.connect(_next_screen)
 	menu.quit_chosen.connect(quit)
 	menu.used.connect(_on_menu_used)
+	menu.hover_changed.connect(slime.menu_hover)
 
 
 ## You picked up the chalk: the first couple of times, the slime explains.
@@ -305,23 +291,14 @@ func _carry_tip() -> void:
 		slime.say("Hold the button to draw!\nRight-click or shake\nto put it down.", 6.0)
 
 
-func _open_menu(at: Vector2) -> void:
-	menu.open(at, slime.is_asleep(), settings.on_top, desktop.screen_count(), settings, slime.color_index, slime.body_color())
+func _open_menu(_at: Vector2) -> void:
+	menu.open(desktop.screen_count())
+	slime.interacted()
 
 
 func _on_menu_used() -> void:
 	slime.interacted()
 	_save()
-
-
-func _open_shop() -> void:
-	shop.open(appearance.palette, desktop.ui_scale, slime.body_color(), slime.hat.id())
-
-
-## The shop is open: restyles it (new palette or UI scale).
-func _refresh_shop() -> void:
-	if shop != null and shop.visible:
-		_open_shop()
 
 
 func _wear_hat(id: String) -> void:

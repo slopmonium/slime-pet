@@ -12,7 +12,7 @@ const INK := Color(0.16, 0.11, 0.22)
 const MOUTH := Color(0.45, 0.14, 0.24)
 const TONGUE := Color(1.0, 0.5, 0.6)
 const BLUSH := Color(1.0, 0.42, 0.58, 0.45)
-const BLUSH_FACES: PackedStringArray = ["happy", "chew", "wheee", "content", "sing", "puff", "blow", "melt"]
+const BLUSH_FACES: PackedStringArray = ["happy", "chew", "wheee", "content", "sing", "puff", "blow", "melt", "yum"]
 
 var _s: Slime
 
@@ -66,7 +66,7 @@ func draw_face(ci: CanvasItem, k: float) -> void:
 			ci.draw_colored_polygon(Shapes.ellipse(_fp(side * 0.6, 0.4), 5.2 * k * big, 2.8 * k * big, 0.0, 16), col)
 
 	match kind:
-		"happy", "chew", "wheee", "content", "sing":
+		"happy", "chew", "wheee", "content", "sing", "yum":
 			for e: Vector2 in [le, re]:
 				ci.draw_arc(e + Vector2(0, 2.5 * k), 4.4 * k, PI + 0.5, TAU - 0.5, 10, INK, lw, true)
 		"sleep":
@@ -110,6 +110,11 @@ func draw_face(ci: CanvasItem, k: float) -> void:
 	match kind:
 		"happy", "wheee":
 			_draw_open_mouth(ci, m, 5.0 * k)
+		"yum":
+			# Licking its lips: a little open mouth, its tongue going side to side.
+			ci.draw_colored_polygon(Shapes.half_ellipse(m + Vector2(0, -1.8 * k), 4.4 * k, 3.6 * k), MOUTH)
+			var lick := sin(_s.time * 7.0)
+			ci.draw_colored_polygon(Shapes.ellipse(m + Vector2(lick * 2.4 * k, 1.4 * k), 2.6 * k, 2.1 * k, lick * 0.35, 12), TONGUE)
 		"chew":
 			if sin(_s.time * 20.0) > 0.0:
 				ci.draw_colored_polygon(Shapes.ellipse(m, 3.0 * k, 2.4 * k, 0.0, 12), MOUTH)
@@ -157,7 +162,7 @@ func _draw_pixel_face(ci: CanvasItem, k: float) -> void:
 	var re := _fp(0.34, 0.52)
 	var m := _fp(0.0, 0.3)
 	var kind := _s.expression()
-	var happy := kind in ["happy", "chew", "wheee", "content", "sing"]
+	var happy := kind in ["happy", "chew", "wheee", "content", "sing", "yum"]
 	var shut := kind in ["sleep", "yawn", "tired", "melt", "puff", "blow"] or _s.feelings.blink > 0.0
 	var px := func(at: Vector2, x: float, y: float, w: float, h: float, col: Color) -> void:
 		ci.draw_rect(Rect2(at + Vector2(x, y) * q, Vector2(w, h) * q), col)
@@ -181,7 +186,7 @@ func _draw_pixel_face(ci: CanvasItem, k: float) -> void:
 			px.call(e, 0.0, -tall * 0.5, 1.0, 1.0, Color(1, 1, 1, 0.95))
 
 	match kind:
-		"happy", "wheee", "sing":
+		"happy", "wheee", "sing", "yum":
 			px.call(m, -1.0, -0.5, 2.0, 1.5, MOUTH)
 			px.call(m, -0.5, 0.5, 1.0, 0.5, TONGUE)
 		"chew":

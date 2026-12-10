@@ -1,6 +1,6 @@
 class_name HatCatalog
 extends RefCounted
-## Every hat there is, in the order the shop shows them.
+## Every hat there is, in the order the menu shows them.
 
 
 ## A fresh design for each hat.

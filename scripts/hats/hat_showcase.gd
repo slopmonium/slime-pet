@@ -1,9 +1,10 @@
 class_name HatShowcase
 extends SubViewport
-## Pictures of hats for the shop: each hat on a little slime head, turning
-## slowly and bobbing, so you see it all round and its soft parts move. One
-## 3D stage draws them all, each at its own spot, which costs much less
-## than a stage each; the shop draws the whole picture over its cards.
+## Pictures of hats for the menu's Style page: each hat on a little slime
+## head, turning slowly and bobbing, so you see it all round and its soft
+## parts move. One 3D stage draws them all, each at its own spot, which
+## costs much less than a stage each; the menu draws the whole picture over
+## its tiles.
 ##
 ## Like the slime's stage, 1 unit is 1 pixel of this viewport, y up.
 

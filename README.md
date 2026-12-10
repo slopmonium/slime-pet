@@ -38,7 +38,7 @@ Clicks anywhere except the slime go straight through to the windows behind it, s
 | **Click** it | A poke. It giggles, or wakes up |
 | **Drag** it | Pick it up by the scruff and fling it about (gently, or it gets dizzy) |
 | **Drag** a toy | Throw it about; the slime comes to play |
-| **Right-click** it | Feed, play, pet, nap, recolour, visit the Hat Shop, and settings |
+| **Right-click** it | Its menu, a thought bubble over its head: feed, play, pet, nap, colours and hats, and settings |
 
 On a touchscreen, touch and hold to open the menu. The [player's guide](docs/guide.md) covers everything else: snacks, hats, toys and games, care and the web version.
 
@@ -63,4 +63,4 @@ Any GPU with OpenGL 3.3 or OpenGL ES 3.0 will do. Everything is made in code and
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The UI font, [Nunito](https://github.com/googlefonts/nunito) by The Nunito Project Authors, is under the [SIL Open Font License 1.1](assets/fonts/OFL.txt).

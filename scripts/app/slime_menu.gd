@@ -1,0 +1,832 @@
+class_name SlimeMenu
+extends Node2D
+## The right-click menu: the slime's thought bubble. It pops up over the
+## slime's head, shaped like a slime itself (a gentle dome on top, with a
+## faint face in it), with little bubbles trailing down to its head. It
+## shows one page at a time and swaps in place:
+##
+##   What shall we do?  Feed >, Play >, Pet, Nap (or Wake up), Style >, Settings >
+##   Snack time!        the snacks, each with what it does
+##   Let's play...      the games, with the stars it has earned at each
+##   Looking good!      its colours and hats (it keeps them on as you try them)
+##   Settings           size, theme, quality; on top, next screen, quit
+##
+## It reopens on the page you were on last. Click outside it, right-click or
+## press Escape to close it. It only reports what was picked (signals);
+## main.gd decides what that does. `hover_changed` says what you're pointing
+## at, so the slime can react.
+##
+## It's drawn in the app's own window, at the monitor's UI scale, in the
+## light or dark palette, in the slime's colour. While it's open the window
+## takes the whole mouse (main.gd), so a click anywhere closes it.
+
+signal feed_chosen(kind: int)
+signal play_chosen(activity_name: String)
+signal pet_chosen
+signal nap_chosen
+signal color_chosen(index: int)
+signal hat_chosen(id: String)
+signal size_chosen(index: int)
+signal theme_chosen(index: int)
+signal quality_chosen(index: int)
+signal on_top_toggled
+signal next_screen_chosen
+signal quit_chosen
+signal used  # After any choice but Quit.
+## You're pointing at something: what ("snack", "game", "nap", "pet",
+## "color", "hat", or "" for nothing in particular) and where.
+signal hover_changed(what: StringName, at: Vector2)
+
+enum Page { MAIN, FEED, PLAY, STYLE, SETTINGS }
+enum Kind { CHIP, SWATCH, HAT, SEGMENTS, TOGGLE, BACK }
+
+const TITLES := ["What shall we do?", "Snack time!", "Let's play…", "Looking good!", "Settings"]
+const FOOD_HINTS: PackedStringArray = ["Filling", "Filling, and happy", "Sugar rush!", "A new colour", "Turns it into a cube"]
+const FOOD_ICONS: PackedStringArray = ["apple", "cookie", "candy", "berry", "sugar"]
+const THEME_NAMES: PackedStringArray = ["Auto", "Light", "Dark"]
+
+# Sizes, in pixels at UI scale 1.
+const PAD := 16.0  # Inside the bubble, round its contents.
+const GAP := 9.0  # Between buttons.
+const RADIUS := 26.0  # The bubble's corners.
+const BULGE := 30.0  # How far its dome rises above the corners.
+const HEADER := 30.0
+const OUTLINE := 3.0
+const MARGIN := 8.0  # Kept clear round it, on screen.
+const POP_TIME := 0.3
+const CLOSE_TIME := 0.12
+
+## On the desktop (not in a browser): Settings has Always on top, Move to
+## next screen and Quit.
+var desktop := true
+
+var _slime: Slime
+var _settings: Settings
+var _palette := UiPalette.light()
+var _ui := 1.0
+var _u := 1.0  # Pixels per unit: the UI scale, shrunk if it wouldn't fit.
+var _screens := 1
+var _page := Page.MAIN
+var _items: Array[Item] = []
+var _box := Rect2()  # The bubble's body (below the dome), window pixels.
+var _shown := Rect2()  # The body as drawn: it eases to _box when the page changes.
+var _side := 1.0  # Which side of the slime's head it leans to.
+var _pop := 0.0  # Opening, 0-1.
+var _closing := false
+var _swap := 1.0  # A new page fading in, 0-1.
+var _hover: Item = null
+var _hover_part := -1
+var _pressed: Item = null
+var _pressed_part := -1
+var _pointer := Vector2(-99999, -99999)
+var _blink := 3.0
+var _time := 0.0
+var _hats: Array[HatDesign] = []
+var _showcase := HatShowcase.new()
+var _hat_grid := Rect2()  # Where the hat pictures go, local to the body.
+var _box_style := StyleBoxFlat.new()
+
+
+## A button, or a row of them, on a page.
+class Item:
+	var kind := Kind.CHIP
+	var act := &""  # What clicking it does (see _do()).
+	var arg: Variant = null
+	var icon := ""
+	var label := ""
+	var hint := ""  # A second, smaller line.
+	var more := false  # Opens a page (an arrow on it).
+	var stars := 0
+	var on := false  # Ticked, or the current choice.
+	var off := false  # Can't be used now.
+	var color := Color.WHITE
+	var options := PackedStringArray()  # Kind.SEGMENTS
+	var react := &""  # What the slime makes of it (hover_changed).
+	var rect := Rect2()  # Local to the body's top left.
+	var parts: Array[Rect2] = []  # Kind.SEGMENTS: each option.
+
+
+func _init(slime: Slime, settings: Settings) -> void:
+	_slime = slime
+	_settings = settings
+	visible = false
+	z_index = 100
+	_hats.append(null)  # No hat.
+	_hats.append_array(HatCatalog.all())
+	_showcase.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_showcase)
+
+
+## Restyles it for a palette and UI scale.
+func style(palette: UiPalette, ui_scale: float) -> void:
+	_palette = palette
+	_ui = ui_scale
+	if visible and not _closing:
+		_relayout(false)
+
+
+## Opens it over the slime, on the page you were on last.
+func open(screens: int) -> void:
+	_screens = screens
+	_page = _settings.menu_page as Page if _settings.menu_page >= 0 and _settings.menu_page <= Page.SETTINGS else Page.MAIN
+	_closing = false
+	_pop = 0.0
+	_swap = 1.0
+	_hover = null
+	_pressed = null
+	visible = true
+	_relayout(true)
+
+
+func close() -> void:
+	if visible and not _closing:
+		_closing = true
+		_pressed = null
+		_set_hover(null, -1)
+
+
+func is_open() -> bool:
+	return visible and not _closing
+
+
+## Whether it's on screen (opening, open or closing).
+func is_busy() -> bool:
+	return visible
+
+
+## Every frame: where the pointer is (window pixels; far away if there's
+## none), then it animates.
+func tick(delta: float, pointer: Vector2) -> void:
+	if not visible:
+		return
+	_time += delta
+	_pointer = pointer
+	if _closing:
+		_pop -= delta / CLOSE_TIME
+		if _pop <= 0.0:
+			visible = false
+			_closing = false
+			_showcase.render_target_update_mode = SubViewport.UPDATE_DISABLED
+			return
+	else:
+		_pop = minf(1.0, _pop + delta / POP_TIME)
+		var under := _item_at(pointer)
+		_set_hover(under[0], under[1])
+	_swap = minf(1.0, _swap + delta * 6.0)
+	var k := 1.0 - exp(-16.0 * delta)
+	_shown = Rect2(_shown.position.lerp(_box.position, k), _shown.size.lerp(_box.size, k))
+	_blink -= delta
+	if _blink < -0.13:
+		_blink = randf_range(2.5, 6.0)
+	queue_redraw()
+
+
+## Takes mouse and keyboard events while it's open; returns whether it
+## used one (it uses all of them but motion).
+func handle(event: InputEvent) -> bool:
+	if not visible:
+		return false
+	var mb := event as InputEventMouseButton
+	if mb:
+		if _closing:
+			return true
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			var under := _item_at(mb.position)
+			if mb.pressed:
+				if not _inside(mb.position):
+					close()  # Clicked somewhere else.
+				else:
+					_pressed = under[0]
+					_pressed_part = under[1]
+			else:
+				if _pressed != null and under[0] == _pressed and under[1] == _pressed_part:
+					_do(_pressed, _pressed_part)
+				_pressed = null
+		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
+			close()
+		return true
+	var key := event as InputEventKey
+	if key and key.pressed and not key.echo:
+		if key.keycode == KEY_ESCAPE:
+			close()
+		elif key.keycode == KEY_BACKSPACE and _page != Page.MAIN:
+			_go(Page.MAIN)
+		return true
+	return event is InputEventScreenTouch or event is InputEventScreenDrag
+
+
+## The areas that catch the mouse (while it's open the whole window does).
+func collect_regions(out: Array[PackedVector2Array]) -> void:
+	if visible:
+		out.append(_outline(_shown.grow(OUTLINE * _u)))
+
+
+# ---------------------------------------------------------------- Pages
+
+
+func _go(page: Page) -> void:
+	_page = page
+	_settings.menu_page = page
+	_swap = 0.0
+	_pressed = null
+	_relayout(false)
+
+
+## Does what item `it` (option `part`, for a row of them) is for.
+func _do(it: Item, part: int) -> void:
+	if it.off:
+		return
+	match it.act:
+		&"page":
+			_go(it.arg)
+			return
+		&"back":
+			_go(Page.MAIN)
+			return
+		&"feed":
+			feed_chosen.emit(it.arg)
+			close()
+		&"play":
+			play_chosen.emit(it.arg)
+			close()
+		&"pet":
+			pet_chosen.emit()
+			close()
+		&"nap":
+			nap_chosen.emit()
+			close()
+		&"color":
+			color_chosen.emit(it.arg)
+		&"hat":
+			hat_chosen.emit(it.arg)
+		&"size":
+			size_chosen.emit(part)
+		&"theme":
+			theme_chosen.emit(part)
+		&"quality":
+			quality_chosen.emit(part)
+		&"on_top":
+			on_top_toggled.emit()
+		&"next_screen":
+			next_screen_chosen.emit()
+			close()
+		&"quit":
+			quit_chosen.emit()
+			return
+	used.emit()
+	if is_open():
+		_relayout(false)  # Ticks move.
+
+
+func _build() -> Array[Item]:
+	var out: Array[Item] = []
+	if _page != Page.MAIN:
+		out.append(_item(Kind.BACK, &"back", null, "back", ""))
+	match _page:
+		Page.MAIN:
+			out.append(_more("apple", "Feed", Page.FEED, &"snack"))
+			out.append(_more("ball", "Play", Page.PLAY, &"game"))
+			out.append(_item(Kind.CHIP, &"pet", null, "pet", "Pet", &"pet"))
+			var asleep := _slime.is_asleep()
+			out.append(_item(Kind.CHIP, &"nap", null, "wake" if asleep else "nap", "Wake up" if asleep else "Nap", &"" if asleep else &"nap"))
+			out.append(_more("hat", "Style", Page.STYLE, &"hat"))
+			out.append(_more("settings", "Settings", Page.SETTINGS))
+		Page.FEED:
+			for i in Food.NAMES.size():
+				var it := _item(Kind.CHIP, &"feed", i, FOOD_ICONS[i], Food.NAMES[i], &"snack")
+				it.hint = FOOD_HINTS[i]
+				out.append(it)
+		Page.PLAY:
+			for game: String in SlimeActivityCatalog.GAMES:
+				var it := _item(Kind.CHIP, &"play", game, game, SlimeActivityCatalog.GAMES[game], &"game")
+				it.stars = _slime.skills.stars(game)
+				out.append(it)
+		Page.STYLE:
+			for i in Slime.COLOR_NAMES.size():
+				var it := _item(Kind.SWATCH, &"color", i, "", Slime.COLOR_NAMES[i], &"color")
+				it.color = Slime.COLORS[i]
+				it.on = i == _slime.color_index
+				out.append(it)
+			for d in _hats:
+				var id := d.id if d != null else ""
+				var it := _item(Kind.HAT, &"hat", id, "", d.title if d != null else "No hat", &"hat")
+				it.on = id == _slime.hat.id()
+				out.append(it)
+		Page.SETTINGS:
+			out.append(_segments(&"size", "size", "Size", Settings.SIZE_NAMES, _settings.size_choice))
+			out.append(_segments(&"theme", "theme", "Theme", THEME_NAMES, _settings.look))
+			out.append(_segments(&"quality", "quality", "Quality", RenderQuality.NAMES, _settings.quality))
+			if desktop:
+				var top := _item(Kind.TOGGLE, &"on_top", null, "pin", "Always on top")
+				top.on = _settings.on_top
+				out.append(top)
+				var next := _item(Kind.CHIP, &"next_screen", null, "screen", "Move to next screen")
+				next.off = _screens < 2
+				out.append(next)
+				out.append(_item(Kind.CHIP, &"quit", null, "quit", "Quit"))
+	return out
+
+
+func _item(kind: Kind, act: StringName, arg: Variant, icon: String, label: String, react := &"") -> Item:
+	var it := Item.new()
+	it.kind = kind
+	it.act = act
+	it.arg = arg
+	it.icon = icon
+	it.label = label
+	it.react = react
+	return it
+
+
+func _more(icon: String, label: String, page: Page, react := &"") -> Item:
+	var it := _item(Kind.CHIP, &"page", page, icon, label, react)
+	it.more = true
+	return it
+
+
+func _segments(act: StringName, icon: String, label: String, options: PackedStringArray, choice: int) -> Item:
+	var it := _item(Kind.SEGMENTS, act, choice, icon, label)
+	it.options = options
+	return it
+
+
+# ---------------------------------------------------------------- Layout
+
+
+## Builds the page and works out where everything goes. `fresh`: it's just
+## opened (no easing from the last size).
+func _relayout(fresh: bool) -> void:
+	_items = _build()
+	_u = _ui
+	var size := _measure()
+	# Too big for the screen (a small browser window): shrink it to fit.
+	var room := _slime.world.size - Vector2.ONE * 2.0 * MARGIN * _ui - Vector2(0, (BULGE + 40.0) * _ui)
+	var fit := minf(1.0, minf(room.x / size.x, room.y / size.y))
+	if fit < 1.0:
+		_u = _ui * fit
+		size = _measure()
+	_place(size, fresh)
+	if fresh:
+		_shown = _box
+		_shown.size *= 0.6
+	if _page == Page.STYLE:
+		_show_hats()
+	else:
+		_showcase.render_target_update_mode = SubViewport.UPDATE_DISABLED
+
+
+## Sizes the page and lays out its items (local to the body's top left).
+## Returns the body's size.
+func _measure() -> Vector2:
+	var u := _u
+	var x := PAD * u
+	var y := (PAD * 0.75 + HEADER) * u + GAP * u
+	var inner := 0.0
+	var list: Array[Item] = []
+	for it in _items:
+		if it.kind != Kind.BACK:
+			list.append(it)
+	match _page:
+		Page.MAIN, Page.FEED, Page.PLAY:
+			var tall := 48.0 if _page == Page.MAIN else (50.0 if _page == Page.FEED else 34.0)
+			var col := 0.0
+			for it in list:
+				col = maxf(col, _chip_width(it))
+			col = maxf(col, (300.0 * u - 2.0 * x - GAP * u) * 0.5)
+			for i in list.size():
+				var c := i % 2
+				var r := i / 2
+				list[i].rect = Rect2(x + c * (col + GAP * u), y + r * (tall + GAP * 0.8) * u, col, tall * u)
+			inner = col * 2.0 + GAP * u
+			y += ceili(list.size() / 2.0) * (tall + GAP * 0.8) * u - GAP * 0.8 * u
+		Page.STYLE:
+			y += 16.0 * u  # "Colour"
+			var d := 30.0 * u
+			var n := 0
+			for it in list:
+				if it.kind == Kind.SWATCH:
+					it.rect = Rect2(x + n * (d + 9.0 * u), y, d, d)
+					n += 1
+			inner = n * d + (n - 1) * 9.0 * u
+			y += d + 14.0 * u + 16.0 * u  # "Hats"
+			var hats: Array[Item] = []
+			for it in list:
+				if it.kind == Kind.HAT:
+					hats.append(it)
+			var cols := 5 if hats.size() > 8 else 4
+			var tile := Vector2(66.0, 76.0) * u
+			for it in hats:
+				tile.x = maxf(tile.x, UiFont.weight(UiFont.LABEL).get_string_size(it.label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(10.5 * u)).x + 10.0 * u)
+			var grid_w := cols * tile.x + (cols - 1) * 8.0 * u
+			inner = maxf(inner, grid_w)
+			for i in hats.size():
+				hats[i].rect = Rect2(x + (i % cols) * (tile.x + 8.0 * u), y + (i / cols) * (tile.y + 8.0 * u), tile.x, tile.y)
+			var rows := ceili(hats.size() / float(cols))
+			_hat_grid = Rect2(x, y, grid_w, rows * tile.y + (rows - 1) * 8.0 * u)
+			y += _hat_grid.size.y
+		Page.SETTINGS:
+			var font := UiFont.weight(UiFont.LABEL)
+			var fs := int(14.0 * u)
+			var label_w := 0.0
+			var seg_w := 0.0
+			for it in list:
+				if it.kind == Kind.SEGMENTS:
+					label_w = maxf(label_w, 30.0 * u + font.get_string_size(it.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+					var w := 0.0
+					for o in it.options:
+						w += font.get_string_size(o, HORIZONTAL_ALIGNMENT_LEFT, -1, int(13.0 * u)).x + 20.0 * u
+					seg_w = maxf(seg_w, w)
+			inner = label_w + 14.0 * u + seg_w
+			for it in list:
+				inner = maxf(inner, _chip_width(it))
+			for it in list:
+				var h := 32.0 * u if it.kind == Kind.SEGMENTS else 40.0 * u
+				it.rect = Rect2(x, y, inner, h)
+				if it.kind == Kind.SEGMENTS:
+					it.parts.clear()
+					var sx := x + inner - seg_w
+					for o in it.options:
+						var w := font.get_string_size(o, HORIZONTAL_ALIGNMENT_LEFT, -1, int(13.0 * u)).x + 20.0 * u
+						it.parts.append(Rect2(sx, y + 2.0 * u, w - 3.0 * u, h - 4.0 * u))
+						sx += w
+				y += h + GAP * u
+			y -= GAP * u
+	var width := maxf(inner + 2.0 * x, 260.0 * u)
+	# The header: Back, on pages other than the first.
+	for it in _items:
+		if it.kind == Kind.BACK:
+			it.rect = Rect2(x, PAD * 0.75 * u, 34.0 * u, HEADER * u)
+	return Vector2(width, y + PAD * u)
+
+
+## How wide a button needs to be for `it`.
+func _chip_width(it: Item) -> float:
+	var u := _u
+	var fs := _label_size()
+	var w := _icon_size() + 10.0 * u + UiFont.weight(UiFont.LABEL).get_string_size(it.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if it.hint != "":
+		w = maxf(w, _icon_size() + 10.0 * u + UiFont.weight(UiFont.SMALL).get_string_size(it.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, int(11.5 * u)).x)
+	if it.more:
+		w += 16.0 * u
+	if it.stars > 0:
+		w += 52.0 * u
+	if it.kind == Kind.TOGGLE:
+		w += 52.0 * u
+	return w + 26.0 * u
+
+
+func _icon_size() -> float:
+	return (30.0 if _page == Page.MAIN else (32.0 if _page == Page.FEED else 24.0)) * _u
+
+
+func _label_size() -> int:
+	return int((16.0 if _page == Page.MAIN else (15.0 if _page == Page.FEED else 14.0)) * _u)
+
+
+## Puts the bubble over the slime's head, leaning to the side with more
+## room, and keeps it on screen. A new page keeps its bottom where it was.
+func _place(size: Vector2, fresh: bool) -> void:
+	var world := _slime.world
+	var head := _slime.top()
+	var m := MARGIN * _u
+	if fresh:
+		_side = 1.0 if world.end.x - head.x > head.x - world.position.x else -1.0
+	var bottom := head.y - 46.0 * _u
+	var x := head.x - 70.0 * _u if _side > 0.0 else head.x + 70.0 * _u - size.x
+	var box := Rect2(Vector2(x, bottom - size.y), size)
+	var lo := world.position + Vector2(m, m + BULGE * _u)
+	var hi := world.end - size - Vector2(m, m)
+	box.position = box.position.clamp(lo, hi.max(lo))
+	_box = box
+
+
+## The pictures of the hats: on little heads in the slime's colour.
+func _show_hats() -> void:
+	var spots: Array[Rect2] = []
+	var designs: Array[HatDesign] = []
+	for it in _items:
+		if it.kind == Kind.HAT:
+			var r := it.rect
+			spots.append(Rect2(r.position - _hat_grid.position + Vector2(3.0, 3.0) * _u, Vector2(r.size.x - 6.0 * _u, r.size.y - 22.0 * _u)))
+			designs.append(_hats[spots.size() - 1])
+	_showcase.show_hats(designs, spots, Vector2i(_hat_grid.size.ceil()), _slime.body_color(), clampf(1.2 * _u, 1.0, 3.0))
+	_showcase.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+
+# ---------------------------------------------------------------- Pointing
+
+
+## [the item at window point `p` or null, which of its options or -1].
+func _item_at(p: Vector2) -> Array:
+	var q := p - _box.position
+	for it in _items:
+		var r := it.rect
+		if it.kind == Kind.SEGMENTS:
+			for i in it.parts.size():
+				if it.parts[i].grow(2.0 * _u).has_point(q):
+					return [it, i]
+			continue
+		if r.has_point(q):
+			return [it, -1]
+	return [null, -1]
+
+
+func _inside(p: Vector2) -> bool:
+	return Geometry2D.is_point_in_polygon(p, _outline(_box.grow(OUTLINE * _u)))
+
+
+func _set_hover(it: Item, part: int) -> void:
+	if it == _hover and part == _hover_part:
+		return
+	_hover = it
+	_hover_part = part
+	if it != null and not it.off:
+		hover_changed.emit(it.react, _box.position + it.rect.get_center())
+	else:
+		hover_changed.emit(&"", Vector2.INF)
+
+
+# ---------------------------------------------------------------- Drawing
+
+
+## The bubble's outline round body `b`: a rounded box whose top rises in
+## one gentle dome, like a slime.
+func _outline(b: Rect2) -> PackedVector2Array:
+	var r := minf(RADIUS * _u, minf(b.size.x, b.size.y) * 0.5)
+	var bulge := minf(BULGE * _u, b.size.x * 0.12)
+	var pts := PackedVector2Array()
+	var x0 := b.position.x
+	var y0 := b.position.y
+	var x1 := b.end.x
+	var y1 := b.end.y
+	var span := x1 - x0 - 2.0 * r
+	for i in 25:
+		var t := i / 24.0
+		pts.append(Vector2(x0 + r + span * t, y0 - bulge * pow(sin(PI * t), 1.5)))
+	for corner: Array in [[Vector2(x1 - r, y0 + r), -PI * 0.5], [Vector2(x1 - r, y1 - r), 0.0], [Vector2(x0 + r, y1 - r), PI * 0.5], [Vector2(x0 + r, y0 + r), PI]]:
+		for i in 7:
+			var a: float = corner[1] + PI * 0.5 * i / 6.0
+			if corner[1] == -PI * 0.5 and i == 0:
+				continue  # The dome's last point.
+			pts.append(corner[0] + Vector2(cos(a), sin(a)) * r)
+	return pts
+
+
+func _draw() -> void:
+	if not visible:
+		return
+	var u := _u
+	var p := _palette
+	var accent := _slime.body_color()
+	var edge := p.edge(accent)
+	var head := _slime.top()
+	var b := _shown
+	# Pops out of the trailing bubbles, with a little overshoot.
+	var t := clampf(_pop, 0.0, 1.0)
+	var grow := 1.0 + 2.7 * pow(t - 1.0, 3) + 1.7 * pow(t - 1.0, 2) if not _closing else 0.85 + 0.15 * t
+	var alpha := clampf(t * 2.5, 0.0, 1.0)
+	var near := clampf(head.x + _side * 34.0 * u, b.position.x + 34.0 * u, b.end.x - 34.0 * u)
+	var anchor := Vector2(near, b.end.y)
+	# The little bubbles trailing down to its head.
+	var to := head + Vector2(_side * 8.0 * u, -8.0 * u)
+	if to.y > b.end.y + 14.0 * u:
+		for i in 2:
+			var c := anchor.lerp(to, 0.38 + i * 0.36)
+			var r := (7.0 - i * 2.8) * u * clampf(t * 3.0 - i * 0.5, 0.0, 1.0)
+			draw_circle(c, r + OUTLINE * u * 0.8, Color(edge, alpha))
+			draw_circle(c, r, Color(p.paper, alpha))
+	draw_set_transform(anchor - anchor * grow, 0.0, Vector2(grow, grow))
+	var shape := _outline(b)
+	# A soft shadow, and a jelly-thick edge underneath.
+	var drop := shape.duplicate()
+	for i in drop.size():
+		drop[i] += Vector2(0, 9.0 * u)
+	draw_colored_polygon(drop, Color(0, 0, 0, (0.08 if not p.dark else 0.2) * alpha))
+	for i in drop.size():
+		drop[i] += Vector2(0, -4.5 * u)
+	draw_colored_polygon(drop, Color(edge, 0.55 * alpha))
+	draw_colored_polygon(shape, Color(p.paper, alpha))
+	var ring := shape.duplicate()
+	ring.append(shape[0])
+	draw_polyline(ring, Color(edge, alpha), OUTLINE * u, true)
+	_draw_face(b, edge, alpha)
+	var fade := alpha * (0.35 + 0.65 * _swap)
+	_draw_contents(b.position + (b.size - _box.size) * 0.5 * Vector2(1, 0), accent, edge, fade)
+	draw_set_transform(Vector2.ZERO)
+
+
+## A faint face in the dome, looking toward the pointer, blinking now and then.
+func _draw_face(b: Rect2, edge: Color, alpha: float) -> void:
+	var u := _u
+	var bulge := minf(BULGE * u, b.size.x * 0.12)
+	var c := Vector2(b.get_center().x, b.position.y - bulge * 0.36)
+	var look := (_pointer - c).limit_length(300.0 * u) / (300.0 * u) if _pointer.x > -9999.0 else Vector2.ZERO
+	var grey := Color(_palette.ink, (0.24 if not _palette.dark else 0.3) * alpha)
+	var open := 1.0 if _blink > 0.0 else 0.15
+	for side: float in [-1.0, 1.0]:
+		var e := c + Vector2(side * 19.0 * u, -3.0 * u) + look * Vector2(3.0, 2.0) * u
+		draw_colored_polygon(Shapes.ellipse(e, 4.2 * u, 6.0 * u * open, 0.0, 16), grey)
+	var m := c + Vector2(0, 7.0 * u) + look * Vector2(2.0, 1.0) * u
+	draw_arc(m + Vector2(0, -4.0 * u), 5.2 * u, 0.45, PI - 0.45, 10, grey, 2.4 * u, true)
+
+
+func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
+	var u := _u
+	var p := _palette
+	var ink := Color(p.ink, a)
+	# The heading.
+	var title_x := o.x + PAD * u
+	for it in _items:
+		if it.kind == Kind.BACK:
+			_draw_chip(o, it, accent, a)
+			var ic := MenuIcons.texture("back", int(16.0 * u), p.ink)
+			var r := it.rect
+			draw_texture(ic, o + r.get_center() - ic.get_size() * 0.5 + _lift(it), Color(1, 1, 1, a))
+			title_x = o.x + r.end.x + 10.0 * u
+	var tf := UiFont.weight(UiFont.TITLE)
+	var ts := int(17.0 * u)
+	draw_string(tf, Vector2(title_x, o.y + (PAD * 0.75 + HEADER * 0.5) * u + tf.get_ascent(ts) * 0.36), TITLES[_page], HORIZONTAL_ALIGNMENT_LEFT, -1, ts, ink)
+	if _page == Page.STYLE:
+		var sf := UiFont.weight(UiFont.LABEL)
+		var ss := int(12.0 * u)
+		var first_swatch: Item = null
+		var first_hat: Item = null
+		for it in _items:
+			if it.kind == Kind.SWATCH and first_swatch == null:
+				first_swatch = it
+			if it.kind == Kind.HAT and first_hat == null:
+				first_hat = it
+		draw_string(sf, o + Vector2(PAD * u, first_swatch.rect.position.y - 5.0 * u), "Colour", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
+		draw_string(sf, o + Vector2(PAD * u, first_hat.rect.position.y - 5.0 * u), "Hats", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
+	for it in _items:
+		match it.kind:
+			Kind.CHIP:
+				_draw_chip(o, it, accent, a)
+				_draw_chip_text(o, it, a)
+			Kind.TOGGLE:
+				_draw_chip(o, it, accent, a)
+				_draw_chip_text(o, it, a)
+				_draw_switch(o, it, accent, edge, a)
+			Kind.SWATCH:
+				_draw_swatch(o, it, edge, a)
+			Kind.HAT:
+				_draw_chip(o, it, accent, a)
+			Kind.SEGMENTS:
+				_draw_segments(o, it, accent, a)
+	if _page == Page.STYLE:
+		draw_texture_rect(_showcase.get_texture(), Rect2(o + _hat_grid.position, _hat_grid.size), false, Color(1, 1, 1, a))
+		var lf := UiFont.weight(UiFont.LABEL)
+		for it in _items:
+			if it.kind == Kind.HAT:
+				var r := it.rect
+				var l := _lift(it)
+				draw_string(lf, o + l + Vector2(r.position.x, r.end.y - 7.0 * u), it.label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(10.5 * u), Color(ink, a))
+				if it.on:
+					_draw_tick(o + l + r.position + Vector2(r.size.x - 9.0 * u, 9.0 * u), accent, a)
+
+
+## How far a button is raised: pointed at, it lifts; pressed, it goes down.
+func _lift(it: Item) -> Vector2:
+	if it.off:
+		return Vector2.ZERO
+	if it == _pressed and it == _hover:
+		return Vector2(0, 2.0 * _u)
+	if it == _hover and it.kind != Kind.SEGMENTS:
+		return Vector2(0, -2.0 * _u)
+	return Vector2.ZERO
+
+
+## A chunky button: a rounded box on a thicker bottom edge.
+func _draw_chip(o: Vector2, it: Item, accent: Color, a: float) -> void:
+	var u := _u
+	var p := _palette
+	var hot := it == _hover and not it.off
+	var lit := hot or (it.on and it.kind == Kind.HAT)
+	var r := Rect2(o + it.rect.position + _lift(it), it.rect.size)
+	var bg := (Color.WHITE if not p.dark else p.paper.lightened(0.08))
+	var line := p.rule
+	if lit:
+		bg = accent.lerp(bg, 0.72 if not p.dark else 0.6)
+		line = accent if not p.dark else accent.lightened(0.1)
+	if it.act == &"quit" and hot:
+		bg = Color(1.0, 0.55, 0.55).lerp(Color.WHITE if not p.dark else p.paper, 0.6)
+		line = Color(0.92, 0.45, 0.45)
+	var depth := (2.0 if it == _pressed and hot else (5.0 if hot else 3.0)) * u
+	_rounded(Rect2(r.position + Vector2(0, depth), r.size), 13.0 * u, Color(line.darkened(0.12 if lit else 0.0), a * (0.5 if it.off else 1.0)))
+	_rounded(r, 13.0 * u, Color(bg, a * (0.5 if it.off else 1.0)), Color(line, a * (0.5 if it.off else 1.0)), 2.5 * u)
+
+
+func _draw_chip_text(o: Vector2, it: Item, a: float) -> void:
+	var u := _u
+	var r := Rect2(o + it.rect.position + _lift(it), it.rect.size)
+	var fade := a * (0.45 if it.off else 1.0)
+	var ink := Color(_palette.ink, fade)
+	var x := r.position.x + 11.0 * u
+	var cy := r.get_center().y
+	if it.icon != "":
+		var size := _icon_size() if it.kind != Kind.TOGGLE and _page != Page.SETTINGS else 24.0 * u
+		var ic := MenuIcons.texture(it.icon, int(size))
+		draw_texture(ic, Vector2(x, cy - ic.get_size().y * 0.5), Color(1, 1, 1, fade))
+		x += ic.get_size().x + 9.0 * u
+	var font := UiFont.weight(UiFont.LABEL)
+	var fs := _label_size()
+	if it.hint != "":
+		draw_string(font, Vector2(x, cy - 1.0 * u), it.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+		draw_string(UiFont.weight(UiFont.SMALL), Vector2(x, cy + 13.0 * u), it.hint, HORIZONTAL_ALIGNMENT_LEFT, -1, int(11.5 * u), Color(ink, fade * 0.65))
+	else:
+		draw_string(font, Vector2(x, cy + font.get_ascent(fs) * 0.36), it.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+	var right := r.end.x - 12.0 * u
+	if it.more:
+		var c := Vector2(right - 3.0 * u, cy)
+		draw_polyline(PackedVector2Array([c + Vector2(-3.5, -5.0) * u, c, c + Vector2(-3.5, 5.0) * u]), Color(ink, fade * 0.5), 2.4 * u, true)
+	if it.stars > 0:
+		for i in SlimeSkills.STARS:
+			var sc := Vector2(right - (SlimeSkills.STARS - 1 - i) * 9.5 * u - 4.0 * u, cy)
+			var gold := Color(1.0, 0.76, 0.2, fade) if i < it.stars else Color(_palette.track, _palette.track.a * fade * 1.5)
+			draw_colored_polygon(Shapes.star(sc, 5.0 * u, 2.2 * u, 5), gold)
+
+
+func _draw_switch(o: Vector2, it: Item, accent: Color, edge: Color, a: float) -> void:
+	var u := _u
+	var r := Rect2(o + it.rect.position + _lift(it), it.rect.size)
+	var track := Rect2(Vector2(r.end.x - 52.0 * u, r.get_center().y - 11.0 * u), Vector2(40.0, 22.0) * u)
+	_rounded(track, 11.0 * u, Color(accent if it.on else _palette.track, a), Color(edge if it.on else _palette.rule, a), 2.0 * u)
+	var knob := Vector2(track.end.x - 11.0 * u if it.on else track.position.x + 11.0 * u, track.get_center().y)
+	draw_circle(knob, 7.5 * u, Color(Color.WHITE, a))
+
+
+## A colour to choose: a round blob of it (a rainbow for Rainbow), ringed
+## when it's the one it has on.
+func _draw_swatch(o: Vector2, it: Item, edge: Color, a: float) -> void:
+	var u := _u
+	var r := Rect2(o + it.rect.position + _lift(it), it.rect.size)
+	var c := r.get_center()
+	var rad := r.size.x * 0.5
+	if it.on or it == _hover:
+		draw_circle(c, rad + 4.5 * u, Color(edge if it.on else _palette.rule, a))
+		draw_circle(c, rad + 2.5 * u, Color(_palette.paper, a))
+	if it.arg == Slime.RAINBOW:
+		for i in 6:
+			var hue := Color.from_hsv(i / 6.0, 0.55, 1.0)
+			draw_colored_polygon(_wedge(c, rad, TAU * i / 6.0 - PI * 0.5, TAU * (i + 1) / 6.0 - PI * 0.5), Color(hue, a))
+	else:
+		draw_circle(c, rad, Color(it.color, a))
+	draw_arc(c, rad, 0.0, TAU, 28, Color(it.color.darkened(0.45), a), 2.0 * u, true)
+	draw_arc(c + Vector2(-2.5, -2.5) * u, rad * 0.55, PI * 1.05, PI * 1.45, 6, Color(1, 1, 1, 0.8 * a), 2.2 * u, true)
+	if it == _hover:
+		var f := UiFont.weight(UiFont.LABEL)
+		var fs := int(11.0 * u)
+		var w := f.get_string_size(it.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_string(f, Vector2(c.x - w * 0.5, r.end.y + 13.0 * u), it.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(_palette.ink, a * 0.8))
+
+
+func _wedge(c: Vector2, r: float, from: float, to: float) -> PackedVector2Array:
+	var pts := PackedVector2Array([c])
+	for i in 7:
+		var ang := lerpf(from, to, i / 6.0)
+		pts.append(c + Vector2(cos(ang), sin(ang)) * r)
+	return pts
+
+
+## A label on the left, and a row of options to pick one of.
+func _draw_segments(o: Vector2, it: Item, accent: Color, a: float) -> void:
+	var u := _u
+	var p := _palette
+	var r := Rect2(o + it.rect.position, it.rect.size)
+	var ink := Color(p.ink, a)
+	var ic := MenuIcons.texture(it.icon, int(22.0 * u))
+	draw_texture(ic, Vector2(r.position.x + 2.0 * u, r.get_center().y - ic.get_size().y * 0.5), Color(1, 1, 1, a))
+	var font := UiFont.weight(UiFont.LABEL)
+	var fs := int(14.0 * u)
+	draw_string(font, Vector2(r.position.x + 30.0 * u, r.get_center().y + font.get_ascent(fs) * 0.36), it.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, ink)
+	var whole := it.parts[0].merge(it.parts[-1])
+	_rounded(Rect2(o + whole.position + Vector2(0, 2.0 * u), whole.size), 11.0 * u, Color(p.rule, a))
+	_rounded(Rect2(o + whole.position, whole.size), 11.0 * u, Color(Color.WHITE if not p.dark else p.paper.lightened(0.08), a), Color(p.rule, a), 2.0 * u)
+	var sf := int(13.0 * u)
+	for i in it.parts.size():
+		var pr := Rect2(o + it.parts[i].position, it.parts[i].size)
+		var chosen := i == int(it.arg)
+		var hot := it == _hover and i == _hover_part
+		if chosen:
+			_rounded(pr.grow(-2.0 * u), 9.0 * u, Color(accent, a))
+		elif hot:
+			_rounded(pr.grow(-2.0 * u), 9.0 * u, Color(accent, 0.25 * a))
+		var col := Color(Color.WHITE, a) if chosen and not p.dark else ink
+		if chosen and p.dark:
+			col = Color(p.paper, a)
+		draw_string(font, Vector2(pr.position.x, pr.get_center().y + font.get_ascent(sf) * 0.36), it.options[i], HORIZONTAL_ALIGNMENT_CENTER, pr.size.x, sf, col)
+
+
+func _draw_tick(c: Vector2, accent: Color, a: float) -> void:
+	var u := _u
+	draw_circle(c, 7.0 * u, Color(accent.darkened(0.2), a))
+	draw_polyline(PackedVector2Array([c + Vector2(-3.2, 0.2) * u, c + Vector2(-0.8, 2.6) * u, c + Vector2(3.4, -2.4) * u]), Color(Color.WHITE, a), 1.9 * u, true)
+
+
+func _rounded(r: Rect2, radius: float, fill: Color, line := Color.TRANSPARENT, width := 0.0) -> void:
+	_box_style.bg_color = fill
+	_box_style.set_corner_radius_all(int(radius))
+	_box_style.border_color = line
+	_box_style.set_border_width_all(int(round(width)) if line.a > 0.0 else 0)
+	_box_style.anti_aliasing = true
+	_box_style.draw(get_canvas_item(), r)

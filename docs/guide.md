@@ -14,7 +14,19 @@ Everything your slime can do, and how to look after it. For the short version, s
 | **Drag a toy** | Pick it up and throw it: the ball, the stick, a paper plane, a block, the rain cloud, the kite or a slimeling. The slime watches you hold it, then comes to play |
 | **Click treasure** | Collects it |
 | **Click the chalk** | It sticks to your cursor. Hold the button down to draw along the floor; right-click or shake the cursor to put it down |
-| **Right-click** it | The menu: Feed, Play, Pet, Nap, Color, Hat Shop, Size, Theme, Quality, Always on top, Move to next screen, Quit |
+| **Right-click** it | Its menu (below) |
+
+## The menu
+
+Right-click the slime and its menu pops up over its head as a thought bubble, shaped like a slime itself, with a faint face in its top that blinks and looks at your cursor. It shows one page at a time, with big buttons:
+
+- **What shall we do?** *Feed ▸*, *Play ▸*, *Pet*, *Nap* (*Wake up* while it's asleep), *Style ▸* and *Settings ▸*.
+- **Snack time!** Every snack, with what it does.
+- **Let's play…** Every game. The stars it has earned at a game with practice show beside it.
+- **Looking good!** Its colours and hats. Click one and it puts it on straight away, so you can try a few before closing the menu.
+- **Settings:** *Size*, *Theme* and *Quality* (pick one of each), *Always on top*, *Move to next screen* and *Quit*. A browser has no window to keep on top or move, so there it's just the first three.
+
+The slime watches what you point at and reacts: it licks its lips at a snack, beams at a game, a colour, a hat or *Pet*, and yawns at *Nap*. The arrow at the top left of a page (or Backspace) goes back. Click anywhere outside the menu, right-click or press Escape to close it. Next time it opens on the page you used last.
 
 ## Snacks
 
@@ -31,7 +43,7 @@ When it's stuffed it turns down apples and cookies, but there's always room for 
 
 ## Hats
 
-*Hat Shop…* opens a little shop window with every hat on a turning slime head. Click one and the slime puts it on (click *No Hat* to take it off). It keeps wearing it between runs. The hats are 3D, like the slime, and sit on its head as it's drawn, so they ride every squash, tilt and turn. A hat stays put on the head, only rocking a few degrees when the slime is jerked about. Its floppy bits have a life of their own: witch brims flap up and down, the tip of a witch's crown sways, leaves droop and pom-poms bounce, all swinging back slowly, at about the slime's own wobble.
+*Style ▸* in the menu shows every hat on a little turning slime head in its own colour. Click one and the slime puts it on (click *No hat* to take it off). It keeps wearing it between runs. The hats are 3D, like the slime, and sit on its head as it's drawn, so they ride every squash, tilt and turn. A hat stays put on the head, only rocking a few degrees when the slime is jerked about. Its floppy bits have a life of their own: witch brims flap up and down, the tip of a witch's crown sways, leaves droop and pom-poms bounce, all swinging back slowly, at about the slime's own wobble.
 
 - 🤠 **Cowboy Hat:** stiff felt, with a wide brim curled up at the sides.
 - 🎩 **Top Hat:** stiff, tall and dapper.
