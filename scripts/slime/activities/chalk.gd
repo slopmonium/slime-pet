@@ -265,7 +265,7 @@ func _hold() -> void:
 	if _chalk.held:
 		return
 	_chalk.arm = func() -> Array:
-		return [_shoulder(), s.body_color(), 5.5 * s.body.px]
+		return [_shoulder(), s.body_color(), 5.5 * s.body.px, s.body.rect]
 
 
 ## Where its arm comes out: its side, facing what it's drawing.
