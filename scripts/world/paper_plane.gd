@@ -4,6 +4,10 @@ extends Toy
 ## upward, so a gentle throw sails down in long swoops, and a hard one pulls
 ## up into a loop-the-loop before it settles into a glide. It skids to a stop
 ## on the floor. The slime can carry it on its head and catch it.
+##
+## With 3D extras on (`Toy.in_3d`) it's a folded paper dart in 3D
+## (paper_plane_model.gd); off, a flat drawing. Its whoosh is drawn flat
+## either way.
 
 const LENGTH := 44.0
 const GRAVITY := 800.0
@@ -21,6 +25,7 @@ var _ang := 0.0  # Which way the nose points (radians).
 var _rest := false
 var _trail: Array[Vector2] = []
 var _trail_t := 0.0
+var _model: PaperPlaneModel = null  # The 3D plane (null: drawn flat).
 
 
 func _init() -> void:
@@ -52,6 +57,22 @@ func launch(v: Vector2) -> void:
 	if absf(v.x) > 1.0:
 		facing = signf(v.x)
 	_rest = false
+
+
+func _process(delta: float) -> void:
+	super(delta)
+	if in_3d != (_model != null):
+		if _model != null:
+			_model.queue_free()
+			_model = null
+		else:
+			_model = PaperPlaneModel.new()
+			_model.z_index = 0  # In among the other toys, like the flat one.
+			add_child(_model)
+	if _model != null:
+		var a := alpha()
+		_model.modulate = Color(a, a, a, a)  # The stage's picture is premultiplied.
+		_model.show_plane(position, _ang, facing, _length(), maxf(1.0, 1.4 * ui), is_flying(), minf(delta, 0.05))
 
 
 func tick(delta: float) -> void:
@@ -156,8 +177,9 @@ func _draw() -> void:
 	for i in range(1, _trail.size()):
 		var k := 1.0 - float(i) / _trail.size()
 		draw_line(_trail[i - 1] - position, _trail[i] - position, Color(0.6, 0.66, 0.82, 0.5 * k * a), 2.0 * ui * k, true)
-	var pop := minf(_age * 5.0, 1.0)
-	var l := LENGTH * ui * (0.3 + 0.7 * pop + sin(pop * PI) * 0.15)
+	if _model != null:
+		return  # The 3D one.
+	var l := _length()
 	# Drawn nose to the right, wing on top and the folded keel underneath;
 	# mirrored when it faces left, so the keel stays on the side away from
 	# its lift (underneath, unless it's upside down in a loop).
@@ -176,3 +198,9 @@ func _draw() -> void:
 	draw_line(nose, Vector2(tail + l * 0.12, l * 0.02), Color(line, 0.5 * a), w * 0.8, true)
 	draw_line(Vector2(tail + l * 0.2, -l * 0.18), Vector2(tail + l * 0.36, -l * 0.2), Color(1.0, 0.45, 0.5, 0.9 * a), w * 1.6, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## How long it is, in pixels: it pops in small, overshoots and settles.
+func _length() -> float:
+	var pop := minf(_age * 5.0, 1.0)
+	return LENGTH * ui * (0.3 + 0.7 * pop + sin(pop * PI) * 0.15)

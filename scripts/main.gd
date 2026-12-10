@@ -261,7 +261,7 @@ func _apply_quality() -> void:
 	var q := RenderQuality.preset(settings.quality)
 	slime.quality = q
 	pacer.quality = q
-	Slimeling.in_3d = settings.extras_3d
+	Toy.in_3d = settings.extras_3d
 
 
 func _toggle_extras_3d() -> void:

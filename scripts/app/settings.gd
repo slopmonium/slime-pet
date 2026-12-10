@@ -19,7 +19,8 @@ var screen_origin: Variant = null  # Vector2i, or null.
 var look := Look.SYSTEM
 var quality := RenderQuality.DEFAULT
 ## 3D extras: the slimelings are little 3D jellies like the slime itself
-## (world/slimeling.gd), not flat drawings.
+## (world/slimeling.gd) and the paper plane is folded paper in 3D, not flat
+## drawings.
 var extras_3d := true
 
 

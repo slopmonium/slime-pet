@@ -141,6 +141,12 @@ func _make_skin() -> SubViewport:
 	return vp
 
 
+## Leaves the belly skin empty and stops redrawing it (a slimeling has
+## nothing in its belly), which saves an off-screen pass every frame.
+func no_belly() -> void:
+	_belly_skin.render_target_update_mode = SubViewport.UPDATE_ONCE
+
+
 ## Shows the body as it is now, in `color`, with its shadow on the floor
 ## (darker the closer it is).
 func show_body(body: SlimeBody, color: Color) -> void:

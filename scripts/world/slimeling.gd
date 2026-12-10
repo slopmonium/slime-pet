@@ -5,15 +5,12 @@ extends Toy
 ## bit dizzy). After a while it hops home and merges back in (Toy.happened
 ## "merge"). It never just fades away: tidied away, it heads home too.
 ##
-## With 3D extras on (the setting, `in_3d`) it's a little jelly in 3D with a
+## With 3D extras on (the setting, `Toy.in_3d`) it's a little jelly in 3D with a
 ## soft body just like the big slime's (slime/body.gd), drawn the same way
 ## (slime/slime_view.gd): it squashes when it lands, wobbles when it bumps
 ## into things and dangles when you pick it up, all out of the simulation.
 ## Off, it's a flat drawing with a simple squash spring. It switches over
 ## when the setting changes.
-
-## 3D extras: slimelings are 3D jellies (set from the settings by main.gd).
-static var in_3d := true
 
 const RADIUS := 15.0
 const GRAVITY := 1900.0
@@ -249,6 +246,7 @@ func _go_3d(on: bool) -> void:
 	add_child(_view)
 	_view.setup(b.soft)
 	_view.face_canvas.draw.connect(_draw_face_skin)
+	_view.no_belly()
 	_from_jelly()
 
 

@@ -26,6 +26,10 @@ signal happened(what: StringName, at: Vector2, amount: float)
 const FADE_TIME := 1.2
 
 ## Which kind of toy (the name of the activity that plays with it).
+## 3D extras (the setting, set by main.gd): toys that have a 3D look use it
+## (the slimelings, the paper plane); off, they're flat drawings.
+static var in_3d := true
+
 var kind := ""
 ## The game it belongs to, when that isn't the one playing with its kind (a
 ## bunny out of the magic hat belongs to the magic show).

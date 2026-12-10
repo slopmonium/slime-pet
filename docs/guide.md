@@ -81,7 +81,7 @@ Now and then the slime brings out a toy and plays with it. Every toy is yours to
 | --- | --- |
 | ⚽ **Ball** | It pops a beach ball out of the top of its head, then hops after it, bounces it off its head and kicks it around. Throw it at the slime and it bounces off the jelly |
 | 🪵 **Fetch** | It brings you a stick, right up to your cursor, and waits for you to take it. Throw it and it dashes after it, catching it in the air if it can, and brings it back. Leave it waiting and it drops the stick and wanders off |
-| ✈️ **Paper plane** | It folds a plane and throws it. The plane glides and swoops, and a hard throw loops the loop. It fetches it and throws it again. Throw it back yourself and it jumps to catch it |
+| ✈️ **Paper plane** | It folds a plane and throws it. The plane glides and swoops, and a hard throw loops the loop. It fetches it and throws it again. Throw it back yourself and it jumps to catch it. With *3D extras* on it's a folded paper dart in 3D, which rolls over onto its other side when it turns round |
 | 🧱 **Block tower** | It tips out a pile of wooden blocks, then carries them over one at a time on its head and stacks them into a wobbly tower (leaping right over it for a block on the other side). Pull a block out of the middle or knock the lot over, and they tumble with real physics. Then it either proudly builds it up again or sulks for a bit |
 | 🌧️ **Rain cloud** | It puffs out a sleepy little rain cloud. Rain on the slime gives it a shower (then it hops out and shakes itself off); rain on the floor makes puddles it splashes in. Drag the cloud around and the slime follows it |
 | 🪁 **Kite** | It flies a kite on a string, tugged about by a gusty breeze. Grab the kite and pull, and the slime is dragged along holding on, even off its feet |
@@ -122,7 +122,7 @@ Fullness lasts about 3 hours and energy about 40 minutes awake. When energy runs
 | Medium (default) | Smooth (2×) | Full | 60 | 30 |
 | Low | Smooth (2×) | A quarter of the points | 30 | 20 |
 
-*3D extras* (on by default) draws the slimelings in 3D with their own soft bodies, like the slime. Each one costs a little: its physics, and a small 3D stage of its own. Turn it off for flat, drawn slimelings (they switch over straight away).
+*3D extras* (on by default) draws the slimelings in 3D with their own soft bodies, like the slime, and the paper plane as folded paper in 3D. They're drawn the same thrifty way as the slime: each on a small 3D stage of its own, just big enough for it, not over the whole screen. Still, each costs a little: a slimeling's physics and its stage, the plane's stage. Turn it off for flat drawings (they switch over straight away).
 
 ## The web version
 
