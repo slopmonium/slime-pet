@@ -282,6 +282,7 @@ func _connect_menu() -> void:
 	menu.quit_chosen.connect(quit)
 	menu.used.connect(_on_menu_used)
 	menu.hover_changed.connect(slime.menu_hover)
+	menu.back_chosen.connect(slime.shake_head)
 
 
 ## You picked up the chalk: the first couple of times, the slime explains.

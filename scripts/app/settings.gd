@@ -18,7 +18,6 @@ var screen_index := -1  # -1 = the screen the window opened on.
 var screen_origin: Variant = null  # Vector2i, or null.
 var look := Look.SYSTEM
 var quality := RenderQuality.DEFAULT
-var menu_page := 0  # The menu's page you were on last (SlimeMenu.Page).
 
 
 func size_mult() -> float:

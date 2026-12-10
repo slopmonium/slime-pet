@@ -20,13 +20,13 @@ Everything your slime can do, and how to look after it. For the short version, s
 
 Right-click the slime and its menu pops up over its head as a thought bubble, shaped like a slime itself, with a faint face in its top that blinks and looks at your cursor. It shows one page at a time, with big buttons:
 
-- **What shall we do?** *Feed ▸*, *Play ▸*, *Pet*, *Nap* (*Wake up* while it's asleep), *Style ▸* and *Settings ▸*.
+- **What shall we do?** Its stats at the top (its mood, how happy, full and lively it is, and the treasure you've found), then *Feed ▸*, *Play ▸*, *Pet*, *Nap* (*Wake up* while it's asleep), *Style ▸* and *Settings ▸*.
 - **Snack time!** Every snack, with what it does.
 - **Let's play…** Every game. The stars it has earned at a game with practice show beside it.
 - **Looking good!** Its colours and hats. Click one and it puts it on straight away, so you can try a few before closing the menu.
 - **Settings:** *Size*, *Theme* and *Quality* (pick one of each), *Always on top*, *Move to next screen* and *Quit*. A browser has no window to keep on top or move, so there it's just the first three.
 
-The slime watches what you point at and reacts: it licks its lips at a snack, beams at a game, a colour, a hat or *Pet*, and yawns at *Nap*. The arrow at the top left of a page (or Backspace) goes back. Click anywhere outside the menu, right-click or press Escape to close it. Next time it opens on the page you used last.
+The slime watches what you point at and reacts: it licks its lips at a snack, beams at a game, a colour, a hat or *Pet*, and yawns at *Nap*. Buttons squash when you press them and spring back when you let go. The arrow at the top left of a page (or Backspace) goes back, and the slime shakes its head: no, no. Click anywhere outside the menu, right-click or press Escape to close it. Open it again within a minute and it's on the page you used last; after that it starts from the first page.
 
 ## Snacks
 

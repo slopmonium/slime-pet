@@ -48,6 +48,8 @@ static func expression(s: Slime) -> String:
 		return "chew"
 	if f.yawn > 0.0:
 		return "yawn"
+	if s.is_shaking_head():
+		return "content"  # Eyes shut, a little smile: "no, no".
 	match s.menu_mood:
 		&"snack":
 			return "yum"

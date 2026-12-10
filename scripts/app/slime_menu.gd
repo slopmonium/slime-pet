@@ -5,14 +5,15 @@ extends Node2D
 ## faint face in it), with little bubbles trailing down to its head. It
 ## shows one page at a time and swaps in place:
 ##
-##   What shall we do?  Feed >, Play >, Pet, Nap (or Wake up), Style >, Settings >
+##   What shall we do?  its stats; Feed >, Play >, Pet, Nap (or Wake up), Style >, Settings >
 ##   Snack time!        the snacks, each with what it does
 ##   Let's play...      the games, with the stars it has earned at each
 ##   Looking good!      its colours and hats (it keeps them on as you try them)
 ##   Settings           size, theme, quality; on top, next screen, quit
 ##
-## It reopens on the page you were on last. Click outside it, right-click or
-## press Escape to close it. It only reports what was picked (signals);
+## Reopened within a minute, it's on the page you were on last; after that,
+## back on the first. Click outside it, right-click or press Escape to close
+## it. A button you click squashes and springs back before it does anything. It only reports what was picked (signals);
 ## main.gd decides what that does. `hover_changed` says what you're pointing
 ## at, so the slime can react.
 ##
@@ -32,13 +33,14 @@ signal quality_chosen(index: int)
 signal on_top_toggled
 signal next_screen_chosen
 signal quit_chosen
+signal back_chosen  # Back to the first page (the slime shakes its head).
 signal used  # After any choice but Quit.
 ## You're pointing at something: what ("snack", "game", "nap", "pet",
 ## "color", "hat", or "" for nothing in particular) and where.
 signal hover_changed(what: StringName, at: Vector2)
 
 enum Page { MAIN, FEED, PLAY, STYLE, SETTINGS }
-enum Kind { CHIP, SWATCH, HAT, SEGMENTS, TOGGLE, BACK }
+enum Kind { CHIP, SWATCH, HAT, SEGMENTS, TOGGLE, BACK, STATS }
 
 const TITLES := ["What shall we do?", "Snack time!", "Let's play…", "Looking good!", "Settings"]
 const FOOD_HINTS: PackedStringArray = ["Filling", "Filling, and happy", "Sugar rush!", "A new colour", "Turns it into a cube"]
@@ -55,6 +57,9 @@ const OUTLINE := 3.0
 const MARGIN := 8.0  # Kept clear round it, on screen.
 const POP_TIME := 0.3
 const CLOSE_TIME := 0.12
+const CLICK_TIME := 0.11  # A clicked button springs back for this long before it acts.
+const STATS_H := 64.0  # The stats panel on the first page.
+const REMEMBER := 60.0  # Seconds closed before it forgets its page.
 
 ## On the desktop (not in a browser): Settings has Always on top, Move to
 ## next screen and Quit.
@@ -78,6 +83,20 @@ var _hover: Item = null
 var _hover_part := -1
 var _pressed: Item = null
 var _pressed_part := -1
+var _press_k := 0.0  # How far the pressed button has squashed, 0-1.
+var _bounce: Item = null  # The button just clicked, springing back.
+var _bounce_t := 1.0  # Seconds since.
+var _pending: Item = null  # What it does once it has sprung back.
+var _pending_part := -1
+var _pending_t := 0.0
+var _last_page := Page.MAIN
+var _closed_for := 999.0  # Seconds since it last closed.
+# How the contents are drawn this frame (_draw()): the bubble's pop, and the
+# contents shrunk to fit the bubble while it changes size.
+var _xf_off := Vector2.ZERO
+var _xf_grow := 1.0
+var _c_origin := Vector2.ZERO
+var _c_scale := 1.0
 var _pointer := Vector2(-99999, -99999)
 var _blink := 3.0
 var _time := 0.0
@@ -125,11 +144,15 @@ func style(palette: UiPalette, ui_scale: float) -> void:
 		_relayout(false)
 
 
-## Opens it over the slime, on the page you were on last.
+## Opens it over the slime: on the page you were on last if it's been closed
+## less than a minute, else on the first.
 func open(screens: int) -> void:
 	_screens = screens
-	_page = _settings.menu_page as Page if _settings.menu_page >= 0 and _settings.menu_page <= Page.SETTINGS else Page.MAIN
+	_page = _last_page if _closed_for < REMEMBER else Page.MAIN
 	_closing = false
+	_pending = null
+	_bounce = null
+	_press_k = 0.0
 	_pop = 0.0
 	_swap = 1.0
 	_hover = null
@@ -158,14 +181,24 @@ func is_busy() -> bool:
 ## none), then it animates.
 func tick(delta: float, pointer: Vector2) -> void:
 	if not visible:
+		_closed_for += delta
 		return
 	_time += delta
 	_pointer = pointer
+	_bounce_t += delta
+	_press_k = move_toward(_press_k, 1.0 if _pressed != null and _pressed == _hover else 0.0, delta / 0.06)
+	if _pending != null and not _closing:
+		_pending_t -= delta
+		if _pending_t <= 0.0:
+			var it := _pending
+			_pending = null
+			_do(it, _pending_part)
 	if _closing:
 		_pop -= delta / CLOSE_TIME
 		if _pop <= 0.0:
 			visible = false
 			_closing = false
+			_closed_for = 0.0
 			_showcase.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			return
 	else:
@@ -191,6 +224,8 @@ func handle(event: InputEvent) -> bool:
 		if _closing:
 			return true
 		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if _pending != null:
+				return true  # Already doing something.
 			var under := _item_at(mb.position)
 			if mb.pressed:
 				if not _inside(mb.position):
@@ -199,8 +234,13 @@ func handle(event: InputEvent) -> bool:
 					_pressed = under[0]
 					_pressed_part = under[1]
 			else:
-				if _pressed != null and under[0] == _pressed and under[1] == _pressed_part:
-					_do(_pressed, _pressed_part)
+				if _pressed != null and under[0] == _pressed and under[1] == _pressed_part and not _pressed.off:
+					# It springs back, then acts.
+					_bounce = _pressed
+					_bounce_t = 0.0
+					_pending = _pressed
+					_pending_part = _pressed_part
+					_pending_t = CLICK_TIME
 				_pressed = null
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			close()
@@ -211,6 +251,7 @@ func handle(event: InputEvent) -> bool:
 			close()
 		elif key.keycode == KEY_BACKSPACE and _page != Page.MAIN:
 			_go(Page.MAIN)
+			back_chosen.emit()
 		return true
 	return event is InputEventScreenTouch or event is InputEventScreenDrag
 
@@ -226,7 +267,7 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 
 func _go(page: Page) -> void:
 	_page = page
-	_settings.menu_page = page
+	_last_page = page
 	_swap = 0.0
 	_pressed = null
 	_relayout(false)
@@ -242,6 +283,7 @@ func _do(it: Item, part: int) -> void:
 			return
 		&"back":
 			_go(Page.MAIN)
+			back_chosen.emit()
 			return
 		&"feed":
 			feed_chosen.emit(it.arg)
@@ -284,6 +326,7 @@ func _build() -> Array[Item]:
 		out.append(_item(Kind.BACK, &"back", null, "back", ""))
 	match _page:
 		Page.MAIN:
+			out.append(_item(Kind.STATS, &"", null, "", ""))
 			out.append(_more("apple", "Feed", Page.FEED, &"snack"))
 			out.append(_more("ball", "Play", Page.PLAY, &"game"))
 			out.append(_item(Kind.CHIP, &"pet", null, "pet", "Pet", &"pet"))
@@ -390,9 +433,17 @@ func _measure() -> Vector2:
 		Page.MAIN, Page.FEED, Page.PLAY:
 			var tall := 48.0 if _page == Page.MAIN else (50.0 if _page == Page.FEED else 34.0)
 			var col := 0.0
+			var stats: Item = null
 			for it in list:
-				col = maxf(col, _chip_width(it))
+				if it.kind == Kind.STATS:
+					stats = it
+				else:
+					col = maxf(col, _chip_width(it))
 			col = maxf(col, (300.0 * u - 2.0 * x - GAP * u) * 0.5)
+			if stats != null:
+				list.erase(stats)
+				stats.rect = Rect2(x, y, col * 2.0 + GAP * u, STATS_H * u)
+				y += (STATS_H + GAP) * u
 			for i in list.size():
 				var c := i % 2
 				var r := i / 2
@@ -520,6 +571,8 @@ func _show_hats() -> void:
 func _item_at(p: Vector2) -> Array:
 	var q := p - _box.position
 	for it in _items:
+		if it.kind == Kind.STATS:
+			continue
 		var r := it.rect
 		if it.kind == Kind.SEGMENTS:
 			for i in it.parts.size():
@@ -595,7 +648,9 @@ func _draw() -> void:
 			var r := (7.0 - i * 2.8) * u * clampf(t * 3.0 - i * 0.5, 0.0, 1.0)
 			draw_circle(c, r + OUTLINE * u * 0.8, Color(edge, alpha))
 			draw_circle(c, r, Color(p.paper, alpha))
-	draw_set_transform(anchor - anchor * grow, 0.0, Vector2(grow, grow))
+	_xf_off = anchor - anchor * grow
+	_xf_grow = grow
+	draw_set_transform(_xf_off, 0.0, Vector2(grow, grow))
 	var shape := _outline(b)
 	# A soft shadow, and a jelly-thick edge underneath.
 	var drop := shape.duplicate()
@@ -611,8 +666,39 @@ func _draw() -> void:
 	draw_polyline(ring, Color(edge, alpha), OUTLINE * u, true)
 	_draw_face(b, edge, alpha)
 	var fade := alpha * (0.35 + 0.65 * _swap)
-	_draw_contents(b.position + (b.size - _box.size) * 0.5 * Vector2(1, 0), accent, edge, fade)
+	# While the bubble eases to a new size, the contents shrink with it, so
+	# they never stick out.
+	_c_scale = 1.0
+	if _box.size.x > 0.0 and _box.size.y > 0.0:
+		_c_scale = clampf(minf(b.size.x / _box.size.x, b.size.y / _box.size.y), 0.05, 1.0)
+	_c_origin = Vector2(b.position.x + (b.size.x - _box.size.x * _c_scale) * 0.5, b.position.y)
+	_contents_xf()
+	_draw_contents(Vector2.ZERO, accent, edge, fade)
 	draw_set_transform(Vector2.ZERO)
+
+
+## Draws in the contents' own coordinates (the body's top left at 0, 0).
+func _contents_xf() -> void:
+	draw_set_transform(_xf_off + _xf_grow * _c_origin, 0.0, Vector2.ONE * _xf_grow * _c_scale)
+
+
+## The same, with button `it` squashed or springing back round its middle.
+func _item_xf(it: Item) -> void:
+	var s := _item_scale(it)
+	var c := it.rect.get_center()
+	draw_set_transform(_xf_off + _xf_grow * (_c_origin + _c_scale * c * (1.0 - s)), 0.0, Vector2.ONE * _xf_grow * _c_scale * s)
+
+
+## How big button `it` is drawn: squashed while pressed, springing back
+## (with a little overshoot) once clicked.
+func _item_scale(it: Item) -> float:
+	if it.kind == Kind.SEGMENTS or it.kind == Kind.STATS:
+		return 1.0
+	if it == _bounce and _bounce_t < 0.5:
+		return 1.0 - 0.07 * exp(-9.0 * _bounce_t) * cos(26.0 * _bounce_t)
+	if it == _pressed and it == _hover:
+		return 1.0 - 0.07 * _press_k
+	return 1.0
 
 
 ## A faint face in the dome, looking toward the pointer, blinking now and then.
@@ -638,10 +724,12 @@ func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
 	var title_x := o.x + PAD * u
 	for it in _items:
 		if it.kind == Kind.BACK:
+			_item_xf(it)
 			_draw_chip(o, it, accent, a)
 			var ic := MenuIcons.texture("back", int(16.0 * u), p.ink)
 			var r := it.rect
 			draw_texture(ic, o + r.get_center() - ic.get_size() * 0.5 + _lift(it), Color(1, 1, 1, a))
+			_contents_xf()
 			title_x = o.x + r.end.x + 10.0 * u
 	var tf := UiFont.weight(UiFont.TITLE)
 	var ts := int(17.0 * u)
@@ -659,7 +747,10 @@ func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
 		draw_string(sf, o + Vector2(PAD * u, first_swatch.rect.position.y - 5.0 * u), "Colour", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
 		draw_string(sf, o + Vector2(PAD * u, first_hat.rect.position.y - 5.0 * u), "Hats", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
 	for it in _items:
+		_item_xf(it)
 		match it.kind:
+			Kind.STATS:
+				_draw_stats(o, it, a)
 			Kind.CHIP:
 				_draw_chip(o, it, accent, a)
 				_draw_chip_text(o, it, a)
@@ -673,16 +764,72 @@ func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
 				_draw_chip(o, it, accent, a)
 			Kind.SEGMENTS:
 				_draw_segments(o, it, accent, a)
+	_contents_xf()
 	if _page == Page.STYLE:
-		draw_texture_rect(_showcase.get_texture(), Rect2(o + _hat_grid.position, _hat_grid.size), false, Color(1, 1, 1, a))
+		# Each hat's picture (from the one showcase image), on its tile.
 		var lf := UiFont.weight(UiFont.LABEL)
+		var tex := _showcase.get_texture()
 		for it in _items:
 			if it.kind == Kind.HAT:
+				_item_xf(it)
 				var r := it.rect
 				var l := _lift(it)
+				var src := Rect2(r.position - _hat_grid.position, r.size).intersection(Rect2(Vector2.ZERO, tex.get_size()))
+				draw_texture_rect_region(tex, Rect2(o + l + _hat_grid.position + src.position, src.size), src, Color(1, 1, 1, a))
 				draw_string(lf, o + l + Vector2(r.position.x, r.end.y - 7.0 * u), it.label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(10.5 * u), Color(ink, a))
 				if it.on:
 					_draw_tick(o + l + r.position + Vector2(r.size.x - 9.0 * u, 9.0 * u), accent, a)
+		_contents_xf()
+
+
+## Its stats, on the first page: its mood (and the treasure you've found),
+## then how happy, full and lively it is, as three bars.
+func _draw_stats(o: Vector2, it: Item, a: float) -> void:
+	var u := _u
+	var p := _palette
+	var r := Rect2(o + it.rect.position, it.rect.size)
+	_rounded(r, 14.0 * u, Color(p.track, p.track.a * 0.6 * a))
+	var ink := Color(p.ink, a)
+	var font := UiFont.weight(UiFont.LABEL)
+	var fs := int(15.0 * u)
+	var x := r.position.x + 12.0 * u
+	draw_string(font, Vector2(x, r.position.y + 23.0 * u), _slime.mood(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80.0 * u, fs, ink)
+	var right := r.end.x - 12.0 * u
+	if _slime.treasure > 0:
+		var worth := str(_slime.treasure)
+		var sf := int(13.0 * u)
+		var w := font.get_string_size(worth, HORIZONTAL_ALIGNMENT_LEFT, -1, sf).x
+		draw_string(font, Vector2(right - w, r.position.y + 22.0 * u), worth, HORIZONTAL_ALIGNMENT_LEFT, -1, sf, Color(ink, a * 0.8))
+		# A coin (Treasure.draw_coin() would reset the drawing transform).
+		var cc := Vector2(right - w - 10.0 * u, r.position.y + 17.5 * u)
+		draw_circle(cc, 6.0 * u, Color(0.85, 0.6, 0.1, a))
+		draw_circle(cc, 4.6 * u, Color(1.0, 0.82, 0.3, a))
+		draw_circle(cc + Vector2(-1.5, -1.5) * u, 1.4 * u, Color(1, 1, 1, 0.7 * a))
+	var values := [_slime.needs.happiness, _slime.needs.fullness, _slime.needs.energy]
+	var cols := [Color(1.0, 0.45, 0.62), Color(1.0, 0.62, 0.3), Color(0.45, 0.7, 1.0)]
+	var names := ["Happy", "Full", "Energy"]
+	var w3 := (r.size.x - 24.0 * u - 2.0 * 12.0 * u) / 3.0
+	var cy := r.end.y - 17.0 * u
+	for i in 3:
+		var bx := x + i * (w3 + 12.0 * u)
+		var c := Vector2(bx + 7.0 * u, cy)
+		match i:
+			0:
+				draw_colored_polygon(Shapes.heart(c, 7.0 * u), Color(cols[0], a))
+			1:
+				var ic := MenuIcons.texture("apple", int(16.0 * u))
+				draw_texture(ic, c - ic.get_size() * 0.5, Color(1, 1, 1, a))
+			2:
+				var bolt := PackedVector2Array([Vector2(1.5, -7.0), Vector2(-4.0, 1.0), Vector2(-0.5, 1.0), Vector2(-1.5, 7.0), Vector2(4.0, -1.5), Vector2(0.5, -1.5)])
+				for j in bolt.size():
+					bolt[j] = c + bolt[j] * u
+				draw_colored_polygon(bolt, Color(1.0, 0.8, 0.25, a))
+		var bar := Rect2(bx + 18.0 * u, cy - 4.5 * u, w3 - 18.0 * u, 9.0 * u)
+		_rounded(bar, 4.5 * u, Color(Color.WHITE if not p.dark else p.paper.lightened(0.1), a))
+		var fill := bar
+		fill.size.x = maxf(bar.size.y, bar.size.x * clampf(values[i] / 100.0, 0.0, 1.0))
+		_rounded(fill, 4.5 * u, Color(cols[i], a))
+		draw_string(UiFont.weight(UiFont.SMALL), Vector2(bar.position.x, cy - 8.0 * u), names[i], HORIZONTAL_ALIGNMENT_LEFT, -1, int(10.5 * u), Color(ink, a * 0.55))
 
 
 ## How far a button is raised: pointed at, it lifts; pressed, it goes down.
