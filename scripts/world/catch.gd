@@ -97,6 +97,7 @@ func tick(delta: float) -> void:
 		if pond != null and pond.is_over(position.x) and position.y >= pond.water().y - 4.0 * ui:
 			# Splash: back in the pond.
 			_gone_in = true
+			pond.splash_at(position, 1.3)
 			happened.emit(&"splash", position, 4.0)
 			queue_free()
 			return

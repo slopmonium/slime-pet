@@ -14,6 +14,7 @@ enum Step { SETUP, CAST, WAIT, REEL, SHOW, BACK }
 
 const ROD := 62.0  # The rod's length (pixels at ui 1).
 const BITE_TIME := 1.1  # How long a bite lasts before the fish lets go.
+const STAND_IN := 14.0  # How far onto the foot of the pond's bank it stands (pixels at ui 1).
 
 var _pond: Pond
 var _catch: Catch
@@ -109,12 +110,12 @@ func _setup(since: float) -> bool:
 		return false
 	if _pond == null:
 		var ui := s.toys.ui
-		var hw := Pond.WIDTH * 0.5 * ui
+		var hw := (Pond.WIDTH * 0.5 + Pond.GRASS.x + Pond.SHOULDER) * ui  # The whole bank.
 		var room_r := s.world.end.x - body.feet.x
 		var room_l := body.feet.x - s.world.position.x
-		var need := body.rect.size.x * 0.5 + hw * 2.0 + 40.0 * ui
+		var need := body.rect.size.x * 0.5 + hw * 2.0 + 10.0 * ui
 		_side_to = _side if (room_r if _side > 0.0 else room_l) > need else (1.0 if room_r > room_l else -1.0)
-		var x := body.feet.x + _side_to * (body.rect.size.x * 0.5 + hw + 26.0 * ui)
+		var x := body.feet.x + _side_to * (body.rect.size.x * 0.5 + hw - STAND_IN * ui)
 		_pond = Pond.new()
 		s.toys.add(_pond)
 		_pond.position = Vector2(clampf(x, s.world.position.x + hw + 12.0 * ui, s.world.end.x - hw - 12.0 * ui), s.world.end.y)
@@ -122,7 +123,7 @@ func _setup(since: float) -> bool:
 		body.soft.squeeze(-3.0)
 		s.toys.happened.emit(&"splash", _pond.water(), 4.0)
 	# Stand at the water's edge.
-	var edge := _pond.position.x - _side_to * (_pond.half_width() + body.rect.size.x * 0.5 + 10.0 * s.toys.ui)
+	var edge := _pond.position.x - _side_to * (_pond.bank_half_width() + body.rect.size.x * 0.5 - STAND_IN * s.toys.ui)
 	if absf(body.feet.x - edge) > 20.0 * body.px:
 		if body.grounded:
 			_hop_toward(edge)

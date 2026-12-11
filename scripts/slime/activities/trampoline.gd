@@ -91,6 +91,9 @@ func update(delta: float) -> bool:
 			_look_at(_tramp.position)
 			if t > 30.0:
 				return body.grounded
+			if _tramp.held:
+				_next = t + 0.3  # It waits for you to put it down.
+				return false
 			if not body.grounded or t < _next:
 				return false
 			if _tramp.is_over(body.feet.x, _tramp.half_width() * 0.45):

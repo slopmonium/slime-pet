@@ -172,6 +172,7 @@ func _connect_toys() -> void:
 		var v := slime.body.soft.com_vel
 		return [slime.body.rect, Vector2(v.x, -v.y)]
 	toybox.hit_body.connect(slime.bonked)
+	toybox.shoved_body.connect(slime.shoved)
 	toybox.cursor = _read_cursor
 	toybox.grabbed.connect(slime.offer_toy)
 	toybox.thrown.connect(slime.offer_toy)

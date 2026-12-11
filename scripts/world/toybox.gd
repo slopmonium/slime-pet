@@ -14,6 +14,7 @@ extends Node2D
 ## and a flying kite's breeze blows about the toys the air carries (Toy.air).
 
 signal hit_body(at: Vector2, speed: float)  # A toy bounced off the slime.
+signal shoved_body(by: Vector2, vel: Vector2, at: Vector2)  # A toy pushed the slime (Toy.shoved_body).
 signal grabbed(toy: Toy)  # You picked a toy up.
 signal thrown(toy: Toy)  # You let go of a toy.
 signal tapped(toy: Toy)  # You clicked a toy that isn't grabbable.
@@ -146,6 +147,7 @@ func add(toy: Toy, set_id := -1) -> Toy:
 	toy.obstacle = obstacle
 	toy.cursor = cursor
 	toy.hit_body.connect(func(p: Vector2, speed: float) -> void: hit_body.emit(p, speed))
+	toy.shoved_body.connect(func(by: Vector2, v: Vector2, p: Vector2) -> void: shoved_body.emit(by, v, p))
 	toy.grabbed.connect(func() -> void: grabbed.emit(toy))
 	toy.thrown.connect(func() -> void: thrown.emit(toy))
 	toy.tapped.connect(func() -> void: tapped.emit(toy))

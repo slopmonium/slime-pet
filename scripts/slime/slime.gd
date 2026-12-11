@@ -203,6 +203,34 @@ func bonked(at: Vector2, speed: float) -> void:
 		feelings.surprise = maxf(feelings.surprise, 0.4)
 
 
+## A toy ran into it (the trampoline, as you carry it about): it's pushed
+## `by` (screen pixels) out of the way, carried along at the toy's speed
+## `vel` (pixels/second) and dented in where it was hit (`at`). The floor
+## stops it being pushed down.
+func shoved(by: Vector2, vel: Vector2, at: Vector2) -> void:
+	if brain.state == SlimeBrain.State.HELD:
+		return
+	by.y = minf(by.y, maxf(body.bounds().end.y - body.rect.end.y, 0.0))
+	if by.length_squared() < 1.0e-4:
+		body.bump(at, vel.length() * 0.3)
+		return
+	var n := by.normalized()
+	body.shift(by)
+	var v := Vector2(body.soft.com_vel.x, -body.soft.com_vel.y)
+	var rel := (vel - v).dot(n)
+	if rel > 0.0:
+		var dv := Vector3(n.x, -n.y, 0.0) * rel
+		body.soft.add_velocity(dv)
+		body.soft.com_vel += dv  # (So a boing this frame launches from the new speed.)
+		body.bump(at, rel)
+	_read_body()
+	if brain.state == SlimeBrain.State.SLEEP:
+		if rel > 700.0:
+			brain.wake(true)
+	elif rel > 450.0:
+		feelings.surprise = maxf(feelings.surprise, 0.5)
+
+
 ## You picked up or threw one of its toys: it wants to play.
 func offer_toy(toy: Toy) -> void:
 	brain.offer_toy(toy.kind)

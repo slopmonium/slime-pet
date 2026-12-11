@@ -20,6 +20,9 @@ extends Node2D
 ## drop in rained_on().
 
 signal hit_body(at: Vector2, speed: float)  # Bounced off the slime.
+## Pushed the slime's body out of its way: by `by` (pixels), moving at `vel`
+## (pixels/second), touching it at `at`.
+signal shoved_body(by: Vector2, vel: Vector2, at: Vector2)
 signal grabbed  # You picked it up.
 signal thrown  # You let go of it.
 signal tapped  # You clicked it (one that isn't grabbable).

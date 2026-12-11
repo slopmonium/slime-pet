@@ -5,18 +5,26 @@ extends Toy
 ## (Toy.happened "boing": the slime bounces, slime.gd). The slime bounces on
 ## it higher and higher, with somersaults and twirls (trampoline.gd in
 ## activities/). Throw the slime onto it and it boings by itself. Drag it to
-## move it; it drops back to the floor.
+## move it; it drops back to the floor. In your hand, its ring bumps into
+## the slime: it shoves it out of the way (Toy.shoved_body), carries it if
+## you lift it up underneath, and swung up into it (or caught as the slime
+## falls onto it), it boings.
 
 const WIDTH := 150.0  # Across the mat, pixels at ui 1.
 const GRAVITY := 1700.0
 const PAD := Color(0.33, 0.6, 0.95)
 const MAT := Color(0.16, 0.15, 0.22)
+const RING := 17.0  # The ring's half height, side on: it bumps like a row of balls this big.
+const RING_BALLS := 7
+const MAX_SHOVE := 1400.0  # The most it pushes the slime, pixels/second (at ui 1).
+const BOING_SPEED := 300.0  # Hits the slime from underneath this fast (pixels/second at ui 1): boing.
 
 var vel := Vector2.ZERO
 
 var _dip := 0.0  # How far the mat is pushed down (0-1), springing back.
 var _dip_v := 0.0
 var _rest := false
+var _boing_cd := 0.0
 
 
 func _init() -> void:
@@ -40,7 +48,9 @@ func tick(delta: float) -> void:
 	# The mat springs back (a little overshoot).
 	_dip_v += (-260.0 * _dip - 9.0 * _dip_v) * delta
 	_dip += _dip_v * delta
+	_boing_cd = maxf(0.0, _boing_cd - delta)
 	if held:
+		_bump_slime(delta)
 		return
 	var floor_y := world.end.y - 4.0 * ui
 	if not _rest:
@@ -53,6 +63,56 @@ func tick(delta: float) -> void:
 			_spring(0.5)
 	var hw := half_width() + 8.0 * ui
 	position.x = clampf(position.x, world.position.x + hw, world.end.x - hw)
+
+
+## Its ring, side on (a row of balls along it), runs into the slime: pushes
+## it out along the deepest overlap, at most MAX_SHOVE a second, carrying it
+## along; coming up underneath it fast enough, the mat boings it.
+func _bump_slime(delta: float) -> void:
+	var body := slime_body()
+	var box: Rect2 = body[0]
+	if not box.has_area() or gone:
+		return
+	var r := RING * ui
+	var reach := half_width() + 11.0 * ui - r
+	var mid := position + Vector2(0.0, -(6.0 + (2.0 if held else 0.0)) * ui)
+	var push := Vector2.ZERO
+	var at := Vector2.ZERO
+	for i in RING_BALLS:
+		var p := mid + Vector2(lerpf(-reach, reach, float(i) / (RING_BALLS - 1)), 0.0)
+		var clear := _clear_of(box, p, r)
+		if clear.length_squared() > push.length_squared():
+			push = clear
+			at = p + clear.normalized() * r
+	if push == Vector2.ZERO:
+		return
+	shoved_body.emit(push.limit_length(MAX_SHOVE * ui * delta), moving, at)
+	# The slime on top, meeting the mat fast (falling onto it, or the mat
+	# swung up into it): boing! As if it had landed on it on the floor.
+	var slime_v: Vector2 = body[1]
+	var closing := slime_v.y - moving.y
+	if push.normalized().y < -0.7 and closing > BOING_SPEED * ui and _boing_cd <= 0.0:
+		_boing_cd = 0.3
+		_spring(clampf(closing / (1200.0 * ui), 0.3, 1.0))
+		happened.emit(&"boing", at, closing / sqrt(ui))
+
+
+## How far the slime's body (`box`, taken as a box with well rounded corners)
+## has to move to clear a ball at `p` (radius `r`); ZERO if they don't touch.
+static func _clear_of(box: Rect2, p: Vector2, r: float) -> Vector2:
+	var rc := minf(box.size.x, box.size.y) * 0.4
+	var inner := box.grow(-rc)
+	var q := p.clamp(inner.position, inner.end)
+	var d := q - p
+	var dist := d.length()
+	if dist >= rc + r:
+		return Vector2.ZERO
+	if dist < 1.0e-3:  # Right inside: out the way it's facing.
+		d = box.get_center() - p
+		dist = 0.0
+		if d.length_squared() < 1.0e-6:
+			d = Vector2.UP
+	return d.normalized() * (rc + r - dist)
 
 
 func is_busy() -> bool:

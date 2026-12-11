@@ -15,6 +15,7 @@ const WIDTH := 64.0  # How deep the net is (pixels at ui 1).
 const HEIGHT := 96.0  # Up to the crossbar (pixels at ui 1).
 const GLOVE := 17.0  # The glove's radius (pixels at ui 1).
 const GLOVE_REACH := 300.0  # How far out from the goal you can keep goal (pixels at ui 1).
+const DRAW_SIZE := 1.2  # How much bigger the glove looks than what the ball bounces off.
 const POST := Color(0.97, 0.97, 0.98)
 const NET := Color(0.92, 0.94, 0.98)
 
@@ -32,6 +33,10 @@ var _cursor_prev := Vector2.INF
 var _cursor_vel := Vector2.ZERO
 var _save_cd := 0.0
 var _net_shake := 0.0
+var _glove_show := 0.0  # The glove popping in and out (0-1).
+var _glove_tilt := 0.0  # It leans the way you swing it.
+var _glove_at := Vector2.ZERO  # Where it was last (window pixels): it shrinks away there.
+var _punch := 0.0  # It just punched the ball away (1, fading).
 
 
 func _init() -> void:
@@ -74,6 +79,12 @@ func tick(delta: float) -> void:
 	if _cursor_prev != Vector2.INF and delta > 0.0:
 		_cursor_vel = _cursor_vel.lerp((c - _cursor_prev) / delta, 0.5)
 	_cursor_prev = c
+	var on := glove_on()
+	_glove_show = move_toward(_glove_show, 1.0 if on else 0.0, delta * 6.0)
+	if on:
+		_glove_at = c
+	_glove_tilt = lerpf(_glove_tilt, clampf(_cursor_vel.x / 2200.0, -0.4, 0.4), 1.0 - exp(-10.0 * delta))
+	_punch = maxf(0.0, _punch - delta * 3.0)
 	var box := get_parent() as Toybox
 	var ball := box.ball() if box != null else null
 	if ball == null or ball.held or ball.carrier.is_valid():
@@ -121,6 +132,7 @@ func bumped(s: ToyPhysics.Solid, _dv: Vector2, _push: Vector2, speed: float) -> 
 	if s.r >= GLOVE * ui * 0.9 and speed > 120.0 * ui and _save_cd <= 0.0 and shooter == "slime":
 		# Your glove got it.
 		_save_cd = 0.8
+		_punch = 1.0
 		saves += 1
 		touched(true)
 		happened.emit(&"save", s.p, 0.0)
@@ -129,7 +141,7 @@ func bumped(s: ToyPhysics.Solid, _dv: Vector2, _push: Vector2, speed: float) -> 
 
 
 func is_busy() -> bool:
-	return guarding or _net_shake > 0.0
+	return guarding or _net_shake > 0.0 or _glove_show > 0.0
 
 
 func hit(_p: Vector2, _slop: float) -> bool:
@@ -174,8 +186,8 @@ func _draw() -> void:
 	draw_colored_polygon(front_post, Color(POST, a))
 	# The back post, half hidden by the net.
 	draw_line(Vector2(back, top), Vector2(back, floor_y), Color(POST.darkened(0.25), 0.8 * a), post * 0.6)
-	if glove_on():
-		_draw_glove(cursor_at() - position, a)
+	if _glove_show > 0.0:
+		_draw_glove(_glove_at - position, a * minf(_glove_show * 2.0, 1.0))
 
 
 ## A box's corners, pushed out by `d`.
@@ -190,23 +202,86 @@ static func _grow(poly: PackedVector2Array, d: float) -> PackedVector2Array:
 	return out
 
 
-## Your goalkeeper's glove, at `at`: a big padded mitt.
+## Your goalkeeper's glove, at `at`: a padded mitt, palm out, with four
+## fingers, a thumb toward the pitch, grippy latex pads and a wrist strap.
+## It pops in and out, leans the way you swing it, and punches out on a save.
 func _draw_glove(at: Vector2, a: float) -> void:
-	var k := ui
-	var r := GLOVE * k
-	var ink := Color(0.25, 0.2, 0.3, 0.9 * a)
-	var palm := Color(1.0, 0.55, 0.2, a)
-	var cuff := Color(0.2, 0.45, 0.9, a)
-	# Cuff.
-	draw_colored_polygon(Shapes.ellipse(at + Vector2(0.0, r * 0.85), r * 0.62, r * 0.42), ink)
-	draw_colored_polygon(Shapes.ellipse(at + Vector2(0.0, r * 0.85), r * 0.55, r * 0.34), cuff)
-	# Palm and fingers.
-	draw_colored_polygon(Shapes.ellipse(at, r * 0.82, r, 0.0, 20), ink)
-	draw_colored_polygon(Shapes.ellipse(at, r * 0.74, r * 0.92, 0.0, 20), palm)
-	for i in 3:
-		var fx := (i - 1) * r * 0.42
-		draw_line(at + Vector2(fx, -r * 0.85), at + Vector2(fx, -r * 0.2), Color(0.85, 0.4, 0.12, a), 1.5 * k)
-	# Thumb.
-	draw_colored_polygon(Shapes.ellipse(at + Vector2(-r * 0.75, r * 0.1), r * 0.3, r * 0.45, -0.5), ink)
-	draw_colored_polygon(Shapes.ellipse(at + Vector2(-r * 0.75, r * 0.1), r * 0.24, r * 0.38, -0.5), palm)
-	draw_circle(at + Vector2(-r * 0.25, -r * 0.4), r * 0.16, Color(1, 1, 1, 0.5 * a))
+	var r := GLOVE * ui
+	var pop := ease(_glove_show, -2.0)
+	var size := DRAW_SIZE * (0.55 + 0.45 * pop + sin(_glove_show * PI) * 0.12) * (1.0 + 0.22 * sin(_punch * PI))
+	draw_set_transform(at, _glove_tilt - _punch * 0.25 * side, Vector2(side, 1.0) * size)
+	var ink := Color(0.25, 0.2, 0.3, 0.92 * a)
+	var line := 1.3 * ui / size
+	var shell := Color(1.0, 0.55, 0.2, a)
+	var shell_dark := Color(0.88, 0.4, 0.12, a)
+	var latex := Color(0.97, 0.94, 0.87, a)
+	var grip := Color(0.82, 0.78, 0.72, a)
+	var navy := Color(0.2, 0.25, 0.48, a)
+	# Fingers (index to little), each outlined so they stay apart; the thumb.
+	var fingers := [
+		[Vector2(-0.4, -0.1), Vector2(-0.5, -0.86), 0.18],
+		[Vector2(-0.13, -0.15), Vector2(-0.16, -1.02), 0.19],
+		[Vector2(0.15, -0.15), Vector2(0.19, -0.96), 0.18],
+		[Vector2(0.42, -0.08), Vector2(0.53, -0.7), 0.16],
+	]
+	var thumb := [Vector2(-0.45, 0.32), Vector2(-0.98, -0.14), 0.2]
+	for f: Array in [thumb] + fingers:
+		var fa: Vector2 = f[0] * r
+		var fb: Vector2 = f[1] * r
+		var fr: float = f[2] * r
+		draw_colored_polygon(_capsule(fa, fb, fr + line), ink)
+		draw_colored_polygon(_capsule(fa, fb, fr), shell)
+		# The latex pad on its palm side, and a crease across it.
+		draw_colored_polygon(_capsule(fa.lerp(fb, 0.62), fb, fr * 0.6), latex)
+	# The palm, over the fingers' roots: orange edge, latex middle.
+	var palm := _rounded(Vector2(0.0, 0.18) * r, Vector2(0.64, 0.5) * r)
+	draw_colored_polygon(_rounded(Vector2(0.0, 0.18) * r, Vector2(0.64, 0.5) * r + Vector2.ONE * line), ink)
+	draw_colored_polygon(palm, shell)
+	var pad := Shapes.ellipse(Vector2(0.03, 0.16) * r, 0.44 * r, 0.33 * r, 0.0, 20)
+	draw_colored_polygon(pad, latex)
+	var fold := PackedVector2Array()  # The palm's crease.
+	for i in 7:
+		var u := i / 6.0
+		fold.append(Vector2(lerpf(-0.28, 0.3, u), 0.12 - sin(u * PI) * 0.1) * r)
+	draw_polyline(fold, grip, line, true)
+	# Stitching round the palm.
+	var stitch := Color(shell_dark, 0.9 * a)
+	var seam := _rounded(Vector2(0.0, 0.18) * r, Vector2(0.56, 0.43) * r)
+	for i in range(0, seam.size(), 2):
+		draw_line(seam[i], seam[(i + 1) % seam.size()], stitch, line * 0.8)
+	# The wrist: a navy cuff with a white strap and a star on it.
+	var cuff := Vector2(0.0, 0.92) * r
+	draw_colored_polygon(_rounded(cuff, Vector2(0.56, 0.3) * r + Vector2.ONE * line), ink)
+	draw_colored_polygon(_rounded(cuff, Vector2(0.56, 0.3) * r), navy)
+	var strap := _rounded(cuff + Vector2(0.06, -0.04) * r, Vector2(0.6, 0.13) * r)
+	draw_colored_polygon(_rounded(cuff + Vector2(0.06, -0.04) * r, Vector2(0.6, 0.13) * r + Vector2.ONE * line), ink)
+	draw_colored_polygon(strap, Color(0.96, 0.96, 0.98, a))
+	draw_colored_polygon(Shapes.star(cuff + Vector2(0.06, -0.04) * r, 0.11 * r, 0.05 * r, 5), shell)
+	# A shine on the middle finger.
+	draw_colored_polygon(Shapes.ellipse(Vector2(-0.2, -0.82) * r, 0.05 * r, 0.12 * r, 0.1, 8), Color(1, 1, 1, 0.75 * a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## A stadium from `a` to `b`, `r` thick: a finger.
+static func _capsule(a: Vector2, b: Vector2, r: float) -> PackedVector2Array:
+	var d := (b - a).normalized()
+	var ang := d.angle()
+	var pts := PackedVector2Array()
+	for i in 9:
+		var t := ang - PI * 0.5 + PI * i / 8.0
+		pts.append(b + Vector2(cos(t), sin(t)) * r)
+	for i in 9:
+		var t := ang + PI * 0.5 + PI * i / 8.0
+		pts.append(a + Vector2(cos(t), sin(t)) * r)
+	return pts
+
+
+## A rounded box (a superellipse) round `c`, `half` across.
+static func _rounded(c: Vector2, half: Vector2) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in 28:
+		var t := TAU * i / 28.0
+		var cx := cos(t)
+		var cy := sin(t)
+		pts.append(c + Vector2(signf(cx) * pow(absf(cx), 0.5), signf(cy) * pow(absf(cy), 0.5)) * half)
+	return pts
