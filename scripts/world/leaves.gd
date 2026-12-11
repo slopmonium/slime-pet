@@ -298,7 +298,7 @@ func _blown_off(l: Leaf, delta: float) -> void:
 	if l.level < _bins[l.bin] - 1:
 		return  # Buried.
 	var w := _wind(l.p)
-	var chance := clampf((absf(w.x) - 70.0 * ui) / (300.0 * ui), 0.0, 0.6)
+	var chance := clampf((absf(w.x) - 35.0 * ui) / (150.0 * ui), 0.0, 0.6)
 	if randf() < chance * delta:
 		_kicked(l, Vector2(w.x * 0.8, -randf_range(60.0, 160.0) * ui))
 
