@@ -1,9 +1,11 @@
 class_name Pond
 extends Toy
 ## A little pond in a grassy bank, seen from just above: the bank sits on the
-## floor (earth in front, grass on top), with rocks in clumps round the
-## water, two lily pads and reeds in the shallows at the far end. Each pond
-## lays its rocks and grass out afresh, so no two look quite alike. The water is drawn by a
+## floor (earth in front with rounded shoulders, grass on top with a gently
+## wobbly edge), with rocks in clumps round the water, tufts of grass, two
+## lily pads and reeds in the shallows at the far end. Each pond lays its
+## rocks and grass out afresh, so no two look quite alike. It's drawn to
+## match the 3D pond (below), so the two look alike. The water is drawn by a
 ## shader (shaders/pond_water.gdshader): waves that catch the light, ripples
 ## and fish shadows circling underneath. The slime fishes in it (fishing.gd
 ## in activities/): it holds a rod (drawn here, from `rod`), casts its float
@@ -24,8 +26,8 @@ const WIDTH := 200.0  # Across the water (pixels at ui 1).
 const DEPTH := 22.0  # The water's half height, seen from above (pixels at ui 1).
 const RIM := Vector2(4.0, 2.5)  # Where the rocks sit, beyond the water's edge.
 const GRASS := Vector2(24.0, 13.0)  # The grass on top of the bank, beyond the water.
-const BANK := 10.0  # How much of the bank's earth shows in front, below the grass.
-const SHOULDER := 18.0  # How far the bank slopes out at each end.
+const BANK := 12.0  # How much of the bank's earth shows in front, below the grass.
+const SHOULDER := 10.0  # How far the bank slopes out at each end.
 const MAX_RIPPLES := 8  # As many as the shader takes.
 const REEDS := 6
 const ARC_STEPS := 240  # For spacing things evenly by distance round an ellipse.
@@ -67,9 +69,8 @@ var _water_mat := ShaderMaterial.new()
 var _model: PondModel = null  # The 3D pond (null: drawn flat).
 ## Its own layout, made up when it's put out (sizes in pixels at ui 1):
 var _rocks: Array = []  # [angle round the water, radius, out, spin, colour, lumps]; back to front
-var _blades: Array = []  # [angle round the grass, inset, height, lean, shade]
-var _tufts: Array = []  # [x (fraction of the grass's half width), width, length, lean, blades]
-var _stones: Array = []  # [x (fraction), depth (fraction), radius, spin, shade]
+var _clumps: Array = []  # Tufts of grass on top: [base (from the water's middle), [[offset, height, lean, shade], ...]]
+var _wobble := Vector3.ZERO  # Phases of the wobble in the bank's edge (it isn't a perfect oval).
 var _reeds: Array = []  # [height, sway phase, cattail?, lean]
 
 
@@ -119,36 +120,36 @@ func _layout() -> void:
 			d += rx * rng.randf_range(0.6, 0.9)
 		d += rng.randf_range(7.0, 32.0)
 	_rocks.sort_custom(func(p: Array, q: Array) -> bool: return sin(p[0]) < sin(q[0]))
-	# Grass along the back edge, in tufts of two to five blades.
-	arc = _arc_table(Vector2(WIDTH * 0.5 + GRASS.x, DEPTH + GRASS.y))
-	total = arc[ARC_STEPS]
-	d = total * 0.5 + rng.randf_range(1.0, 12.0)
-	while d < total - 1.0:
-		var n := rng.randi_range(2, 5)
-		var tall := rng.randf_range(3.0, 6.5)
-		var inset := rng.randf_range(0.0, 2.0)
+	_wobble = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
+	# Tufts of grass dotted over the top of the bank, clear of the rocks
+	# (blades and all).
+	var gx := WIDTH * 0.5 + GRASS.x
+	var gy := DEPTH + GRASS.y
+	var tries := 0
+	while _clumps.size() < 34 and tries < 1500:
+		tries += 1
+		var ang := rng.randf() * TAU
+		var f := rng.randf()
+		var base := Vector2(cos(ang) * lerpf(WIDTH * 0.5 + RIM.x + 3.0, gx - 4.0, f), sin(ang) * lerpf(DEPTH + RIM.y + 2.0, gy - 3.0, f))
+		var clear := true
+		for rock: Array in _rocks:
+			var ra: float = rock[0]
+			var out: float = rock[2]
+			var c := Vector2(cos(ra) * (WIDTH * 0.5 + RIM.x * 0.6 + out), sin(ra) * (DEPTH + RIM.y * 0.6 + out * 0.6))
+			var r: Vector2 = rock[1] * (1.0 + 0.25 * maxf(sin(ra), 0.0)) + Vector2(4.0, 3.0)
+			for up: float in [0.0, 4.0, 8.0]:
+				if ((base - Vector2(0.0, up) - c) / r).length() < 1.0:
+					clear = false
+		if not clear:
+			continue
+		var blades: Array = []
+		var tall := rng.randf_range(3.0, 5.5)
+		var n := rng.randi_range(3, 5)
 		for j in n:
 			var off := j - (n - 1) * 0.5
-			_blades.append([_arc_angle(arc, d + off * rng.randf_range(1.4, 2.4)), inset, tall * rng.randf_range(0.65, 1.1), off * 0.9 + rng.randf_range(-0.6, 0.6), rng.randf()])
-		d += rng.randf_range(8.0, 34.0)
-	# Stones set in the earth in front, then tufts hanging over its top edge
-	# (but not over a stone).
-	var x := rng.randf_range(-0.85, -0.6)
-	while x < 0.85:
-		_stones.append([x, rng.randf_range(0.5, 0.72), Vector2(rng.randf_range(3.6, 6.2), rng.randf_range(2.6, 3.7)), rng.randf_range(-0.4, 0.4), rng.randf_range(0.56, 0.74)])
-		x += rng.randf_range(0.24, 0.55)
-	var gx := WIDTH * 0.5 + GRASS.x
-	x = rng.randf_range(-0.95, -0.82)
-	while x < 0.95:
-		var w := rng.randf_range(2.0, 3.4)
-		var clear := true
-		for st: Array in _stones:
-			var sx: float = st[0] * (gx + SHOULDER * 0.5)
-			if absf(x * gx - sx) < st[2].x + w * 1.5 + 2.0:
-				clear = false
-		if clear:
-			_tufts.append([x, w, rng.randf_range(2.5, 5.5), rng.randf_range(-1.0, 1.0), rng.randi_range(1, 3)])
-		x += rng.randf_range(0.06, 0.26)
+			blades.append([off * 1.1 + rng.randf_range(-0.4, 0.4), tall * rng.randf_range(0.6, 1.1), off * 0.7 + rng.randf_range(-0.5, 0.5), float(j % 2)])
+		_clumps.append([base, blades])
+	_clumps.sort_custom(func(p: Array, q: Array) -> bool: return p[0].y < q[0].y)
 	for i in REEDS:
 		_reeds.append([rng.randf_range(28.0, 46.0), rng.randf_range(0.0, TAU), rng.randf() < 0.55, rng.randf_range(-1.5, 1.5)])
 
@@ -378,77 +379,71 @@ func _draw() -> void:
 		draw_colored_polygon(Shapes.ellipse(Vector2(0.0, floor_y), gx + sh + (10.0 - i * 4.0) * k, (6.0 - i * 1.5) * k, 0.0, 28), Color(0, 0, 0, 0.07 * a))
 	if _model != null:
 		return  # The rest is the 3D model.
-	# The bank's earth in front: lighter up by the grass, darker at the floor.
-	var n := 40
+	# The grass's edge: an oval with a gentle wobble.
+	var rim := PackedVector2Array()
+	var n := 64
+	for i in n:
+		var ang := TAU * i / n
+		rim.append(mid + Vector2(cos(ang) * gx, sin(ang) * gy) * _wobbled(ang))
+	# The bank's earth: down from the grass's front edge, and steeply down
+	# at each end, to the floor; lighter up top, darker at the floor.
 	var top := PackedVector2Array()
-	for i in n + 1:
-		var x := lerpf(-gx - sh, gx + sh, float(i) / n)
-		top.append(Vector2(x, _face_top(x, mid.y, gx, gy, sh, floor_y)))
+	var left := rim[n / 2]
+	var right := rim[0]
+	for j in 6:
+		var phi := PI * 0.5 * j / 6.0
+		top.append(Vector2(left.x - sh * cos(phi), lerpf(floor_y, left.y, sin(phi))))
+	for i in range(n / 2, -1, -1):
+		top.append(rim[i % n])
+	for j in range(5, -1, -1):
+		var phi := PI * 0.5 * j / 6.0
+		top.append(Vector2(right.x + sh * cos(phi), lerpf(floor_y, right.y, sin(phi))))
 	var face := top.duplicate()
 	var cols := PackedColorArray()
-	for i in n + 1:
+	for p in top:
 		cols.append(Color(EARTH, a))
-	for i in range(n, -1, -1):
+	for i in range(top.size() - 2, 0, -1):  # (Its two ends are on the floor already.)
 		face.append(Vector2(top[i].x, floor_y))
 		cols.append(Color(EARTH_LOW, a))
 	draw_polygon(face, cols)
+	# Under the grass's front edge, a dark green lip where it curls over.
+	var lip := PackedVector2Array()
+	var lip_cols := PackedColorArray()
+	for i in range(n / 2, -1, -1):
+		lip.append(rim[i % n])
+		lip_cols.append(Color(TURF_DARK, a))
+	for i in range(1, n / 2):  # (It comes to a point at each end.)
+		lip.append(rim[i % n] + Vector2(0.0, 3.5 * k * sin(TAU * i / n) + 0.5 * k))
+		lip_cols.append(Color(EARTH, a))
+	draw_polygon(lip, lip_cols)
 	draw_polyline(top, ink, 2.0 * k, true)
-	# Layers in the earth, and stones set in it.
-	for layer in 2:
-		var line := PackedVector2Array()
-		for i in n + 1:
-			var x := top[i].x
-			var f := 0.4 + 0.3 * layer
-			line.append(Vector2(x, lerpf(top[i].y, floor_y, f) + sin(x * 0.07 / k + layer * 2.0) * 1.2 * k))
-		draw_polyline(line, Color(EARTH_LOW.darkened(0.1), 0.45 * a), maxf(1.0, 1.2 * k), true)
-	for st: Array in _stones:
-		var fx: float = st[0] * (gx + sh * 0.5)
-		var ty := _face_top(fx, mid.y, gx, gy, sh, floor_y)
-		var r: Vector2 = st[2] * k
-		if floor_y - ty < r.y * 2.0 + 4.0 * k:
-			continue
-		var at := Vector2(fx, clampf(lerpf(ty, floor_y, st[1]), ty + r.y + 2.0 * k, floor_y - r.y - 1.5 * k))
-		var spin: float = st[3]
-		var shade: float = st[4]
-		draw_colored_polygon(Shapes.ellipse(at, r.x + 1.2 * k, r.y + 1.2 * k, spin, 12), ink)
-		draw_colored_polygon(Shapes.ellipse(at, r.x, r.y, spin, 12), Color(shade, shade * 0.97, shade * 0.92, a))
-		draw_colored_polygon(Shapes.ellipse(at + Vector2(-r.x * 0.3, -r.y * 0.35), r.x * 0.35, r.y * 0.3, spin, 8), Color(1, 1, 1, 0.35 * a))
-	# The grass on top, with tufts of blades poking up along the back.
-	draw_colored_polygon(Shapes.ellipse(mid, gx + 1.6 * k, gy + 1.6 * k, 0.0, 48), ink)
-	draw_colored_polygon(Shapes.ellipse(mid, gx, gy, 0.0, 48), Color(TURF, a))
-	draw_colored_polygon(Shapes.ellipse(mid + Vector2(0.0, -gy * 0.15), gx * 0.97, gy * 0.8, 0.0, 48), Color(TURF.lightened(0.12), a))
-	for b: Array in _blades:
-		var ang: float = b[0]
-		var inset: float = b[1] * k
-		var base := mid + Vector2(cos(ang) * (gx - inset), sin(ang) * (gy - inset))
-		var lean: float = (b[3] + sin(_age * 1.1 + ang * 9.0) * 0.5) * k
-		var h: float = b[2] * k
-		var blade := PackedVector2Array([base + Vector2(0.0, 1.2 * k), base + Vector2(lean * 0.3, -h * 0.55), base + Vector2(lean, -h)])
-		draw_polyline(blade, Color(TURF_DARK.lerp(TURF, b[4] * 0.45), a), maxf(1.0, 1.4 * k), true)
-	# Tufts of grass hanging over the front of the bank.
-	for t: Array in _tufts:
-		var count: int = t[4]
-		var w: float = t[1] * k
-		for j in count:
-			var off := j - (count - 1) * 0.5
-			var x: float = t[0] * gx + off * w * 0.9
-			var base := Vector2(x, _face_top(x, mid.y, gx, gy, sh, floor_y))
-			var length: float = t[2] * k * (1.0 - absf(off) * 0.3)
-			var tip := base + Vector2((t[3] + off * 0.8) * k, length)
-			draw_colored_polygon(PackedVector2Array([base + Vector2(-w * 0.55, -1.6 * k), base + Vector2(w * 0.55, -1.6 * k), tip]), Color(TURF_DARK, a))
+	# The grass on top, lighter in the middle.
+	var rim_ink := PackedVector2Array()
+	for i in n:
+		rim_ink.append(mid + (rim[i] - mid) * Vector2((gx + 1.6 * k) / gx, (gy + 1.6 * k) / gy))
+	draw_colored_polygon(rim_ink, ink)
+	draw_colored_polygon(rim, Color(TURF, a))
+	draw_colored_polygon(Shapes.ellipse(mid + Vector2(0.0, -gy * 0.12), gx * 0.88, gy * 0.72, 0.0, 48), Color(TURF.lightened(0.08), a))
 	# The far bank, inside: a crescent of mud above the water.
 	draw_colored_polygon(Shapes.ellipse(mid + Vector2(0.0, -1.5 * k), hw + RIM.x * k, ry + RIM.y * k, 0.0, 40), Color(MUD, a))
 	_draw_rocks(self, mid, hw, ry, k, a, false)
+	# Tufts of grass, standing up (clear of the rocks).
+	for clump: Array in _clumps:
+		var base: Vector2 = mid + clump[0] * k
+		for bl: Array in clump[1]:
+			var foot := base + Vector2(bl[0] * k, 0.0)
+			var lean: float = (bl[2] + sin(_age * 1.1 + base.x * 0.05) * 0.4) * k
+			var h: float = bl[1] * k
+			var blade := PackedVector2Array([foot + Vector2(0.0, 0.8 * k), foot + Vector2(lean * 0.3, -h * 0.55), foot + Vector2(lean, -h)])
+			draw_polyline(blade, Color(TURF_DARK.lerp(TURF, bl[3] * 0.4), a), maxf(1.0, 1.5 * k), true)
 
 
-## The front of the bank's earth at `x` (local): the grass's front edge, then
-## sloping down to the floor at each end.
-static func _face_top(x: float, mid_y: float, gx: float, gy: float, sh: float, floor_y: float) -> float:
-	var ax := absf(x)
-	if ax <= gx:
-		return mid_y + gy * sqrt(maxf(0.0, 1.0 - (ax / gx) * (ax / gx)))
-	var u := minf((ax - gx) / sh, 1.0)
-	return floor_y - (floor_y - mid_y) * sqrt(maxf(0.0, 1.0 - u * u))
+## How far out the bank's edge is at angle `ang`, as a share of its oval:
+## a gentle wobble, like the 3D pond's, fading out at the two ends (so the
+## edge never folds back on itself there).
+func _wobbled(ang: float) -> float:
+	var w := 0.022 * sin(3.0 * ang + _wobble.x) + 0.016 * sin(5.0 * ang + _wobble.y) + 0.008 * sin(11.0 * ang + _wobble.z)
+	return 1.0 + w * sin(ang) * sin(ang)
 
 
 ## The rocks round the water: the far ones (behind the water) or the near
@@ -544,6 +539,11 @@ func _draw_front() -> void:
 		var bend := foot.lerp(tip, 0.5) + Vector2(sway * 0.3 - lean * k, 0.0)
 		var stem := PackedVector2Array([foot, bend, tip])
 		c.draw_colored_polygon(Shapes.ellipse(foot + Vector2(0.0, 0.5 * k), 3.0 * k, 1.1 * k, 0.0, 10), Color(0, 0, 0, 0.18 * a))
+		# Two flat leaves at its foot.
+		for side: float in [-1.0, 1.0]:
+			var leaf := PackedVector2Array([foot, foot + Vector2(side * (3.0 + lean) * k, -h * 0.18), foot + Vector2(side * (6.0 + lean) * k + sway * 0.3, -h * 0.3)])
+			c.draw_polyline(leaf, ink, 3.2 * k, true)
+			c.draw_polyline(leaf, Color(0.34, 0.62, 0.3, a), 1.6 * k, true)
 		c.draw_polyline(stem, ink, 3.6 * k, true)
 		c.draw_polyline(stem, Color(0.32 + 0.04 * (i % 2), 0.6, 0.3, a), 2.0 * k, true)
 		if reed[2]:

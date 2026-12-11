@@ -17,8 +17,15 @@ uniform vec3 sky : source_color = vec3(0.78, 0.90, 1.0);
 varying vec3 local;
 
 float wave(vec2 p) {
-	return sin(p.x * 3.1 + t * 1.3) * 0.5 + sin(p.y * 5.3 - t * 1.1 + p.x * 1.7) * 0.4
-		+ sin((p.x - p.y) * 9.0 + t * 2.3) * 0.18 + sin((p.x * 0.7 + p.y) * 14.0 - t * 2.9) * 0.08;
+	// Waves from five uneven directions, over a surface warped a little, so
+	// they never line up into a grid.
+	p += 0.2 * vec2(sin(p.y * 2.3 + t * 0.4), sin(p.x * 1.9 - t * 0.35));
+	float h = sin(dot(p, vec2(0.95, 0.31)) * 3.4 + t * 1.2) * 0.45;
+	h += sin(dot(p, vec2(-0.42, 0.91)) * 4.6 - t * 1.0) * 0.32;
+	h += sin(dot(p, vec2(0.66, -0.75)) * 7.3 + t * 1.7) * 0.18;
+	h += sin(dot(p, vec2(-0.88, -0.47)) * 11.1 + t * 2.2) * 0.1;
+	h += sin(dot(p, vec2(0.17, 0.98)) * 16.7 - t * 2.8) * 0.06;
+	return h;
 }
 
 float fish_at(vec2 uv, float phase, float speed, vec2 r) {

@@ -16,9 +16,9 @@ uniform vec2 size_px = vec2(100.0, 22.0);
 // Each: xy its middle (in the plane), z its age (seconds), w its size (0: none).
 uniform vec4 ripples[8];
 uniform float fish = 1.0;  // How clearly the fish show (0-1).
-uniform vec4 deep : source_color = vec4(0.13, 0.34, 0.66, 1.0);
-uniform vec4 shallow : source_color = vec4(0.36, 0.71, 0.9, 1.0);
-uniform vec4 sky : source_color = vec4(0.86, 0.95, 1.0, 1.0);
+uniform vec4 deep : source_color = vec4(0.10, 0.32, 0.58, 1.0);
+uniform vec4 shallow : source_color = vec4(0.33, 0.66, 0.86, 1.0);
+uniform vec4 sky : source_color = vec4(0.78, 0.90, 1.0, 1.0);
 
 // The slope of one rolling wave at `p`.
 vec2 wave(vec2 p, vec2 dir, float freq, float speed, float amp) {
@@ -69,11 +69,11 @@ void fragment() {
 		g += dir * wake * sin(band * 0.9) * 0.08;
 	}
 
-	// Deeper in the middle; the far side mirrors the sky.
-	float depth = 1.0 - r * r;
-	vec3 col = mix(shallow.rgb, deep.rgb, smoothstep(0.05, 0.85, depth));
+	// Deeper in the middle; the sky shows on it (more on the far side), as
+	// on the 3D pond's water.
+	vec3 col = mix(deep.rgb, shallow.rgb, smoothstep(0.45, 1.0, r));
 	float far = smoothstep(0.25, -0.95, p.y);
-	col = mix(col, sky.rgb, far * 0.32);
+	col = mix(col, sky.rgb, 0.2 + far * 0.2);
 
 	// Fish shadows, under the waves.
 	float f = max(fish_at(p, 0.0, 0.5, 0.35), fish_at(p, 2.6, 0.32, -0.5));
@@ -85,9 +85,9 @@ void fragment() {
 	float glint = smoothstep(0.15, 0.17, lit) * (0.45 + 0.55 * far);
 	col = mix(col, vec3(1.0), glint * 0.8);
 
-	// The shallow rim near you, and the far bank's shadow on the water.
-	float edge = smoothstep(0.8, 0.97, r + 0.025 * sin(atan(p.y, p.x) * 11.0 + t * 1.2));
-	col = mix(col, shallow.rgb * 1.15 + 0.05, edge * 0.45 * smoothstep(-0.3, 0.6, p.y));
+	// A shimmer all round the shore, and the far bank's shadow on the water.
+	float edge = smoothstep(0.9, 0.985, r);
+	col = mix(col, vec3(0.88, 0.96, 1.0), edge * (0.45 + 0.25 * sin(t * 2.0 + atan(p.y, p.x) * 7.0)));
 	col *= 1.0 - 0.22 * smoothstep(0.72, 1.0, r) * smoothstep(0.0, -0.8, p.y);
 
 	col = mix(col, vec3(1.0), clamp(rings, 0.0, 1.0) * 0.6);

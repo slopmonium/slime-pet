@@ -224,7 +224,7 @@ func _reeds(end: float) -> void:
 	for i in 7:
 		var a := end + (lerpf(-0.42, 0.42, i / 6.0) + _rng.randf_range(-0.04, 0.04)) * side
 		var foot := Vector3(cos(a) * (WATER.x - 0.03), WATER_Y - 0.01, sin(a) * (WATER.y - 0.03))
-		var h := _rng.randf_range(0.5, 0.9)
+		var h := _rng.randf_range(0.65, 1.05)
 		var stem := CylinderMesh.new()
 		stem.top_radius = 0.016
 		stem.bottom_radius = 0.028

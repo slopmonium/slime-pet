@@ -134,7 +134,7 @@ Fullness lasts about 3 hours and energy about 40 minutes awake. When energy runs
 | Medium (default) | Smooth (2×) | Full | 60 | 30 |
 | Low | Smooth (2×) | A quarter of the points | 30 | 20 |
 
-*3D extras* (on by default) draws the slimelings in 3D with their own soft bodies, like the slime, and the paper plane as folded paper in 3D. They're drawn the same thrifty way as the slime: each on a small 3D stage of its own, just big enough for it, not over the whole screen. Still, each costs a little: a slimeling's physics and its stage, the plane's stage. Turn it off for flat drawings (they switch over straight away).
+*3D extras* (on by default) draws the slimelings in 3D with their own soft bodies, like the slime, the paper plane as folded paper in 3D, and the fishing pond as a little 3D bank of earth and grass, with rocks, reeds and lily pads round shaded water. They're drawn the same thrifty way as the slime: each on a small 3D stage of its own, just big enough for it, not over the whole screen. Still, each costs a little: a slimeling's physics and its stage, the plane's and the pond's stages. Turn it off for flat drawings (they switch over straight away).
 
 ## The web version
 
