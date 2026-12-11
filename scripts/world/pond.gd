@@ -11,6 +11,10 @@ extends Toy
 ## under. Click the float during a bite to strike for it (Toy.happened
 ## "strike"); click it too early and the fish swims off. The pond itself
 ## can't be picked up; click the water for a ripple.
+##
+## With 3D extras on (`Toy.in_3d`) the bank, water, rocks, lily pads and
+## reeds are a 3D model instead (pond_model.gd); the rod, line and float
+## stay flat, drawn over it.
 
 enum Float { NONE, CAST, FLOAT, NIBBLE, BITE, REEL }
 
@@ -60,6 +64,7 @@ var _k := 1.0  # Its scale this frame (it pops up as it comes out).
 var _water := Node2D.new()
 var _front := Node2D.new()
 var _water_mat := ShaderMaterial.new()
+var _model: PondModel = null  # The 3D pond (null: drawn flat).
 ## Its own layout, made up when it's put out (sizes in pixels at ui 1):
 var _rocks: Array = []  # [angle round the water, radius, out, spin, colour, lumps]; back to front
 var _blades: Array = []  # [angle round the grass, inset, height, lean, shade]
@@ -178,6 +183,8 @@ func bank_half_width() -> float:
 
 ## The water's middle (window pixels).
 func water() -> Vector2:
+	if in_3d:
+		return Vector2(position.x, world.end.y - PondModel.water_above_floor() * ui)
 	return Vector2(position.x, world.end.y - (BANK + GRASS.y + DEPTH) * ui)
 
 
@@ -288,6 +295,37 @@ func is_busy() -> bool:
 	return state != Float.NONE or not _ripples.is_empty()
 
 
+func _process(delta: float) -> void:
+	super(delta)
+	if in_3d != (_model != null):
+		if _model != null:
+			_model.queue_free()
+			_model = null
+		else:
+			_model = PondModel.new(reeds_side)
+			add_child(_model)
+			move_child(_model, 0)  # Under the rod, line and float.
+	if _model != null:
+		var a := alpha()
+		_model.modulate = Color(a, a, a, a)  # The stage's picture is premultiplied.
+		_model.position = -position  # It draws in window pixels.
+		_model.show_pond(Vector2(position.x, world.end.y), _k, _age, _plane_ripples(), 0.5 if state == Float.BITE else 1.0)
+
+
+## The ripples, in the water's own coordinates (-1 to 1 across and back to
+## front), for the water shaders.
+func _plane_ripples() -> PackedVector4Array:
+	var mid := water() - position
+	var size := Vector2(WIDTH * 0.5, DEPTH) * _k
+	var rip := PackedVector4Array()
+	for r: Array in _ripples:
+		var at: Vector2 = r[0]
+		rip.append(Vector4((at.x - mid.x) / size.x, (at.y - mid.y) / size.y, r[1], r[2]))
+	while rip.size() < MAX_RIPPLES:
+		rip.append(Vector4.ZERO)
+	return rip
+
+
 func _ripple(at: Vector2, size: float) -> void:
 	_ripples.append([at - position, 0.0, size])
 	if _ripples.size() > MAX_RIPPLES:
@@ -338,6 +376,8 @@ func _draw() -> void:
 	# A soft shadow on the floor under the bank.
 	for i in 3:
 		draw_colored_polygon(Shapes.ellipse(Vector2(0.0, floor_y), gx + sh + (10.0 - i * 4.0) * k, (6.0 - i * 1.5) * k, 0.0, 28), Color(0, 0, 0, 0.07 * a))
+	if _model != null:
+		return  # The rest is the 3D model.
 	# The bank's earth in front: lighter up by the grass, darker at the floor.
 	var n := 40
 	var top := PackedVector2Array()
@@ -450,15 +490,12 @@ func _draw_water() -> void:
 	var a := alpha()
 	if a <= 0.0:
 		return
+	if _model != null:
+		return
 	var k := _k
 	var mid := water() - position
 	var size := Vector2(WIDTH * 0.5 * k, DEPTH * k)
-	var rip := PackedVector4Array()
-	for r: Array in _ripples:
-		var at: Vector2 = r[0]
-		rip.append(Vector4((at.x - mid.x) / size.x, (at.y - mid.y) / size.y, r[1], r[2]))
-	while rip.size() < MAX_RIPPLES:
-		rip.append(Vector4.ZERO)
+	var rip := _plane_ripples()
 	_water_mat.set_shader_parameter("t", _age)
 	_water_mat.set_shader_parameter("size_px", size)
 	_water_mat.set_shader_parameter("ripples", rip)
@@ -478,6 +515,9 @@ func _draw_front() -> void:
 	var hw := WIDTH * 0.5 * k
 	var ry := DEPTH * k
 	var ink := Color(INK, 0.85 * a)
+	if _model != null:
+		_draw_tackle(c, a)  # The rest is the 3D model.
+		return
 	_draw_rocks(c, mid, hw, ry, k, a, true)
 	# Lily pads, bobbing: one by the near bank, one at the back with a flower.
 	for i in 2:
