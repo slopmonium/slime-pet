@@ -222,6 +222,16 @@ func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 			slime.rally_over(int(amount))
 		&"chirp":
 			fx.note(at)
+		&"splash":
+			fx.drops(at, Color(0.55, 0.78, 1.0, 0.9), int(3.0 * amount), 120.0 + 40.0 * amount)
+		&"strike":
+			fx.sparkles(at, 5)
+		&"goal":
+			fx.sparkles(at, 12, Color(1.0, 0.95, 0.6))
+		&"save":
+			fx.puff(at, Color(1.0, 1.0, 1.0, 0.85), 6, 7.0)
+		&"boing":
+			slime.boinged(amount)
 		&"rubbed":
 			fx.puff(at, Color(0.95, 0.95, 0.92, 0.8), 10, 8.0)
 

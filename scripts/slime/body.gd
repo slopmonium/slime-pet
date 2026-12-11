@@ -30,6 +30,10 @@ const SETTLE := 14.0
 ## Seconds after a jump or a bounce during which the floor doesn't hold it
 ## down (that damping is off), so jumps keep their full height.
 const LAUNCH_GRACE := 0.2
+## A somersault (flip()): how fast it starts spinning (radians/second) and
+## how long it stops righting itself for, so it goes all the way round.
+const FLIP_SPIN := 15.0
+const FLIP_TIME := 0.55
 
 var soft := SoftBody.new()
 var world := Rect2(0, 0, 1280, 720)  # The play area, in window pixels.
@@ -67,6 +71,7 @@ var _stand := 1.0  # 1 standing on the floor, 0 in the air or held.
 var _wall_cd := 0.0
 var _held := false
 var _launch_t := 0.0  # Seconds left of LAUNCH_GRACE.
+var _tumble := 0.0  # Seconds left of a somersault (FLIP_TIME).
 
 
 func setup() -> void:
@@ -178,6 +183,17 @@ func launch(v: Vector2) -> void:
 	_launch_t = LAUNCH_GRACE
 
 
+## A somersault in the air: it spins all the way round (`dir` 1 clockwise
+## on screen, -1 the other way), then rights itself.
+func flip(dir: float) -> void:
+	soft.spin(dir * FLIP_SPIN)
+	_tumble = FLIP_TIME
+
+
+func is_flipping() -> bool:
+	return _tumble > 0.0
+
+
 ## Bounces back up off the floor at `speed` pixels/second (after a hard
 ## landing).
 func bounce(speed: float) -> void:
@@ -217,7 +233,7 @@ func shape(delta: float, held: bool, yaw: float) -> void:
 	# A cube turns its head only half as far: it's already turned (see
 	# SlimeShape.CUBE_YAW), and turning further would hide its face.
 	soft.yaw = yaw * (1.0 - 0.5 * soft.morph)
-	soft.upright = 3.0 if held else 6.0
+	soft.upright = 3.0 if held else (0.0 if _tumble > 0.0 else 6.0)
 
 
 ## Runs the physics, then reports landings and wall hits (wall hits don't
@@ -225,6 +241,7 @@ func shape(delta: float, held: bool, yaw: float) -> void:
 func step(delta: float, held: bool) -> void:
 	_wall_cd = maxf(0.0, _wall_cd - delta)
 	_launch_t = maxf(0.0, _launch_t - delta)
+	_tumble = maxf(0.0, _tumble - delta)
 	soft.ground_damping = SETTLE if grounded and not held and _launch_t <= 0.0 else 0.0
 	var fall_speed := -soft.com_vel.y
 	soft.step(delta)

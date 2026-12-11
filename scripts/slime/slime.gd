@@ -270,6 +270,31 @@ func snowed(at: Vector2, speed: float) -> void:
 		brain.offer_toy("snowball")  # Oh, it's on!
 
 
+## It landed on its trampoline, falling at `impact` (pixels/second at size
+## 1): boing! Back up it goes, as high as the trampoline game says, or (if
+## you threw it on) nearly as high as it fell, and then it wants to play.
+func boinged(impact: float) -> void:
+	if brain.state == SlimeBrain.State.HELD or brain.state == SlimeBrain.State.SLEEP:
+		return
+	var k := sqrt(body.px)
+	var game := brain.activity as TrampolineActivity
+	var v := Vector2.ZERO
+	if game != null:
+		v = game.on_boing(impact)
+	elif brain.activity == null:
+		var up := minf(impact * 0.8, 1600.0)
+		if up > 380.0:
+			v = Vector2(0.0, -up * k)
+			brain.toy_offered = "trampoline"
+	if v == Vector2.ZERO:
+		return
+	body.launch(Vector2(v.x - body.soft.com_vel.x, v.y))
+	brain.boinged = true
+	if game == null:
+		brain.change(SlimeBrain.State.AIR)
+		feelings.happy = maxf(feelings.happy, 1.2)
+
+
 ## You clicked its magic hat: it does another trick.
 func encore() -> void:
 	brain.offer_toy("magic")

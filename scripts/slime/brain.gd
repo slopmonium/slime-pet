@@ -21,6 +21,7 @@ var activity: SlimeActivity = null
 var last_activity := ""
 var toy_offered := ""  # You played with a toy (this kind) mid-hop: it plays once it lands.
 var play_queued := ""  # You picked this from the Play menu mid-hop: it starts once it lands.
+var boinged := false  # Its landing just now was on a trampoline: it's already bouncing back up.
 
 # Set fresh every frame by the current activity.
 var face_hint := ""  # Expression it wants ("" = whatever it feels).
@@ -210,7 +211,11 @@ func on_land(fall_speed: float) -> void:
 		return
 	var px := _s.body.px
 	var impact := fall_speed / sqrt(px)
+	boinged = false
 	_s.landed.emit(Vector2(_s.body.feet.x, _s.world.end.y - 4.0 * px), impact)
+	if boinged:
+		boinged = false
+		return  # Boing! (Slime.boinged()): it's on its way back up.
 	if impact > 1500.0:
 		_s.feelings.dizzy = 2.4
 	if impact > 950.0 and state == State.AIR:

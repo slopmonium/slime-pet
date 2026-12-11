@@ -79,7 +79,7 @@ func _init() -> void:
 func add_block(at: Vector2, vel := Vector2.ZERO, shape := -1) -> int:
 	if shape < 0:
 		shape = [Shape.CUBE, Shape.CUBE, Shape.CUBE, Shape.PLANK, Shape.PLANK, Shape.PILLAR].pick_random()
-	var b := BoxWorld.Box.new(SIZES[shape] * 0.5 * ui, 0.001)
+	var b := BoxWorld.Box.new(_half_of(shape), _density())
 	b.p = at
 	b.v = vel
 	b.w = randf_range(-3.0, 3.0) if vel != Vector2.ZERO else 0.0
@@ -97,6 +97,16 @@ func add_block(at: Vector2, vel := Vector2.ZERO, shape := -1) -> int:
 	_wake()
 	touched()
 	return _n - 1
+
+
+## How heavy its blocks are for their size.
+func _density() -> float:
+	return 0.001
+
+
+## Half the size of a block of `shape` (pixels).
+func _half_of(shape: int) -> Vector2:
+	return SIZES[shape] * 0.5 * ui
 
 
 func count() -> int:

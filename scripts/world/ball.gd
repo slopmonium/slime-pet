@@ -1,7 +1,8 @@
 class_name Ball
 extends Toy
 ## A bouncy ball the slime plays with. It falls, bounces, rolls and bounces
-## off the slime; you can grab it, carry it and throw it.
+## off the slime; you can grab it, carry it and throw it. The slime can carry
+## it on its head (`carrier`), to bowl it.
 
 const BASE_RADIUS := 15.0
 const GRAVITY := 1700.0
@@ -10,6 +11,8 @@ const BOUNCE := 0.72  # Share of speed kept bouncing off the floor or walls.
 const COLORS := [Color(1.0, 0.42, 0.42), Color(1.0, 0.82, 0.3), Color(0.38, 0.7, 1.0)]
 
 var vel := Vector2.ZERO
+## While the slime carries it: returns where its middle goes (window pixels).
+var carrier := Callable()
 var spin := 0.0
 var ang := 0.0
 
@@ -28,8 +31,16 @@ func _init() -> void:
 
 func tick(delta: float) -> void:
 	_squash = move_toward(_squash, 0.0, delta * 5.0)
-	if not held:
-		_move(delta)
+	if held:
+		return
+	if carrier.is_valid():
+		position = position.lerp(carrier.call(), 1.0 - exp(-25.0 * delta))
+		vel = Vector2.ZERO
+		spin = lerpf(spin, 0.0, 1.0 - exp(-4.0 * delta))
+		ang += spin * delta
+		touched()
+		return
+	_move(delta)
 
 
 func reach() -> float:
@@ -109,6 +120,8 @@ func _bounce_squash(dir: Vector2, speed := 600.0) -> void:
 
 
 func solids() -> Array[ToyPhysics.Solid]:
+	if carrier.is_valid():
+		return []
 	return [_solid(position, radius, vel, 0.7, BOUNCE)]  # Rubber: a bit lighter than a block.
 
 
@@ -122,7 +135,7 @@ func bumped(_s: ToyPhysics.Solid, dv: Vector2, push: Vector2, speed: float) -> v
 
 
 func catches_rain() -> bool:
-	return not held
+	return not held and not carrier.is_valid()
 
 
 # ---------------------------------------------------------------- The hand
@@ -130,6 +143,7 @@ func catches_rain() -> bool:
 
 func grab(at: Vector2) -> void:
 	vel = Vector2.ZERO
+	carrier = Callable()
 	super(at)
 
 

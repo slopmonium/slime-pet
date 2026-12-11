@@ -148,6 +148,14 @@ func add_velocity(dv: Vector3) -> void:
 		v[i] += dv
 
 
+## Sets it spinning in the screen's plane, `omega` radians/second (> 0
+## clockwise on screen): a somersault.
+func spin(omega: float) -> void:
+	for i in n:
+		var d := x[i] - com
+		v[i] += Vector3(d.y, -d.x, 0.0) * omega
+
+
 ## A squash (amount > 0) or stretch (< 0) kick, like being bopped on the head.
 func squeeze(amount: float) -> void:
 	for i in n:

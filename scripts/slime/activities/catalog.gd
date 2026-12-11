@@ -8,6 +8,8 @@ const GAMES := {
 	"cloud": "Rain cloud", "kite": "Kite", "dig": "Dig for treasure", "slimelings": "Slimelings",
 	"snowball": "Snowball fight", "butterflies": "Butterflies", "magic": "Magic show",
 	"balloon": "Balloon", "bird": "Bird friend", "chalk": "Chalk doodles",
+	"football": "Football", "bowling": "Bowling", "trampoline": "Trampoline", "fishing": "Fishing",
+	"leaves": "Leaf pile",
 }
 
 var _s: Slime
@@ -18,7 +20,8 @@ func _init(slime: Slime) -> void:
 	_s = slime
 	for script: GDScript in [DanceActivity, StretchActivity, MeltActivity, SpinActivity, BubblesActivity, BoingActivity, PounceActivity, LookActivity, PlayBallActivity, ShakeActivity, SlitherActivity,
 			FetchActivity, PlaneActivity, BlocksActivity, CloudActivity, KiteActivity, DigActivity, SlimelingsActivity,
-			SnowballActivity, ButterfliesActivity, MagicActivity, BalloonActivity, BirdActivity, ChalkActivity]:
+			SnowballActivity, ButterfliesActivity, MagicActivity, BalloonActivity, BirdActivity, ChalkActivity,
+			TrampolineActivity, BowlingActivity, FootballActivity, FishingActivity, LeavesActivity]:
 		_all.append(script.new(slime))
 
 
