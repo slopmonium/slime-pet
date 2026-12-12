@@ -74,3 +74,7 @@ The pipeline downloads as little as possible, and pins everything it does downlo
 - Workflow tokens are read-only except in the release and Pages jobs (each with only the permissions it needs), checkouts don't keep credentials, no workflow runs on `pull_request_target`, and no untrusted text is expanded into shell commands.
 - Release builds reuse templates from the CI cache, saved only by this workflow's runs on `main`, from the same pinned sources and under a hash of every file that goes into them. Tag runs never write to the cache, and with no `pull_request` workflow nothing from a pull request can.
 - The Windows DPI fix is a short standard-library Python script in this repo that swaps one exact, known manifest for another of the same length, and fails if it finds anything else.
+
+## Doing the same for another project
+
+[Godot CI playbook](godot-ci-playbook.md) is a generic version of everything above, with what was learned along the way, written so that an agent can set up the same pipeline for any Godot 4 project.
