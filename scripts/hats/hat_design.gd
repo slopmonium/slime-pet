@@ -31,6 +31,9 @@ var height := 40.0  # From the band to the top of the hat, hat units.
 ## (0, height, 0). It rides along with whatever's there (SlimeHat.hold_point()).
 var hold := Vector3.INF
 var width := 40.0  # Half its width, hat units (for the menu's previews).
+## Worn round the body (a scarf), not on the head: it sits at `seat` with
+## the body, however the head stretches, and isn't pushed up out of it.
+var round_body := false
 
 
 ## Gives `rig` this hat's moving parts (and a propeller's spin) and `mesh`

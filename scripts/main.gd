@@ -101,6 +101,7 @@ func _ready() -> void:
 	appearance.changed.connect(_apply_look)
 	_apply_look()
 	_apply_quality()
+	_apply_sound()
 	desktop.open()
 	hand.reset()
 	slime.place(Vector2(desktop.world.size.x * x_frac, desktop.world.end.y))
@@ -233,6 +234,17 @@ func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 			fx.puff(at, Color(1.0, 1.0, 1.0, 0.85), 6, 7.0)
 		&"boing":
 			slime.boinged(amount)
+		&"launch":
+			fx.puff(at, Color(1.0, 1.0, 1.0, 0.8), 6, 6.0)
+			fx.sparkles(at, 3)
+		&"note":
+			fx.note(at)
+		&"melting", &"melted":
+			slime.snowman_melting(what == &"melted")
+		&"batted":
+			fx.puff(at, Color(1.0, 1.0, 1.0, 0.7), 4, 5.0)
+		&"thunk":
+			fx.puff(at, Color(1.0, 1.0, 1.0, 0.7), 4, 5.0)
 		&"rubbed":
 			fx.puff(at, Color(0.95, 0.95, 0.92, 0.8), 10, 8.0)
 
@@ -280,6 +292,16 @@ func _toggle_extras_3d() -> void:
 	_apply_quality()
 
 
+func _toggle_sound() -> void:
+	settings.sound = not settings.sound
+	_apply_sound()
+
+
+## Sound on or off: mutes everything (the master bus).
+func _apply_sound() -> void:
+	AudioServer.set_bus_mute(0, not settings.sound)
+
+
 # ---------------------------------------------------------------- Menu
 
 
@@ -290,11 +312,13 @@ func _connect_menu() -> void:
 	menu.nap_chosen.connect(slime.toggle_sleep)
 	menu.color_chosen.connect(slime.set_color)
 	menu.hat_chosen.connect(_wear_hat)
+	menu.scarf_chosen.connect(_wear_scarf)
 	menu.size_chosen.connect(_set_size)
 	menu.theme_chosen.connect(appearance.choose)
 	menu.quality_chosen.connect(_set_quality)
 	menu.on_top_toggled.connect(func() -> void: desktop.set_on_top(not settings.on_top))
 	menu.extras_3d_toggled.connect(_toggle_extras_3d)
+	menu.sound_toggled.connect(_toggle_sound)
 	menu.next_screen_chosen.connect(_next_screen)
 	menu.quit_chosen.connect(quit)
 	menu.used.connect(_on_menu_used)
@@ -321,6 +345,12 @@ func _on_menu_used() -> void:
 
 func _wear_hat(id: String) -> void:
 	slime.wear_hat(id)
+	slime.interacted()
+	_save()
+
+
+func _wear_scarf(id: String) -> void:
+	slime.wear_scarf(id)
 	slime.interacted()
 	_save()
 

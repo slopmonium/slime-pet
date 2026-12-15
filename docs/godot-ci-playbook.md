@@ -135,7 +135,8 @@ speechd = "no"
 fontconfig = "no"             # System fonts.
 udev = "no"                   # Gamepad hotplug.
 alsa = "no"                   # No audio: the engine falls back to a dummy driver.
-pulseaudio = "no"
+pulseaudio = "no"             # If the game plays any sound, leave both on ("yes", the default): they're
+                              # loaded at run time (nothing to install to build) and cost little.
 
 # Windows.
 winrt = "no"                  # Only used for text-to-speech.

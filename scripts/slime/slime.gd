@@ -15,7 +15,7 @@ extends Node2D
 ##   speech.gd        what it's saying or thinking
 ##   mood.gd          its mood (stats card) and facial expression
 ##   form.gd          its shape: itself, or a cube for a while (sugar cube)
-##   slime_hat.gd     the hat it's wearing, if any (hats/)
+##   slime_hat.gd     the hat it's wearing, if any (hats/), and its scarf
 ##   slime_view.gd, skin_painter.gd, overlay.gd   drawing it
 ##
 ## The parts reach each other only through this object (it's also their
@@ -104,6 +104,10 @@ var gaze: SlimeGaze
 var appetite: SlimeAppetite
 var view: SlimeView
 var hat: SlimeHat
+## The scarf it's wearing (with any hat), if any, and every scarf it has
+## knitted (Scarf patterns, oldest first).
+var scarf: SlimeHat
+var scarves: Array[int] = []
 var _painter: SlimeSkinPainter
 var _overlay: SlimeOverlay
 
@@ -117,6 +121,7 @@ func _init() -> void:
 	_painter = SlimeSkinPainter.new(self)
 	_overlay = SlimeOverlay.new(self)
 	hat = SlimeHat.new(self)
+	scarf = SlimeHat.new(self, &"scarf")
 	body.landed.connect(brain.on_land)
 	body.hit_wall.connect(_on_hit_wall)
 	feelings.swallowed.connect(_on_swallowed)
@@ -162,6 +167,7 @@ func keep_inside() -> void:
 func shift(offset: Vector2) -> void:
 	body.shift(offset)
 	hat.shift(offset)
+	scarf.shift(offset)
 	cursor += offset
 	_read_body()
 
@@ -178,6 +184,35 @@ func wear_hat(id: String) -> void:
 	if hat.design != null and not is_asleep():
 		say(hat.design.cheer, 2.5)
 	hat_changed.emit(Vector2(head().x, minf(head().y, hat.top_y()) + 10.0 * body.px), 44.0 * body.px)
+
+
+## Puts on the scarf `id` (one it has knitted: "scarf_<pattern>"), or takes
+## its scarf off ("").
+func wear_scarf(id: String) -> void:
+	if id == scarf.id():
+		return
+	var pattern := _scarf_pattern(id)
+	scarf.wear_design(Scarf.new(pattern) if pattern >= 0 else null)
+	body.soft.wobble(3.0)
+	feelings.happy = maxf(feelings.happy, 1.1)
+	if scarf.design != null and not is_asleep():
+		say(scarf.design.cheer, 2.0)
+	hat_changed.emit(body.rect.get_center(), 50.0 * body.px)
+
+
+## It finished knitting a scarf of `pattern`: it keeps it, and puts it on.
+func knitted(pattern: int) -> void:
+	if pattern not in scarves:
+		scarves.append(pattern)
+	wear_scarf("scarf_%d" % pattern)
+
+
+## The pattern of a scarf it has (from its id), or -1.
+func _scarf_pattern(id: String) -> int:
+	if not id.begins_with("scarf_"):
+		return -1
+	var pattern := int(id.trim_prefix("scarf_"))
+	return pattern if pattern in scarves else -1
 
 
 func set_color(i: int) -> void:
@@ -338,6 +373,17 @@ func got_gift(_at: Vector2) -> void:
 
 
 ## Its block tower fell down: oh no! It goes to see.
+## Its snowman is melting (`gone`: it's melted): it comes to watch, sadly.
+func snowman_melting(gone: bool) -> void:
+	if brain.state == SlimeBrain.State.SLEEP:
+		return
+	if gone:
+		if brain.activity_name() != "snowman":
+			say("*sniff*", 1.4)
+		return
+	brain.offer_toy("snowman")
+
+
 func tower_fell(_at: Vector2) -> void:
 	if brain.state == SlimeBrain.State.SLEEP:
 		return
@@ -521,7 +567,7 @@ func body_color() -> Color:
 
 
 func hit(p: Vector2) -> bool:
-	return body.hit(p) or hat.hit(p)
+	return body.hit(p) or hat.hit(p) or scarf.hit(p)
 
 
 func head() -> Vector2:
@@ -569,6 +615,8 @@ func snapshot() -> Dictionary:
 	var d := needs.to_dict()
 	d["color"] = color_index
 	d["hat"] = hat.id()
+	d["scarf"] = scarf.id()
+	d["scarves"] = scarves
 	d["treasure"] = treasure
 	d["favourites"] = favourites.to_dict()
 	d["skills"] = skills.to_dict()
@@ -579,6 +627,13 @@ func restore(d: Dictionary) -> void:
 	needs.from_dict(d)
 	color_index = clampi(int(d.get("color", 0)), 0, COLORS.size() - 1)
 	hat.wear(str(d.get("hat", "")))
+	scarves.clear()
+	for k: Variant in d.get("scarves", []):
+		scarves.append(absi(int(k)))
+	scarf.wear_design(null)
+	var worn := _scarf_pattern(str(d.get("scarf", "")))
+	if worn >= 0:
+		scarf.wear_design(Scarf.new(worn))
 	treasure = maxi(0, int(d.get("treasure", 0)))
 	favourites.from_dict(d.get("favourites", {}))
 	skills.from_dict(d.get("skills", {}))
@@ -591,6 +646,7 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 	var r := Shapes.snap_rect(body.rect.grow(6.0 * body.px), 8.0)
 	out.append(Shapes.chamfer_rect(r, minf(r.size.x, r.size.y) * 0.3))
 	hat.collect_regions(out)
+	scarf.collect_regions(out)
 	for ur in _overlay.ui_rects:
 		out.append(Shapes.rect(Shapes.snap_rect(Rect2(ur.position + position, ur.size), 4.0)))
 
@@ -637,7 +693,11 @@ func _process(delta: float) -> void:
 	belly.tick(delta)
 	view.show_body(body, body_color())
 	hat.update(delta)  # Rides the body as it was just shown.
+	scarf.update(delta)
 	var room := hat.rect()
+	var scarf_room := scarf.rect()
+	if scarf_room.has_area():
+		room = room.merge(scarf_room) if room.has_area() else scarf_room
 	var arm_shape: Array = arm.call() if arm.is_valid() else []
 	if arm_shape.is_empty():
 		arm_shape = [PackedVector2Array(), PackedFloat32Array()]

@@ -54,8 +54,12 @@ dbus = "yes"
 speechd = "no"
 fontconfig = "no"
 udev = "no"
-alsa = "no"  # No audio: the engine falls back to its dummy audio driver.
-pulseaudio = "no"
+# Audio (the xylophone): PulseAudio (which PipeWire desktops also speak) and
+# ALSA. Both libraries are loaded at run time, so nothing extra is needed to
+# build, and a system without them just stays silent. Windows (WASAPI),
+# macOS (Core Audio) and the web always have their audio driver.
+alsa = "yes"
+pulseaudio = "yes"
 
 # Windows: no WinRT (it's only used for text-to-speech).
 winrt = "no"

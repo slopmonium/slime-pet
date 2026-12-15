@@ -8,7 +8,8 @@ extends Node2D
 ##   What shall we do?  its stats; Feed >, Play >, Pet, Nap (or Wake up), Style >, Settings >
 ##   Snack time!        the snacks, each with what it does
 ##   Let's play...      the games, with the stars it has earned at each
-##   Looking good!      its colours and hats (it keeps them on as you try them)
+##   Looking good!      its colours, hats and the scarves it has knitted
+##                      (it keeps them on as you try them)
 ##   Settings           size, theme, quality; 3D extras, on top, next screen, quit
 ##
 ## Reopened within a minute, it's on the page you were on last; after that,
@@ -27,11 +28,13 @@ signal pet_chosen
 signal nap_chosen
 signal color_chosen(index: int)
 signal hat_chosen(id: String)
+signal scarf_chosen(id: String)  # "" for none.
 signal size_chosen(index: int)
 signal theme_chosen(index: int)
 signal quality_chosen(index: int)
 signal on_top_toggled
 signal extras_3d_toggled
+signal sound_toggled
 signal next_screen_chosen
 signal quit_chosen
 signal back_chosen  # Back to the first page (the slime shakes its head).
@@ -124,6 +127,7 @@ class Item:
 	var react := &""  # What the slime makes of it (hover_changed).
 	var rect := Rect2()  # Local to the body's top left.
 	var parts: Array[Rect2] = []  # Kind.SEGMENTS: each option.
+	var design: HatDesign = null  # Kind.HAT: what its picture shows (none: a bare head).
 
 
 func _init(slime: Slime, settings: Settings) -> void:
@@ -302,6 +306,8 @@ func _do(it: Item, part: int) -> void:
 			color_chosen.emit(it.arg)
 		&"hat":
 			hat_chosen.emit(it.arg)
+		&"scarf":
+			scarf_chosen.emit(it.arg)
 		&"size":
 			size_chosen.emit(part)
 		&"theme":
@@ -312,6 +318,8 @@ func _do(it: Item, part: int) -> void:
 			on_top_toggled.emit()
 		&"extras_3d":
 			extras_3d_toggled.emit()
+		&"sound":
+			sound_toggled.emit()
 		&"next_screen":
 			next_screen_chosen.emit()
 			close()
@@ -357,7 +365,19 @@ func _build() -> Array[Item]:
 				var id := d.id if d != null else ""
 				var it := _item(Kind.HAT, &"hat", id, "", d.title if d != null else "No hat", &"hat")
 				it.on = id == _slime.hat.id()
+				it.design = d
 				out.append(it)
+			# The scarves it has knitted, once there are any.
+			if not _slime.scarves.is_empty():
+				var none := _item(Kind.HAT, &"scarf", "", "", "No scarf", &"hat")
+				none.on = _slime.scarf.design == null
+				out.append(none)
+				for k in _slime.scarves:
+					var d := Scarf.new(k)
+					var it := _item(Kind.HAT, &"scarf", d.id, "", d.title, &"hat")
+					it.on = d.id == _slime.scarf.id()
+					it.design = d
+					out.append(it)
 		Page.SETTINGS:
 			out.append(_segments(&"size", "size", "Size", Settings.SIZE_NAMES, _settings.size_choice))
 			out.append(_segments(&"theme", "theme", "Theme", THEME_NAMES, _settings.look))
@@ -365,6 +385,9 @@ func _build() -> Array[Item]:
 			var extras := _item(Kind.TOGGLE, &"extras_3d", null, "extras_3d", "3D extras")
 			extras.on = _settings.extras_3d
 			out.append(extras)
+			var sound := _item(Kind.TOGGLE, &"sound", null, "sound" if _settings.sound else "sound_off", "Sound")
+			sound.on = _settings.sound
+			out.append(sound)
 			if desktop:
 				var top := _item(Kind.TOGGLE, &"on_top", null, "pin", "Always on top")
 				top.on = _settings.on_top
@@ -467,20 +490,28 @@ func _measure() -> Vector2:
 			inner = n * d + (n - 1) * 9.0 * u
 			y += d + 14.0 * u + 16.0 * u  # "Hats"
 			var hats: Array[Item] = []
+			var scarves: Array[Item] = []
 			for it in list:
 				if it.kind == Kind.HAT:
-					hats.append(it)
+					(scarves if it.act == &"scarf" else hats).append(it)
 			var cols := 5 if hats.size() > 8 else 4
 			var tile := Vector2(66.0, 76.0) * u
-			for it in hats:
+			for it in hats + scarves:
 				tile.x = maxf(tile.x, UiFont.weight(UiFont.LABEL).get_string_size(it.label, HORIZONTAL_ALIGNMENT_LEFT, -1, int(10.5 * u)).x + 10.0 * u)
 			var grid_w := cols * tile.x + (cols - 1) * 8.0 * u
 			inner = maxf(inner, grid_w)
-			for i in hats.size():
-				hats[i].rect = Rect2(x + (i % cols) * (tile.x + 8.0 * u), y + (i / cols) * (tile.y + 8.0 * u), tile.x, tile.y)
-			var rows := ceili(hats.size() / float(cols))
-			_hat_grid = Rect2(x, y, grid_w, rows * tile.y + (rows - 1) * 8.0 * u)
-			y += _hat_grid.size.y
+			var top := y
+			# The hats, then (under "Scarves") the scarves: one grid of pictures.
+			for row: Array[Item] in [hats, scarves]:
+				if row.is_empty():
+					continue
+				if row == scarves:
+					y += 14.0 * u + 16.0 * u  # "Scarves"
+				for i in row.size():
+					row[i].rect = Rect2(x + (i % cols) * (tile.x + 8.0 * u), y + (i / cols) * (tile.y + 8.0 * u), tile.x, tile.y)
+				var rows := ceili(row.size() / float(cols))
+				y += rows * tile.y + (rows - 1) * 8.0 * u
+			_hat_grid = Rect2(x, top, grid_w, y - top)
 		Page.SETTINGS:
 			var font := UiFont.weight(UiFont.LABEL)
 			var fs := int(14.0 * u)
@@ -565,7 +596,7 @@ func _show_hats() -> void:
 		if it.kind == Kind.HAT:
 			var r := it.rect
 			spots.append(Rect2(r.position - _hat_grid.position + Vector2(3.0, 3.0) * _u, Vector2(r.size.x - 6.0 * _u, r.size.y - 22.0 * _u)))
-			designs.append(_hats[spots.size() - 1])
+			designs.append(it.design)
 	_showcase.show_hats(designs, spots, Vector2i(_hat_grid.size.ceil()), _slime.body_color(), clampf(1.2 * _u, 1.0, 3.0))
 	_showcase.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 
@@ -745,13 +776,18 @@ func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
 		var ss := int(12.0 * u)
 		var first_swatch: Item = null
 		var first_hat: Item = null
+		var first_scarf: Item = null
 		for it in _items:
 			if it.kind == Kind.SWATCH and first_swatch == null:
 				first_swatch = it
-			if it.kind == Kind.HAT and first_hat == null:
+			if it.kind == Kind.HAT and it.act == &"hat" and first_hat == null:
 				first_hat = it
+			if it.kind == Kind.HAT and it.act == &"scarf" and first_scarf == null:
+				first_scarf = it
 		draw_string(sf, o + Vector2(PAD * u, first_swatch.rect.position.y - 5.0 * u), "Colour", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
 		draw_string(sf, o + Vector2(PAD * u, first_hat.rect.position.y - 5.0 * u), "Hats", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
+		if first_scarf != null:
+			draw_string(sf, o + Vector2(PAD * u, first_scarf.rect.position.y - 5.0 * u), "Scarves", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
 	for it in _items:
 		_item_xf(it)
 		match it.kind:

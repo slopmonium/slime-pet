@@ -3,7 +3,7 @@ extends RefCounted
 ## Saves and loads the pet and the settings, in user://slime_buddy.cfg.
 
 const PATH := "user://slime_buddy.cfg"
-const PET_KEYS: PackedStringArray = ["fullness", "happiness", "energy", "snacks", "color", "hat", "treasure", "favourites", "skills"]
+const PET_KEYS: PackedStringArray = ["fullness", "happiness", "energy", "snacks", "color", "hat", "scarf", "scarves", "treasure", "favourites", "skills"]
 
 
 ## Writes `pet` (Slime.snapshot()), where along the screen it is (`x`, 0-1)
@@ -22,6 +22,7 @@ func save(settings: Settings, pet: Dictionary, x: float) -> void:
 	cfg.set_value("settings", "theme", settings.look)
 	cfg.set_value("settings", "quality", settings.quality)
 	cfg.set_value("settings", "extras_3d", settings.extras_3d)
+	cfg.set_value("settings", "sound", settings.sound)
 	cfg.save(PATH)
 
 
@@ -40,6 +41,7 @@ func load_into(settings: Settings) -> Dictionary:
 	settings.set_look(int(cfg.get_value("settings", "theme", Settings.Look.SYSTEM)))
 	settings.set_quality(int(cfg.get_value("settings", "quality", RenderQuality.DEFAULT)))
 	settings.extras_3d = bool(cfg.get_value("settings", "extras_3d", true))
+	settings.sound = bool(cfg.get_value("settings", "sound", true))
 	var pet := {}
 	for key in PET_KEYS:
 		if cfg.has_section_key("pet", key):

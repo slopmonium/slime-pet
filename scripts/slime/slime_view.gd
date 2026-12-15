@@ -44,7 +44,7 @@ var _face_skin: SubViewport
 var _shadow := BlobShadow.new()
 var _stage := Stage3D.new()
 
-var _hat: HatModel = null
+var _worn := {}  # What it's wearing, by slot (&"hat", &"scarf"): HatModel.
 var _arm := SlimeArm.new()
 var _body_rect := Rect2()  # The body's bounds as last shown.
 var _around := Rect2()  # Round the body, for the stage (show_body()).
@@ -162,12 +162,13 @@ func show_body(body: SlimeBody, color: Color) -> void:
 	_shadow.show_at(Vector2(body.soft.com.x, w.end.y - 1.0), Vector2(body.rect.size.x * 0.5 * (0.55 + 0.45 * k), 4.5 * body.px), 0.16 * k)
 
 
-## Puts `model` (a hat) on the stage with the body, in place of any other;
-## null takes it off.
-func show_hat(model: HatModel) -> void:
-	if _hat != null:
-		_hat.queue_free()
-	_hat = model
+## Puts `model` (a hat, or in `slot` &"scarf" a scarf) on the stage with
+## the body, in place of any other there; null takes it off.
+func show_hat(model: HatModel, slot := &"hat") -> void:
+	var old: HatModel = _worn.get(slot)
+	if is_instance_valid(old):
+		old.queue_free()
+	_worn[slot] = model
 	if model != null:
 		_stage.add_3d(model)
 

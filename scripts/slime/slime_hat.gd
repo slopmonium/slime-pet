@@ -1,6 +1,7 @@
 class_name SlimeHat
 extends RefCounted
-## The hat it's wearing, if any. Finds where the hat goes on the head as the
+## The hat it's wearing, if any (or, in its scarf slot, its scarf: worn the
+## same way, round its body). Finds where the hat goes on the head as the
 ## head is drawn right now (slime_view.gd surface_world(), so the hat rides
 ## every squash, tilt, turn and wobble), runs the hat's physics
 ## (hats/hat_rig.gd) and has the view draw it (hats/hat_model.gd) on the 3D
@@ -17,13 +18,15 @@ var design: HatDesign = null
 var rig: HatRig = null
 
 var _s: Slime
+var _slot := &"hat"
 var _model: HatModel = null
 var _rigid := PackedVector3Array()  # Round the hat's rigid part (hat space).
 var _hull := PackedVector2Array()  # Round the hat on screen, window pixels.
 
 
-func _init(slime: Slime) -> void:
+func _init(slime: Slime, slot := &"hat") -> void:
 	_s = slime
+	_slot = slot
 
 
 ## The id of the hat it has on ("" for none).
@@ -33,7 +36,12 @@ func id() -> String:
 
 ## Puts on the hat `hat_id` (HatCatalog), or takes it off ("").
 func wear(hat_id: String) -> void:
-	design = HatCatalog.make(hat_id)
+	wear_design(HatCatalog.make(hat_id))
+
+
+## Puts on `d` (a scarf, say), or takes it off (null).
+func wear_design(d: HatDesign) -> void:
+	design = d
 	rig = null
 	_model = null
 	_hull = PackedVector2Array()
@@ -46,7 +54,7 @@ func wear(hat_id: String) -> void:
 		_rigid = mesh.extremes()
 		_model = HatModel.new(mesh)
 		_model.visible = false  # Until it's been put on the head.
-	_s.view.show_hat(_model)
+	_s.view.show_hat(_model, _slot)
 
 
 ## Moves it by `offset` pixels (the window moved).
@@ -95,6 +103,11 @@ func seat(shape: HatBody) -> Transform3D:
 		x = (x - up * x.dot(up)).normalized()
 	var z := x.cross(up)
 	var middle := (left + right + front + back) * 0.25
+	if design.round_body:
+		# Round the body: right where it is, as it turns and tips, and as wide
+		# as it is there now (it bulges as it squashes), so it never sinks in.
+		var wide := maxf(left.distance_to(right), front.distance_to(back)) / (2.0 * r * body.px)
+		return Transform3D(Basis(x, up, z).scaled_local(Vector3.ONE * body.px * clampf(wide, 0.85, 1.8)), middle)
 	var top_y := SlimeShape.HEIGHT - body.rc
 	var rise := (view.surface_world(Vector3(0.0, top_y, 0.0)) - middle).dot(up) - (top_y - y) * body.px
 	middle += up * maxf(rise, 0.0)

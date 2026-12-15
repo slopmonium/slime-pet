@@ -2,7 +2,8 @@ class_name Settings
 extends RefCounted
 ## The user's choices: how big the slime is, whether it stays on top of other
 ## windows, which screen it lives on, light or dark bubbles and menu, the
-## graphics quality (util/render_quality.gd), and whether the extras are 3D.
+## graphics quality (util/render_quality.gd), whether the extras are 3D, and
+## whether there's sound.
 
 const SIZE_NAMES: PackedStringArray = ["Small", "Normal", "Big"]
 const SIZE_MULTS: PackedFloat32Array = [0.75, 1.0, 1.35]
@@ -22,6 +23,8 @@ var quality := RenderQuality.DEFAULT
 ## (world/slimeling.gd) and the paper plane is folded paper in 3D, not flat
 ## drawings.
 var extras_3d := true
+## Sound on (the xylophone is the only thing that makes any).
+var sound := true
 
 
 func size_mult() -> float:

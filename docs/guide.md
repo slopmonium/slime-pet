@@ -16,6 +16,8 @@ Everything your slime can do, and how to look after it. For the short version, s
 | **Throw it onto the trampoline** | Boing! It bounces back up, and fancies a go |
 | **Click the float** while it's fishing | Strike! Click when the float dips right under to hook the fish (too early and you scare them off) |
 | **Swish your cursor through leaves**, or click the pile | Kicks them up into the air |
+| **Click a xylophone bar** | Plays it; the slime plays your notes back to you |
+| **Click the yarn ball** while it's knitting | Bats it away, and the slime chases it |
 | **Right-click** it | Its menu (below) |
 
 ## The menu
@@ -25,8 +27,8 @@ Right-click the slime and its menu pops up over its head as a thought bubble, sh
 - **What shall we do?** Its stats at the top (its mood, how happy, full and lively it is, and the treasure you've found), then *Feed ▸*, *Play ▸*, *Pet*, *Nap* (*Wake up* while it's asleep), *Style ▸* and *Settings ▸*.
 - **Snack time!** Every snack, with what it does.
 - **Let's play…** Every game. The stars it has earned at a game with practice show beside it.
-- **Looking good!** Its colours and hats. Click one and it puts it on straight away, so you can try a few before closing the menu.
-- **Settings:** *Size*, *Theme* and *Quality* (pick one of each), *3D extras*, *Always on top*, *Move to next screen* and *Quit*. A browser has no window to keep on top or move, so there it's just the first four.
+- **Looking good!** Its colours, hats and (once it has knitted some) scarves. Click one and it puts it on straight away, so you can try a few before closing the menu.
+- **Settings:** *Size*, *Theme* and *Quality* (pick one of each), *3D extras*, *Sound*, *Always on top*, *Move to next screen* and *Quit*. A browser has no window to keep on top or move, so there it's just the first five.
 
 The slime watches what you point at and reacts: it licks its lips at a snack, beams at a game, a colour, a hat or *Pet*, and yawns at *Nap*. Buttons squash when you press them and spring back when you let go. The arrow at the top left of a page (or Backspace) goes back, and the slime shakes its head: no, no. Click anywhere outside the menu, right-click or press Escape to close it. Open it again within a minute and it's on the page you used last; after that it starts from the first page.
 
@@ -58,6 +60,8 @@ Whatever the slime carries on its head (a paper plane, a snowball, a block, a bu
 - 👑 **Royal Crown:** gold points, pearls and gems.
 - 🧶 **Beanie:** knitted, with a ribbed cuff and a bouncy pom-pom.
 - 🚁 **Propeller Cap:** the propeller turns slowly, and spins up when the slime zooms around.
+
+**Scarves:** the slime knits its own (*Knitting*, under games). Each one is new: a main colour with a stripe of another, ribbed, knotted at the side, with two ends that swing as it moves. It wears a scarf round its middle, just under its mouth, so it goes with any hat; it hugs the body however it squashes. Once it has knitted one, *Style ▸* has a *Scarves* row under the hats: pick one to wear, or *No scarf*. It keeps every scarf it has made, and wears the one you picked between runs.
 
 ## Things it does on its own
 
@@ -102,11 +106,15 @@ Now and then the slime brings out a toy and plays with it. Every toy is yours to
 | 🤸 **Trampoline** | It pops out a little trampoline and bounces, higher and higher, doing tricks up at the top: a somersault, a twirl, a star jump. A wobbly landing sends it off sideways and it hops back on. When it's had enough it lets the bounce die away and hops off. Throw it onto the trampoline any time and it boings back up. Pick the trampoline up and it bumps into the slime: drag it along and you push the slime about, lift it from underneath and the slime rides on it, hold it out for the slime to drop onto and it boings off it. While you're holding it, the slime waits for you to put it down |
 | 🎣 **Fishing** | A calm one. It puts a little pond beside itself (a grassy bank with rocks round the water, lily pads and reeds; the water ripples and catches the light, and fish shadows circle underneath), takes a rod in its jelly arm and casts. Then it waits, very still, eyes on the float. Nibbles bob it; a bite pulls it under, and it strikes. Too slow and the fish gets away. It reels in a minnow, a goldfish, a trout, now and then a golden fish, or an old boot or a tin can. It tells you how big each fish is, remembers its biggest and throws them all back. Once in a while it hooks a coin or a gem for you to click. Click the float to strike for it yourself |
 | 🍂 **Leaf pile** | Autumn leaves flutter down all around it. It flattens out and slides along the floor like a rake, pushing them into a big pile from both sides, then backs off, takes a run at it and dives in. Crunch! Leaves everywhere, and a few land on its head. It remembers its biggest crunch. Swish your cursor through the leaves or click the pile to kick them about |
+| ⚖️ **Seesaw** | It sets up a seesaw, fetches its ball, carries it over on its head and puts it on the low seat. Then it climbs up, leaps high and slams down on the other end: the ball flies! Drop it (or the ball) on the seesaw yourself and it goes off just the same. If a block tower is out, it takes aim at the tower, and a bullseye brings it crashing down; with practice it hits more often |
+| 🎶 **Xylophone** | It sets out a little rainbow xylophone and plays tunes on it with a jelly arm, bopping along: *Twinkle twinkle*, *Mary had a little lamb*, *Ode to joy*, *Hot cross buns* and its scales. Now and then it hits a wrong note and winces (less often with practice). Click the bars to play some notes yourself: it stops to listen, then plays them back to you. This is the one game with sound (*Sound* in Settings turns it off) |
+| 🧶 **Knitting** | A quiet one. It gets out its needles and a ball of yarn and knits a scarf, clack clack, humming as it grows. Click the yarn ball and you bat it away: it gives chase, pounces on it and brings it back on its head (and now and then it can't resist batting the ball itself). When the scarf's done it puts it on (round its middle, under its mouth) and keeps it. Every scarf has new colours; they all go in the *Scarves* row of *Style ▸*, and it wears one with any hat |
+| ⛄ **Snowman** | Snow starts to fall, and it builds a snowman. It pats a little snowball together and pushes it along the floor, where it grows as it rolls; then a middle and a head, each tossed up on top. Then coal eyes and buttons, a carrot nose, a smile, twig arms and, if it has knitted any, a scarf like its newest. Click the snowman and snow puffs off it. It stands for a while, then melts into a puddle, carrot and all, and the slime comes over to watch it go, very sad |
 | 🎩 **Magic show** | It tosses out a top hat, waves a wand over it and, *ta-da*, out comes a dove that flies away, a bunny that hops about, or a bunch of flowers. Two or three tricks a show, and now and then one fizzles in a puff of smoke. Click the hat for an encore. The bunny can be picked up and hops back into the hat after a while. Pick up the flowers and drop or throw them on the slime: a present! It's delighted |
 
 **Favourite games:** the slime notices which games you join in with (picking up or throwing its toy, clicking its treasure or a butterfly, or choosing the game from *Play ▸*) and picks those more often, up to about three times as often. A game it keeps playing on its own while you never join in becomes a little less likely, down to about half. While it plays its favourite, the stats in its menu say so. Its favourites are saved.
 
-**Practice makes perfect:** the more it plays a game, the better it gets. Its block towers get steadier (and taller), its snowballs land closer to your cursor, kite flights last longer, more butterflies are caught, the magic show fizzles less, balloon rallies get longer, its chalk lines get neater, a visiting bird learns to trust it sooner, its shots and bowling rolls get straighter, its goalkeeping better, it bounces higher on the trampoline, strikes faster when fishing and rakes leaves quicker. A star comes after about three minutes of a game and five stars after about 45, and it's chuffed each time it earns one. *Play ▸* in its menu shows the stars it has earned at each game.
+**Practice makes perfect:** the more it plays a game, the better it gets. Its block towers get steadier (and taller), its snowballs land closer to your cursor, kite flights last longer, more butterflies are caught, the magic show fizzles less, balloon rallies get longer, its chalk lines get neater, a visiting bird learns to trust it sooner, its shots and bowling rolls get straighter, its goalkeeping better, it bounces higher on the trampoline, strikes faster when fishing, rakes leaves quicker, aims the seesaw better, plays fewer wrong notes and knits faster. A star comes after about three minutes of a game and five stars after about 45, and it's chuffed each time it earns one. *Play ▸* in its menu shows the stars it has earned at each game.
 
 **Toys meet each other:** throw the ball at a block tower and it comes down; a paper plane just bounces off it. The ball, snowballs, balloons, slimelings, paper planes and the stick all bump into each other and into the blocks, heavier ones pushing lighter ones about, and whatever you're holding swats the rest. A snowball thrown hard bursts on whatever it hits. Rain stops on the toys it falls on: a paper plane flying through it gets soggy, slows and sinks until it dries out; a balloon gets patted down; snowballs melt sooner; butterflies flutter out from under the cloud. Rain also washes chalk doodles away, and a bouncing ball or a slimeling landing in a puddle splashes it. The ball knocks down bowling pins and bounces off the goal's crossbar and your goalkeeping glove. A flying kite's breeze carries paper planes, balloons and leaves downwind, and lifts leaves off the top of a pile.
 
@@ -123,6 +131,10 @@ Fullness lasts about 3 hours and energy about 40 minutes awake. When energy runs
 - **Several monitors:** carry the slime off the edge of one monitor onto the next and it moves there, wherever your display settings put that monitor (beside, above, below). *Move to next screen* also works, going left to right. It remembers which monitor it was on by where that monitor sits, so it finds it again after monitors are plugged in or out. If its monitor is unplugged, it moves to the nearest one left.
 - **High DPI:** it follows your display scaling (125%, 150%, 200%, Retina...), so it, its bubbles and its menu are the same size and stay sharp on every monitor. Carry it onto a monitor with a different scale and it smoothly resizes as it arrives. The *Size* menu works on top of that.
 - **Dark mode:** the speech and thought bubbles and the menu go dark when your system is set to dark mode, and switch as soon as you change it. *Theme ▸ Light / Dark* overrides it.
+
+## Sound
+
+The slime is quiet, except for its xylophone: each bar rings with a little mallet note, made by the game itself (no sound files). *Sound* in Settings turns it off, and it stays off between runs.
 
 ## Graphics quality
 

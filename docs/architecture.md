@@ -108,11 +108,11 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `form.gd` | Which shape it's in: its own, or (for a while after a sugar cube) a cube |
 | `favourites.gd` | How fond it is of each game, from how often you join in |
 | `skills.gd` | How good it's got at each game with practice, and its records |
-| `slime_hat.gd` | The hat it's wearing: where it sits on the head, its hit area, and handing it to the view |
+| `slime_hat.gd` | The hat it's wearing (and, in a second slot, its scarf): where it sits on the head, its hit area, and handing it to the view |
 | `slime_arm.gd` | Its jelly arm (holding the chalk), drawn in 3D with the body |
 | `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech and thought bubbles |
 | **`scripts/hats/`** | **Hats** |
-| `hat_catalog.gd`, `designs/` | Every hat (one file each, extending `HatDesign` in `hat_design.gd`): name, where it sits, its parts and its mesh |
+| `hat_catalog.gd`, `designs/` | Every hat (one file each, extending `HatDesign` in `hat_design.gd`; `scarf.gd` is a scarf, made from a pattern number, worn round the body rather than on the head (`round_body`)): name, where it sits, its parts and its mesh |
 | `hat_rig.gd`, `hat_part.gd`, `hat_body.gd` | A hat's physics: sitting on the head (and rocking), its soft parts, and the body they stay out of |
 | `hat_mesh.gd`, `hat_model.gd` | Building a hat's mesh; drawing it, bent by its rig |
 | `hat_showcase.gd` | The menu's hat pictures: every hat on a little turning head, on one 3D stage |
@@ -132,9 +132,14 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `trampoline.gd` | The trampoline: its springy mat, and the "boing" that sends the slime back up (`Slime.boinged()`) |
 | `pond.gd`, `catch.gd` | The fishing pond, rod, line and float (cast, nibbles, bites, reeling in); what comes out of it (fish, an old boot, a tin can), flopping about until it's thrown back. The pond is a grassy bank sitting on the floor, drawn in three layers: itself (the earth, grass, mud and the far rocks), a child node for the water (one quad with `shaders/pond_water.gdshader`) and one for everything in front of the water (near rocks, lily pads, reeds, the tackle). Each pond makes up its own layout when it's put out (`_layout()`): rocks in clumps with gaps, spaced by distance round the rim; a gently wobbly grass edge; tufts of grass between the rocks and the edge, none growing through a rock. The flat bank is drawn to match the 3D one: the earth face with rounded shoulders, a darker lip of turf along its top and an inked edge |
 | `pond_model.gd` | The pond in 3D (*3D extras*), on its own small stage: the bank turned on a lathe (its edge wobbling a little), the water as a disc, rocks in clumps, reeds with cattails, grass tufts and notched lily pads with a flower, all merged into a few meshes when the pond is put out. Seen from 22° above, with the water's middle at the same height as the flat pond's (`water_above_floor()`), so the rod, line and float (still drawn flat, over it) land in the same places |
+| `seesaw.gd` | The seesaw: its plank tipping on the stand, a ball loaded on the low seat (`load_ball()`), and the slam that launches it, aimed if it's given a spot to land (`slam()`); the slime landing on the high end slams it too (`stepped_on()`) |
+| `xylophone.gd` | The xylophone: its bars, ringing when struck (one `AudioStreamPlayer` a bar), and your notes, kept with when you played them so the slime can echo them |
+| `knitting.gd` | The knitting: needles, the scarf growing on them, and the yarn ball on its strand (rolling, batted, carried) |
+| `snowman.gd` | The snowman: balls rolled and growing, stacked or tossed up, the decorations, the falling snow, and melting (`happened` "melting", "melted") |
 | `leaves.gd` | The leaf pile: leaves fluttering down, stacking into piles that slump when they get too steep, pushed along by the slime and kicked up by you, a kite's breeze or a landing |
 | `fx.gd` | Particles: hearts, droplets, crumbs, sparkles, z's, music notes, bubbles, puffs of snow and smoke |
 | `scripts/util/shapes.gd` | Small polygon helpers |
+| `scripts/util/tones.gd` | The xylophone's notes, made in code: a few decaying sine partials and a mallet knock, written into `AudioStreamWAV`s and cached |
 | `scripts/util/ui_palette.gd` | The UI's light and dark colours |
 | `scripts/util/ui_font.gd`, `assets/fonts/` | The UI's font (Nunito, with its licence) at each weight |
 | `scripts/util/render_quality.gd` | The *Quality* presets: multisampling, mesh detail, frame rates |
