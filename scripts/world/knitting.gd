@@ -29,6 +29,7 @@ var _scarf: Scarf
 
 func _init(pattern_ := 0) -> void:
 	kind = "knitting"
+	built_from_parts = true
 	grabbable = false
 	z_index = 1  # In front of the slime holding it.
 	lifetime = 60.0
@@ -113,65 +114,67 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 
 
 func _draw() -> void:
+	# The strand, from the needles sagging down to the ball (under the rest).
 	var a := alpha()
 	var u := ui
 	var ball := ball_at - position
-	var r := ball_radius()
-	var main := _scarf.main_color
-	var stripe := _scarf.stripe_color
-	var ink := Color(0.2, 0.15, 0.2, 0.55 * a)
-	# The strand, from the needles' tips sagging down to the ball.
 	var from := Vector2(0.0, 2.0 * u)
-	var to := ball + Vector2(0.0, -r * 0.6)
+	var to := ball + Vector2(0.0, -ball_radius() * 0.6)
 	var sag := Vector2(0.0, minf(from.distance_to(to) * 0.35, 40.0 * u))
 	var pts := PackedVector2Array()
 	for k in 13:
 		var f := k / 12.0
 		pts.append(from.lerp(to, f) + sag * 4.0 * f * (1.0 - f))
-	draw_polyline(pts, Color(main.darkened(0.1), a), 1.6 * u, true)
-	# The piece: rows of Vs, the stripe every few rows, hanging from the needles.
-	# (It can't hang through the floor: it bunches up there.)
+	draw_polyline(pts, Color(Flat3D.INK, 0.8 * a), 2.6 * u, true)
+	draw_polyline(pts, Color(_scarf.main_color.darkened(0.05), a), 1.4 * u, true)
+	_draw_parts()
+
+
+## Its shapes (Flat3D): the scarf so far hanging from the needles in rows
+## (ribbed, with a stripe every few rows), the two needles crossed over its
+## top, working, and the yarn ball on the floor, wound round and round.
+func parts() -> Array[Flat3D.Part]:
+	var u := ui
+	var out: Array[Flat3D.Part] = []
+	var main := _scarf.main_color
+	var stripe := _scarf.stripe_color
+	# The piece, row by row from the needles down (it bunches on the floor).
 	var length := minf(maxf(PIECE_LENGTH * progress, 2.0) * u, world.end.y - position.y - 2.0 * u)
-	var half := PIECE_WIDTH * 0.5 * u
-	var top := 1.0 * u
-	var sway := sin(_age * 1.3) * 1.5 * u
-	var piece := PackedVector2Array([Vector2(-half, top), Vector2(half, top), Vector2(half + sway, top + length), Vector2(-half + sway, top + length)])
-	draw_colored_polygon(piece, Color(main, a))
 	var row := 4.0 * u
-	var rows := int(length / row)
+	var rows := maxi(ceili(length / row), 1)
+	var sway := sin(_age * 1.3) * 1.5 * u
+	var half := PIECE_WIDTH * 0.5 * u
 	for i in rows:
-		var y := top + i * row
-		var f := y / maxf(length, 1.0)
-		var off := sway * (y - top) / maxf(length, 1.0)
+		var h := minf(row, length - i * row)
+		if h <= 0.2:
+			break
+		var y := -1.0 * u - i * row - h * 0.5
+		var x := sway * (i * row) / maxf(length, 1.0)
 		var striped := (i / 2) % 3 == 1
-		var c := stripe if striped else main.darkened(0.12)
-		if striped:
-			draw_rect(Rect2(Vector2(-half + off, y), Vector2(half * 2.0, row)), Color(stripe, a))
-		var cols := 5
-		for k in cols:
-			var x := lerpf(-half, half, (k + 0.5) / cols) + off
-			var w := half / cols * 0.75
-			draw_polyline(PackedVector2Array([Vector2(x - w, y + 0.6 * u), Vector2(x, y + row - 0.6 * u), Vector2(x + w, y + 0.6 * u)]), Color(c.darkened(0.15), a * (0.8 - f * 0.1)), 1.0 * u, true)
-	draw_polyline(PackedVector2Array([piece[0], piece[3], piece[2], piece[1]]), ink, 1.0 * u, true)
-	# The needles, crossed above the piece, working.
+		var c := stripe if striped else (main if i % 2 == 0 else main.darkened(0.08))
+		var r := Flat3D.box(Vector3(x, y, 4.0 * u), Vector3(half * 2.0, h + 0.2 * u, 3.0 * u), c)
+		r.outline = false
+		out.append(r)
+	# Its outline, once, round the whole piece (rows don't get one each).
+	var back := Flat3D.box(Vector3(sway * 0.5, -1.0 * u - length * 0.5, 3.6 * u), Vector3(half * 2.0, length, 2.4 * u), main.darkened(0.1))
+	back.bias = -50.0
+	out.append(back)
+	# The needles: from a knob out at each side, in and up past each other.
 	var s := sin(clack * TAU)
 	for side in [-1.0, 1.0]:
-		# Each from its knob out at the side, in and up past the other one.
-		var base := Vector2(side * (half + 4.0 * u), top + 6.0 * u)
-		var tip := base + Vector2(-side * NEEDLE * 0.86, -NEEDLE * 0.2).rotated(0.18 * s * side) * u
-		draw_line(base, tip, Color(NEEDLE_COLOR.darkened(0.25), a), 3.2 * u, true)
-		draw_line(base, tip, Color(NEEDLE_COLOR, a), 2.0 * u, true)
-		draw_circle(base, 2.8 * u, Color(KNOB_COLOR, a))
-		draw_arc(base, 2.8 * u, 0.0, TAU, 12, ink, 0.8 * u, true)
-	# The ball of yarn: wound round and round.
-	draw_circle(ball, r, Color(main, a))
-	for k in 4:
-		var ang := ball_spin + k * PI / 4.0
-		var t := Transform2D(ang, ball)
-		var arc := PackedVector2Array()
-		for j in 11:
-			var q := lerpf(-1.2, 1.2, j / 10.0)
-			arc.append(t * Vector2(cos(q) * r * 0.35, sin(q) * r * 0.92))
-		draw_polyline(arc, Color(main.darkened(0.22), a), 1.0 * u, true)
-	draw_arc(ball, r * 0.7, ball_spin, ball_spin + 2.0, 8, Color(main.lightened(0.3), a * 0.8), 1.2 * u, true)
-	draw_arc(ball, r, 0.0, TAU, 24, ink, 1.0 * u, true)
+		var base := Vector3(side * (half + 4.0 * u), -6.0 * u, (8.0 + side * 1.5) * u)
+		var tip := base + Vector3(-side * NEEDLE * 0.86, NEEDLE * 0.2, 0.0).rotated(Vector3.BACK, -0.18 * s * side) * u
+		out.append(Flat3D.rod(base, tip.lerp(base, 0.1), 1.1 * u, NEEDLE_COLOR, Flat3D.Kind.CYLINDER, 0.3))
+		out.append(Flat3D.rod(tip.lerp(base, 0.1), tip, 1.1 * u, NEEDLE_COLOR, Flat3D.Kind.CONE))
+		out.append(Flat3D.ball(base, 2.6 * u, KNOB_COLOR, 0.6))
+	# The ball of yarn, turning as it rolls, its wound strands round it.
+	var b := ball_at - position
+	var at := Vector3(b.x, -b.y, 0.0)
+	var r := ball_radius()
+	out.append(Flat3D.ball(at, r, main, 0.15))
+	for k in 3:
+		var turn := Basis(Vector3.BACK, -ball_spin + k * PI / 3.0) * Basis(Vector3.RIGHT, PI * 0.5 + 0.35 * (k - 1))
+		var strand := Flat3D.ring(at, r * 1.01, 0.8 * u, main.darkened(0.28), turn)
+		strand.outline = false
+		out.append(strand)
+	return out

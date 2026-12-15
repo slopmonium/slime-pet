@@ -75,6 +75,11 @@ var moving := Vector2.ZERO
 var air := Vector2.ZERO
 var _last_pos := Vector2.INF
 var _grab_off := Vector2.ZERO
+## Built from simple 3D shapes (parts(), util/flat3d.gd): drawn flat, or,
+## with 3D extras on, as a real 3D model of the same shapes (toy_model.gd).
+var built_from_parts := false
+var _parts_model: ToyModel = null
+var _over: Node2D = null  # Draws _draw_over(), over the model.
 
 
 func _process(delta: float) -> void:
@@ -84,6 +89,8 @@ func _process(delta: float) -> void:
 		_idle += delta
 		_since_user += delta
 	tick(delta)
+	if built_from_parts:
+		_show_parts()
 	if _last_pos != Vector2.INF and delta > 0.0:
 		moving = (position - _last_pos) / delta
 	_last_pos = position
@@ -93,6 +100,42 @@ func _process(delta: float) -> void:
 		if _fade <= 0.0:
 			queue_free()
 	queue_redraw()
+
+
+## The shapes it's made of now (toys `built_from_parts`), in its own
+## pixels (see Flat3D).
+func parts() -> Array[Flat3D.Part]:
+	return []
+
+
+## Anything drawn over its parts (a toy `built_from_parts`), on `ci`.
+func _draw_over(_ci: CanvasItem) -> void:
+	pass
+
+
+## Draws its parts flat, when there's no 3D model of them (call from _draw()).
+func _draw_parts() -> void:
+	if _parts_model == null:
+		Flat3D.draw(self, parts(), alpha(), ui)
+
+
+func _show_parts() -> void:
+	if in_3d != (_parts_model != null):
+		if _parts_model != null:
+			_parts_model.queue_free()
+			_parts_model = null
+		else:
+			_parts_model = ToyModel.new()
+			add_child(_parts_model)
+	if _over == null:
+		_over = Node2D.new()
+		_over.draw.connect(func() -> void: _draw_over(_over))
+		add_child(_over)
+	if _parts_model != null:
+		move_child(_over, -1)
+		_parts_model.position = -position  # It draws in window pixels.
+		_parts_model.show_parts(parts(), position, alpha(), ui)
+	_over.queue_redraw()
 
 
 ## One frame of the toy's own motion (subclasses).

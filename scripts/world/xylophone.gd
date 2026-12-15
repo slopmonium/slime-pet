@@ -15,6 +15,7 @@ const COLORS: Array[Color] = [Color(1.0, 0.42, 0.42), Color(1.0, 0.6, 0.3), Colo
 const FRAME := Color(0.55, 0.36, 0.22)
 const LEGS := 12.0  # How high the frame stands (pixels at ui 1).
 const VOLUME_DB := -5.0
+const TILT := deg_to_rad(40.0)  # How far the frame is tipped back toward you.
 
 ## Your notes, oldest first: [bar, when (its age, seconds)].
 var yours: Array = []
@@ -25,6 +26,7 @@ var _players: Array[AudioStreamPlayer] = []
 
 func _init() -> void:
 	kind = "xylophone"
+	built_from_parts = true
 	grabbable = false
 	lifetime = 40.0
 	play_limit = 140.0
@@ -118,40 +120,54 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 
 
 func _draw() -> void:
-	var a := alpha()
+	_draw_parts()
+
+
+## Its shapes (Flat3D): a wooden frame on four legs, tipped back toward
+## you (TILT) so you see the bars' tops, two round rails coming together
+## toward the short end, and the bars lying across them on little pins.
+## Each bar's middle is where bar_top() says.
+func parts() -> Array[Flat3D.Part]:
 	var pop := minf(_age * 5.0, 1.0)
 	var k := 0.3 + 0.7 * pop + sin(pop * PI) * 0.2
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
-	var u := ui
-	var ink := Color(0.25, 0.2, 0.3, 0.9 * a)
-	var half := WIDTH * 0.5 * u
-	var top := -(LEGS + 4.0) * u
-	# Legs.
-	for sx: float in [-1.0, 1.0]:
-		for f: float in [0.0, 1.0]:
-			var x := sx * (half + 4.0 * u) - sx * f * 6.0 * u
-			draw_line(Vector2(x, top + 2.0 * u), Vector2(x - sx * 2.0 * u, 0.0), ink, 3.6 * u)
-			draw_line(Vector2(x, top + 2.0 * u), Vector2(x - sx * 2.0 * u, -1.0 * u), Color(FRAME.darkened(0.15), a), 1.8 * u)
-	# The two rails the bars lie across: they come together toward the short end.
-	var near_y := top - 4.0 * u
-	var far_l := top - _bar_len(0) + 6.0 * u
-	var far_r := top - _bar_len(BARS - 1) + 6.0 * u
-	for rail: Array in [[Vector2(-half - 8.0 * u, near_y), Vector2(half + 8.0 * u, near_y)], [Vector2(-half - 8.0 * u, far_l), Vector2(half + 8.0 * u, far_r)]]:
-		draw_line(rail[0], rail[1], ink, 6.0 * u)
-		draw_line(rail[0], rail[1], Color(FRAME, a), 3.6 * u)
-		draw_line(rail[0] + Vector2(0, -0.8 * u), rail[1] + Vector2(0, -0.8 * u), Color(FRAME.lightened(0.25), a), 1.0 * u)
-	# The bars.
+	var u := ui * k
+	var out: Array[Flat3D.Part] = []
+	var turn := Basis(Vector3.RIGHT, TILT)
+	var back := turn * Vector3.FORWARD  # Up the slope, away from you.
+	var up := turn * Vector3.UP
+	var per := _per_pixel()
+	var front := Vector3(0.0, (LEGS + 4.0) * u, 0.0)
 	var bw := WIDTH * u / (BARS - 1) * 0.78
+	var half := WIDTH * 0.5 * u
+	# The rails: one near the front, one under the bars' far ends.
+	var rail_r := 2.2 * u
+	var drop := -up * (2.0 * u + rail_r)
+	var near_l := front + Vector3(-half - 9.0 * u, 0, 0) + back * 5.0 * u * per + drop
+	var near_r := front + Vector3(half + 9.0 * u, 0, 0) + back * 5.0 * u * per + drop
+	var far_l := front + Vector3(-half - 9.0 * u, 0, 0) + back * (_bar_len(0) * k - 6.0 * u) * per + drop
+	var far_r := front + Vector3(half + 9.0 * u, 0, 0) + back * (_bar_len(BARS - 1) * k - 6.0 * u) * per + drop
+	# Legs, splayed a little, from the floor to under each rail's ends.
+	for end: Vector3 in [far_l, far_r, near_l, near_r]:
+		var foot := Vector3(end.x + signf(end.x) * 3.0 * u, 0.0, end.z)
+		out.append(Flat3D.rod(foot, end, 1.6 * u, FRAME.darkened(0.15)))
+	out.append(Flat3D.rod(far_l, far_r, rail_r, FRAME))
+	out.append(Flat3D.rod(near_l, near_r, rail_r, FRAME))
 	for i in BARS:
-		var c := bar_top(i) - position
-		var len := _bar_len(i)
+		var len := _bar_len(i) * k * per
 		var shake := sin(_age * 70.0 + i) * _ring[i] * 1.2 * u
-		var r := Rect2(c + Vector2(-bw * 0.5 + shake, -len * 0.5 + _ring[i] * 1.5 * u), Vector2(bw, len))
-		draw_colored_polygon(Shapes.chamfer_rect(r.grow(1.6 * u), 3.0 * u), ink)
-		var col := COLORS[i].lerp(Color.WHITE, _ring[i] * 0.35)
-		draw_colored_polygon(Shapes.chamfer_rect(r, 2.4 * u), Color(col, a))
-		draw_line(r.position + Vector2(2.2 * u, 2.5 * u), Vector2(r.position.x + 2.2 * u, r.end.y - 2.5 * u), Color(1, 1, 1, 0.45 * a), 1.4 * u)
+		var x := lerpf(-0.43, 0.43, i / float(BARS - 1)) * WIDTH * u
+		var mid := Vector3(x + shake, front.y, front.z) + back * len * 0.5 - up * _ring[i] * 1.2 * u
+		var col := COLORS[i].lerp(Color.WHITE, snappedf(_ring[i], 0.1) * 0.35)
+		out.append(Flat3D.box(mid, Vector3(bw, 3.6 * u, len), col, turn, 0.4))
 		# Pins where it rests on the rails.
-		for y: float in [r.end.y - 4.0 * u, r.position.y + 5.0 * u]:
-			draw_circle(Vector2(r.get_center().x, y), 1.3 * u, Color(0.9, 0.9, 0.95, 0.9 * a))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		for f in [5.0 * u * per, len - 6.0 * u * per]:
+			var pin := Flat3D.ball(Vector3(x + shake, front.y, front.z) + back * f + up * 1.9 * u, 1.1 * u, Color(0.9, 0.9, 0.95))
+			pin.outline = false
+			pin.bias = 100.0
+			out.append(pin)
+	return out
+
+
+## 3D length along the slope for each pixel of length as drawn.
+static func _per_pixel() -> float:
+	return 1.0 / (sin(TILT) + cos(TILT) * tan(Flat3D.ELEVATION))

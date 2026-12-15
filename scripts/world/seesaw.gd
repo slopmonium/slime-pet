@@ -12,6 +12,11 @@ extends Toy
 
 const LENGTH := 170.0  # The plank, end to end (pixels at ui 1).
 const STAND := 24.0  # How high the pivot is above the floor (pixels at ui 1).
+const DEPTH := 24.0  # The plank, front to back (pixels at ui 1).
+## Seen from a little above (Flat3D), its front edge on the floor shows
+## lower than its middle; it's all lifted this much so that edge sits on
+## the floor (pixels at ui 1).
+static var LIFT := (DEPTH + 6.0) * 0.5 * tan(Flat3D.ELEVATION)
 const GRAVITY := 1700.0
 const WOOD := Color(0.86, 0.62, 0.36)
 const STAND_COLOR := Color(0.88, 0.32, 0.3)
@@ -37,6 +42,7 @@ var _was_above := false  # The slime was above the high end last frame.
 
 func _init() -> void:
 	kind = "seesaw"
+	built_from_parts = true
 	z_index = -1  # Behind the slime, so it stands on the plank.
 	lifetime = 45.0
 	play_limit = 150.0
@@ -44,7 +50,7 @@ func _init() -> void:
 
 ## The pivot (window pixels).
 func pivot() -> Vector2:
-	return position + Vector2(0.0, -STAND * ui)
+	return position + Vector2(0.0, -(STAND + LIFT) * ui)
 
 
 ## The most the plank tilts (radians): its ends touch the floor.
@@ -225,43 +231,40 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 
 
 func _draw() -> void:
-	var a := alpha()
+	_draw_parts()
+
+
+## Its shapes (Flat3D): a red stand on a base plate, the plank tipped on a
+## steel bolt through the top, a blue seat at each end with a handlebar in
+## front of it.
+func parts() -> Array[Flat3D.Part]:
 	var pop := minf(_age * 5.0, 1.0)
 	var k := ui * (0.3 + 0.7 * pop + sin(pop * PI) * 0.2)
-	var ink := Color(0.25, 0.2, 0.3, 0.9 * a)
-	var p := Vector2(0.0, -STAND * k)
-	# The stand: a rounded red triangle.
-	var base := 17.0 * k
-	var stand := PackedVector2Array([p + Vector2(0.0, -3.0 * k), Vector2(base, 0.0), Vector2(-base, 0.0)])
-	draw_colored_polygon(PackedVector2Array([p + Vector2(0.0, -6.5 * k), Vector2(base + 3.2 * k, 1.2 * k), Vector2(-base - 3.2 * k, 1.2 * k)]), ink)
-	draw_colored_polygon(stand, Color(STAND_COLOR, a))
-	draw_colored_polygon(PackedVector2Array([p + Vector2(0.0, -1.0 * k), Vector2(-base * 0.55, -1.0 * k), Vector2(-base * 0.2, -1.0 * k)]), Color(STAND_COLOR.lightened(0.2), a))
-	draw_line(Vector2(-base - 2.0 * k, 0.0), Vector2(base + 2.0 * k, 0.0), ink, 2.2 * k)
-	# The plank.
-	var ang := _tilt * max_angle()
-	var dir := Vector2(cos(ang), sin(ang))
-	var nrm := Vector2(-dir.y, dir.x)
+	var out: Array[Flat3D.Part] = []
+	var p := Vector3(0.0, STAND * k, 0.0)
+	var depth := DEPTH * k
+	out.append(Flat3D.box(Vector3(0.0, 1.5 * k, 0.0), Vector3(44.0 * k, 3.0 * k, depth + 6.0 * k), STAND_COLOR.darkened(0.25)))
+	var stand := Flat3D.Part.new(Flat3D.Kind.WEDGE, Transform3D(Basis.from_scale(Vector3(34.0 * k, (STAND + 2.0) * k, depth - 4.0 * k)), Vector3(0.0, (STAND + 2.0) * k * 0.5 + 1.0 * k, 0.0)), STAND_COLOR)
+	out.append(stand)
+	var ang := -_tilt * max_angle()  # (y is up here)
+	var turn := Basis(Vector3.BACK, ang)
+	var along := turn * Vector3.RIGHT
+	var up := turn * Vector3.UP
 	var half := LENGTH * 0.5 * k
-	var th := 4.5 * k
-	var plank := PackedVector2Array([p - dir * half - nrm * th, p + dir * half - nrm * th, p + dir * half + nrm * th, p - dir * half + nrm * th])
-	var outline := PackedVector2Array([p - dir * (half + 1.8 * k) - nrm * (th + 1.8 * k), p + dir * (half + 1.8 * k) - nrm * (th + 1.8 * k),
-			p + dir * (half + 1.8 * k) + nrm * (th + 1.8 * k), p - dir * (half + 1.8 * k) + nrm * (th + 1.8 * k)])
-	draw_colored_polygon(outline, ink)
-	draw_colored_polygon(plank, Color(WOOD, a))
-	draw_line(p - dir * (half - 2.0 * k) - nrm * th * 0.45, p + dir * (half - 2.0 * k) - nrm * th * 0.45, Color(WOOD.lightened(0.3), a), 1.4 * k)
-	for i in 5:
-		var q := p + dir * lerpf(-half * 0.8, half * 0.8, i / 4.0)
-		draw_line(q - nrm * th * 0.1, q + nrm * th * 0.7, Color(WOOD.darkened(0.25), 0.6 * a), 1.0 * k)
-	# Seats and handles at each end.
+	out.append(Flat3D.box(p, Vector3(LENGTH * k, 8.0 * k, depth), WOOD, turn))
 	for side: float in [-1.0, 1.0]:
-		var e := p + dir * side * half * 0.86
-		var seat := PackedVector2Array([e - dir * 10.0 * k - nrm * th, e + dir * 10.0 * k - nrm * th, e + dir * 9.0 * k - nrm * (th + 3.0 * k), e - dir * 9.0 * k - nrm * (th + 3.0 * k)])
-		draw_colored_polygon(seat, Color(SEAT, a))
-		var h := e - dir * side * 16.0 * k
-		draw_line(h - nrm * th, h - nrm * (th + 13.0 * k), ink, 4.4 * k)
-		draw_line(h - nrm * th, h - nrm * (th + 13.0 * k), Color(STAND_COLOR, a), 2.4 * k)
-		draw_circle(h - nrm * (th + 13.0 * k), 3.0 * k, ink)
-		draw_circle(h - nrm * (th + 13.0 * k), 2.0 * k, Color(STAND_COLOR.lightened(0.2), a))
-	# The bolt.
-	draw_circle(p, 3.0 * k, ink)
-	draw_circle(p, 1.8 * k, Color(0.85, 0.85, 0.9, a))
+		var e := p + along * side * half * 0.86
+		out.append(Flat3D.box(e + up * 5.5 * k, Vector3(20.0 * k, 3.0 * k, depth - 2.0 * k), SEAT, turn, 0.3))
+		# The handlebar: two posts and a bar across, with knobs.
+		var h := e - along * side * 16.0 * k
+		for z in [-7.0, 7.0]:
+			out.append(Flat3D.rod(h + up * 4.0 * k + Vector3(0, 0, z * k), h + up * 15.0 * k + Vector3(0, 0, z * k), 1.3 * k, STAND_COLOR))
+		var top := h + up * 15.0 * k
+		out.append(Flat3D.rod(top + Vector3(0, 0, -9.0 * k), top + Vector3(0, 0, 9.0 * k), 1.6 * k, STAND_COLOR))
+		for z in [-9.5, 9.5]:
+			out.append(Flat3D.ball(top + Vector3(0, 0, z * k), 2.4 * k, STAND_COLOR.lightened(0.15), 0.5))
+	# The bolt's head, on the front (the rest is inside).
+	out.append(Flat3D.rod(p + Vector3(0, 0, depth * 0.5 - 1.0 * k), p + Vector3(0, 0, depth * 0.5 + 2.0 * k), 2.6 * k, Color(0.78, 0.8, 0.86), Flat3D.Kind.CYLINDER, 0.8))
+	for part in out:
+		part.xf.origin.y += LIFT * k
+	return out
