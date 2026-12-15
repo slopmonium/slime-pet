@@ -274,7 +274,7 @@ func parts() -> Array[Flat3D.Part]:
 					nr = maxf(nr, rr * wide * sqrt(1.0 - h * h))
 		nr += 1.5 * u
 		out.append(Flat3D.ring(neck, nr, 3.0 * u, scarf_colors[0]))
-		var band := Flat3D.ring(neck, nr + 0.4 * u, 1.0 * u, scarf_colors[1])
+		var band := Flat3D.ring(neck, nr + 1.9 * u, 1.3 * u, scarf_colors[1])
 		band.outline = false
 		band.bias = 1.0
 		out.append(band)

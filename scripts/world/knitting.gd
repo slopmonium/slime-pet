@@ -15,6 +15,8 @@ const BALL := 11.0  # The yarn ball's radius when it's full.
 const NEEDLE_COLOR := Color(0.78, 0.66, 0.5)
 const KNOB_COLOR := Color(0.9, 0.42, 0.45)
 const GRAVITY := 1700.0
+## The yarn ball's bands of wound strands: each a turn round y, then round x.
+const YARN_BANDS: Array[Vector2] = [Vector2(0.0, 1.57), Vector2(1.05, 0.5), Vector2(2.1, -0.6), Vector2(0.5, 2.6)]
 
 var pattern := 0
 var progress := 0.0  # 0-1.
@@ -171,10 +173,18 @@ func parts() -> Array[Flat3D.Part]:
 	var b := ball_at - position
 	var at := Vector3(b.x, -b.y, 0.0)
 	var r := ball_radius()
-	out.append(Flat3D.ball(at, r, main, 0.15))
-	for k in 3:
-		var turn := Basis(Vector3.BACK, -ball_spin + k * PI / 3.0) * Basis(Vector3.RIGHT, PI * 0.5 + 0.35 * (k - 1))
-		var strand := Flat3D.ring(at, r * 1.01, 0.8 * u, main.darkened(0.28), turn)
-		strand.outline = false
-		out.append(strand)
+	out.append(Flat3D.ball(at, r, main.darkened(0.22), 0.0))
+	# Wound yarn: bands of strands going round it, each band a few strands
+	# side by side at slightly different angles, the bands crossing each
+	# other; the outer two lighter and the middle one darker, so they read
+	# as strands.
+	var spin := Basis(Vector3.BACK, -ball_spin)
+	for band in YARN_BANDS:
+		var axis := Basis(Vector3.UP, band.x) * Basis(Vector3.RIGHT, band.y)
+		for j in 3:
+			var turn := spin * axis * Basis(Vector3.FORWARD, (j - 1.0) * 0.36)
+			var c := main.lightened(0.2) if j != 1 else main.darkened(0.06)
+			var strand := Flat3D.ring(at, r * 0.98, 0.9 * u, c, turn)
+			strand.outline = false
+			out.append(strand)
 	return out

@@ -152,6 +152,10 @@ func parts() -> Array[Flat3D.Part]:
 		out.append(Flat3D.rod(foot, end, 1.6 * u, FRAME.darkened(0.15)))
 	out.append(Flat3D.rod(far_l, far_r, rail_r, FRAME))
 	out.append(Flat3D.rod(near_l, near_r, rail_r, FRAME))
+	# The frame is all under the bars: drawn flat, it goes first (the front
+	# rail's middle is nearer you than the bars' middles, up the slope).
+	for part in out:
+		part.bias = -200.0
 	for i in BARS:
 		var len := _bar_len(i) * k * per
 		var shake := sin(_age * 70.0 + i) * _ring[i] * 1.2 * u

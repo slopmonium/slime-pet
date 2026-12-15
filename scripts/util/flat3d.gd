@@ -228,28 +228,37 @@ static func _sphere_shape(m: Basis) -> Array:
 ## Half a ring (`half`: -1 the back, 1 the front): a tube along a circle.
 static func _ring(ci: CanvasItem, p: Part, v: Transform3D, a: float, w: float, half: int) -> void:
 	var pts := PackedVector2Array()
+	var cols := PackedColorArray()
 	var n := 32
 	var tube := p.tube * ((v.basis * Vector3(1, 0, 0)).length() + (v.basis * Vector3(0, 0, 1)).length()) * 0.5
+	var col := Color(1, 1, 1, a * p.color.a)
 	for i in n + 1:
 		var ang := TAU * i / n
 		var q := v * Vector3(cos(ang), 0.0, sin(ang))
-		var z := (q - v.origin).z
-		if (half > 0) == (z >= 0.0):
+		var out := q - v.origin
+		if (half > 0) == (out.z >= 0.0):
 			pts.append(_flat(q))
+			# Lit as the outside of the tube there faces: out from the
+			# ring's middle, tipped toward you.
+			var facing := (out.normalized() + Vector3(0.0, 0.35, 0.6 * half)).normalized()
+			col = tone(p.color, facing, p.shade)
+			col.a = a * p.color.a
+			cols.append(col)
 		elif pts.size() >= 2:
-			_tube(ci, pts, p, tube, w, a, half)
+			_tube(ci, pts, cols, p, tube, w, a)
 			pts = PackedVector2Array()
+			cols = PackedColorArray()
 		else:
 			pts = PackedVector2Array()
+			cols = PackedColorArray()
 	if pts.size() >= 2:
-		_tube(ci, pts, p, tube, w, a, half)
+		_tube(ci, pts, cols, p, tube, w, a)
 
 
-static func _tube(ci: CanvasItem, pts: PackedVector2Array, p: Part, tube: float, w: float, a: float, half: int) -> void:
+static func _tube(ci: CanvasItem, pts: PackedVector2Array, cols: PackedColorArray, p: Part, tube: float, w: float, a: float) -> void:
 	if p.outline:
 		ci.draw_polyline(pts, Color(INK, a), tube * 2.0 + w * 2.0, true)
-	var c := tone(p.color, Vector3(0.0, 0.5, 0.86 * half).normalized(), p.shade)
-	ci.draw_polyline(pts, Color(c, a * p.color.a), tube * 2.0, true)
+	ci.draw_polyline_colors(pts, cols, tube * 2.0, true)
 
 
 # ---------------------------------------------------------------- Unit shapes
