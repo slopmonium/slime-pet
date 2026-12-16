@@ -21,7 +21,7 @@ const NET := Color(0.92, 0.94, 0.98)
 
 ## Which wall it's against: -1 left, 1 right.
 var side := 1.0
-## Who kicked the ball last: "slime" or "you" (the football game says).
+## Who kicked the ball last: "slime" or "you" (the soccer game says).
 var shooter := ""
 ## You're in goal (the slime is shooting): your cursor wears the glove.
 var guarding := false

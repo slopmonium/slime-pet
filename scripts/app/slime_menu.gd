@@ -7,7 +7,7 @@ extends Node2D
 ##
 ##   What shall we do?  its stats; Feed >, Play >, Clean up, Nap (or Wake up), Style >, Settings >
 ##   Snack time!        the snacks, each with what it does
-##   Let's play...      a search box; its four favourite games and Surprise
+##   Let's play...      a search box; its four favorite games and Surprise
 ##                      me!; then every game A-Z in a short scrolling list,
 ##                      with the stars it has earned at each. Typing
 ##                      searches (Enter plays the highlighted game)
@@ -68,7 +68,7 @@ const CLICK_TIME := 0.11  # A clicked button springs back for this long before i
 const STATS_H := 64.0  # The stats panel on the first page.
 const REMEMBER := 60.0  # Seconds closed before it forgets its page.
 # The Play page.
-const FAVOURITES := 4  # Big buttons for its favourite games.
+const FAVORITES := 4  # Big buttons for its favorite games.
 const LIST_ROWS := 6  # Rows of the A-Z list shown at once (it scrolls).
 const ROW_H := 30.0  # Each row's height,
 const ROW_GAP := 2.0  # and the gap between rows.
@@ -402,7 +402,7 @@ func _build() -> Array[Item]:
 			var search := _item(Kind.SEARCH, &"search", null, "", "")
 			out.append(search)
 			if _query == "":
-				for game in _favourites():
+				for game in _favorites():
 					var fav := _item(Kind.FAV, &"play", game, game, SlimeActivityCatalog.GAMES[game], &"game")
 					fav.stars = _slime.skills.stars(game)
 					out.append(fav)
@@ -1193,9 +1193,9 @@ func _rows() -> Array[Item]:
 	return out
 
 
-## Its favourite games: the ones it's fondest of (favourites.gd), then the
+## Its favorite games: the ones it's fondest of (favourites.gd), then the
 ## ones it's best at, then the Play list's order.
-func _favourites() -> Array[String]:
+func _favorites() -> Array[String]:
 	var keys: Array = SlimeActivityCatalog.GAMES.keys()
 	var fond: Dictionary = _slime.favourites.fondness
 	var order := keys.duplicate()
@@ -1210,7 +1210,7 @@ func _favourites() -> Array[String]:
 			return sx > sy
 		return keys.find(x) < keys.find(y))
 	var out: Array[String] = []
-	for g: String in order.slice(0, FAVOURITES):
+	for g: String in order.slice(0, FAVORITES):
 		out.append(g)
 	return out
 
@@ -1238,7 +1238,7 @@ func _games(query: String) -> Array[String]:
 	return out
 
 
-## Lays out the Play page from (`x`, `y`): the search box, its favourites,
+## Lays out the Play page from (`x`, `y`): the search box, its favorites,
 ## and the list's window (the same size whatever you've typed, so the bubble
 ## doesn't jump about). Returns the width inside.
 func _measure_play(x: float, y: float) -> float:
@@ -1260,7 +1260,7 @@ func _measure_play(x: float, y: float) -> float:
 			it.rect = Rect2(x, y, inner, 36.0 * u)
 	y += 36.0 * u + 12.0 * u
 	if _query == "":
-		y += 18.0 * u  # "Its favourites"
+		y += 18.0 * u  # "Its favorites"
 		var favs: Array[Item] = []
 		for it in _items:
 			if it.kind == Kind.FAV:
@@ -1336,7 +1336,7 @@ func _draw_search(o: Vector2, it: Item, accent: Color, a: float) -> void:
 	draw_line(xc + Vector2(4.5, -4.5) * u, xc + Vector2(-4.5, 4.5) * u, xk, 2.4 * u, true)
 
 
-## A big button for a favourite game (or Surprise me!): its picture, its
+## A big button for a favorite game (or Surprise me!): its picture, its
 ## name, and its stars as dots.
 func _draw_fav(o: Vector2, it: Item, accent: Color, a: float) -> void:
 	var u := _u
@@ -1393,7 +1393,7 @@ func _draw_play_extras(o: Vector2, accent: Color, a: float) -> void:
 	if _query == "":
 		for it in _items:
 			if it.kind == Kind.FAV:
-				heads.append(["ITS FAVOURITES", it.rect.position.y])
+				heads.append(["ITS FAVORITES", it.rect.position.y])
 				break
 		heads.append(["ALL GAMES, A–Z", _list_view.position.y])
 	else:
