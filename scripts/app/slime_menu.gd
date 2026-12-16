@@ -7,7 +7,10 @@ extends Node2D
 ##
 ##   What shall we do?  its stats; Feed >, Play >, Clean up, Nap (or Wake up), Style >, Settings >
 ##   Snack time!        the snacks, each with what it does
-##   Let's play...      the games, with the stars it has earned at each
+##   Let's play...      a search box; its four favorite games and Surprise
+##                      me!; then every game A-Z in a short scrolling list,
+##                      with the stars it has earned at each. Typing
+##                      searches (Enter plays the highlighted game)
 ##   Looking good!      its colours, hats and the scarves it has knitted
 ##                      (it keeps them on as you try them)
 ##   Settings           size, theme, quality; 3D extras, on top, next screen, quit
@@ -44,7 +47,7 @@ signal used  # After any choice but Quit.
 signal hover_changed(what: StringName, at: Vector2)
 
 enum Page { MAIN, FEED, PLAY, STYLE, SETTINGS }
-enum Kind { CHIP, SWATCH, HAT, SEGMENTS, TOGGLE, BACK, STATS }
+enum Kind { CHIP, SWATCH, HAT, SEGMENTS, TOGGLE, BACK, STATS, SEARCH, FAV, ROW }
 
 const TITLES := ["What shall we do?", "Snack time!", "Let's play…", "Looking good!", "Settings"]
 const FOOD_HINTS: PackedStringArray = ["Filling", "Filling, and happy", "Sugar rush!", "A new colour", "Turns it into a cube"]
@@ -64,6 +67,12 @@ const CLOSE_TIME := 0.12
 const CLICK_TIME := 0.11  # A clicked button springs back for this long before it acts.
 const STATS_H := 64.0  # The stats panel on the first page.
 const REMEMBER := 60.0  # Seconds closed before it forgets its page.
+# The Play page.
+const FAVORITES := 4  # Big buttons for its favorite games.
+const LIST_ROWS := 6  # Rows of the A-Z list shown at once (it scrolls).
+const ROW_H := 30.0  # Each row's height,
+const ROW_GAP := 2.0  # and the gap between rows.
+const SEARCH_MAX := 24  # Letters you can type.
 
 ## On the desktop (not in a browser): Settings has Always on top, Move to
 ## next screen and Quit.
@@ -108,6 +117,16 @@ var _hats: Array[HatDesign] = []
 var _showcase := HatShowcase.new()
 var _hat_grid := Rect2()  # Where the hat pictures go, local to the body.
 var _box_style := StyleBoxFlat.new()
+# The Play page: what you've typed, which match Enter plays, the A-Z list's
+# scroll (rows; shown easing to where it's going), its window (local to the
+# body) and scroll bar.
+var _query := ""
+var _sel := 0
+var _scroll := 0.0
+var _scroll_to := 0
+var _list_view := Rect2()
+var _list_rows := 0  # Rows in the list.
+var _bar := Rect2()
 
 
 ## A button, or a row of them, on a page.
@@ -128,6 +147,8 @@ class Item:
 	var rect := Rect2()  # Local to the body's top left.
 	var parts: Array[Rect2] = []  # Kind.SEGMENTS: each option.
 	var design: HatDesign = null  # Kind.HAT: what its picture shows (none: a bare head).
+	var home := Rect2()  # Kind.ROW: where it is in the list, unscrolled.
+	var row := 0  # Kind.ROW: which row of the list.
 
 
 func _init(slime: Slime, settings: Settings) -> void:
@@ -154,6 +175,7 @@ func style(palette: UiPalette, ui_scale: float) -> void:
 func open(screens: int) -> void:
 	_screens = screens
 	_page = _last_page if _closed_for < REMEMBER else Page.MAIN
+	_clear_search()
 	_closing = false
 	_pending = null
 	_bounce = null
@@ -211,6 +233,11 @@ func tick(delta: float, pointer: Vector2) -> void:
 		var under := _item_at(pointer)
 		_set_hover(under[0], under[1])
 	_swap = minf(1.0, _swap + delta * 6.0)
+	if _page == Page.PLAY:
+		_scroll = lerpf(_scroll, float(_scroll_to), 1.0 - exp(-18.0 * delta))
+		if absf(_scroll - _scroll_to) < 0.002:
+			_scroll = _scroll_to
+		_place_rows()
 	var k := 1.0 - exp(-16.0 * delta)
 	_shown = Rect2(_shown.position.lerp(_box.position, k), _shown.size.lerp(_box.size, k))
 	_blink -= delta
@@ -227,6 +254,15 @@ func handle(event: InputEvent) -> bool:
 	var mb := event as InputEventMouseButton
 	if mb:
 		if _closing:
+			return true
+		if _page == Page.PLAY and mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			_scroll_by(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+			return true
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _page == Page.PLAY and _bar.has_area() \
+				and _bar.grow(4.0 * _u).has_point(mb.position - _box.position):
+			# The scroll bar: jumps to where you clicked on it.
+			var t := (mb.position.y - _box.position.y - _bar.position.y) / _bar.size.y
+			_scroll_to = clampi(roundi(t * _list_rows - LIST_ROWS * 0.5), 0, _max_scroll())
 			return true
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if _pending != null:
@@ -251,6 +287,8 @@ func handle(event: InputEvent) -> bool:
 			close()
 		return true
 	var key := event as InputEventKey
+	if key and key.pressed and _page == Page.PLAY and not _closing and _type(key):
+		return true
 	if key and key.pressed and not key.echo:
 		if key.keycode == KEY_ESCAPE:
 			close()
@@ -273,6 +311,7 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 func _go(page: Page) -> void:
 	_page = page
 	_last_page = page
+	_clear_search()
 	_swap = 0.0
 	_pressed = null
 	_relayout(false)
@@ -296,6 +335,15 @@ func _do(it: Item, part: int) -> void:
 		&"play":
 			play_chosen.emit(it.arg)
 			close()
+		&"surprise":
+			var games: Array = SlimeActivityCatalog.GAMES.keys()
+			play_chosen.emit(games.pick_random())
+			close()
+		&"search":
+			if part == 0:
+				_clear_search()
+				_relayout(false)
+			return
 		&"clean_up":
 			clean_up_chosen.emit()
 			close()
@@ -351,8 +399,16 @@ func _build() -> Array[Item]:
 				it.hint = FOOD_HINTS[i]
 				out.append(it)
 		Page.PLAY:
-			for game: String in SlimeActivityCatalog.GAMES:
-				var it := _item(Kind.CHIP, &"play", game, game, SlimeActivityCatalog.GAMES[game], &"game")
+			var search := _item(Kind.SEARCH, &"search", null, "", "")
+			out.append(search)
+			if _query == "":
+				for game in _favorites():
+					var fav := _item(Kind.FAV, &"play", game, game, SlimeActivityCatalog.GAMES[game], &"game")
+					fav.stars = _slime.skills.stars(game)
+					out.append(fav)
+				out.append(_item(Kind.FAV, &"surprise", null, "dice", "Surprise me!", &"game"))
+			for game in _games(_query):
+				var it := _item(Kind.ROW, &"play", game, game, SlimeActivityCatalog.GAMES[game], &"game")
 				it.stars = _slime.skills.stars(game)
 				out.append(it)
 		Page.STYLE:
@@ -441,6 +497,10 @@ func _relayout(fresh: bool) -> void:
 	if fresh:
 		_shown = _box
 		_shown.size *= 0.6
+	if _page == Page.PLAY:
+		_place_rows()
+		if not get_window().has_focus():
+			get_window().grab_focus()  # So typing reaches the search.
 	if _page == Page.STYLE:
 		_show_hats()
 	else:
@@ -459,8 +519,11 @@ func _measure() -> Vector2:
 		if it.kind != Kind.BACK:
 			list.append(it)
 	match _page:
-		Page.MAIN, Page.FEED, Page.PLAY:
-			var tall := 48.0 if _page == Page.MAIN else (50.0 if _page == Page.FEED else 34.0)
+		Page.PLAY:
+			inner = _measure_play(x, y)
+			y = _list_view.end.y
+		Page.MAIN, Page.FEED:
+			var tall := 48.0 if _page == Page.MAIN else 50.0
 			var col := 0.0
 			var stats: Item = null
 			for it in list:
@@ -610,6 +673,12 @@ func _item_at(p: Vector2) -> Array:
 	for it in _items:
 		if it.kind == Kind.STATS:
 			continue
+		if it.kind == Kind.ROW and (not _list_view.has_point(q) or _row_alpha(it) < 0.6):
+			continue
+		if it.kind == Kind.SEARCH:
+			if it.rect.has_point(q):
+				return [it, 0 if _query != "" and _clear_rect(it).has_point(q) else -1]
+			continue
 		var r := it.rect
 		if it.kind == Kind.SEGMENTS:
 			for i in it.parts.size():
@@ -729,7 +798,7 @@ func _item_xf(it: Item) -> void:
 ## How big button `it` is drawn: squashed while pressed, springing back
 ## (with a little overshoot) once clicked.
 func _item_scale(it: Item) -> float:
-	if it.kind == Kind.SEGMENTS or it.kind == Kind.STATS:
+	if it.kind == Kind.SEGMENTS or it.kind == Kind.STATS or it.kind == Kind.SEARCH:
 		return 1.0
 	if it == _bounce and _bounce_t < 0.5:
 		return 1.0 - 0.07 * exp(-9.0 * _bounce_t) * cos(26.0 * _bounce_t)
@@ -806,7 +875,15 @@ func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
 				_draw_chip(o, it, accent, a)
 			Kind.SEGMENTS:
 				_draw_segments(o, it, accent, a)
+			Kind.SEARCH:
+				_draw_search(o, it, accent, a)
+			Kind.FAV:
+				_draw_fav(o, it, accent, a)
+			Kind.ROW:
+				_draw_row(o, it, accent, a)
 	_contents_xf()
+	if _page == Page.PLAY:
+		_draw_play_extras(o, accent, a)
 	if _page == Page.STYLE:
 		# Each hat's picture (from the one showcase image), on its tile.
 		var lf := UiFont.weight(UiFont.LABEL)
@@ -1019,3 +1096,320 @@ func _rounded(r: Rect2, radius: float, fill: Color, line := Color.TRANSPARENT, w
 	_box_style.set_border_width_all(int(round(width)) if line.a > 0.0 else 0)
 	_box_style.anti_aliasing = true
 	_box_style.draw(get_canvas_item(), r)
+
+
+# ---------------------------------------------------------------- The Play page
+
+
+## A key pressed on the Play page: typing searches, Backspace and Escape
+## undo it, Enter plays the highlighted game, the arrows move the highlight
+## (or scroll the list). Returns whether it used the key.
+func _type(key: InputEventKey) -> bool:
+	var searching := _query != ""
+	match key.keycode:
+		KEY_BACKSPACE:
+			if not searching:
+				return false  # Back to the first page.
+			_query = _query.left(-1)
+			_after_type()
+			return true
+		KEY_ESCAPE:
+			if not searching:
+				return false  # Closes it.
+			_clear_search()
+			_relayout(false)
+			return true
+		KEY_ENTER, KEY_KP_ENTER:
+			var rows := _rows()
+			if searching and not rows.is_empty() and _pending == null:
+				var it := rows[clampi(_sel, 0, rows.size() - 1)]
+				_bounce = it
+				_bounce_t = 0.0
+				_pending = it
+				_pending_part = -1
+				_pending_t = CLICK_TIME
+			return true
+		KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT:
+			var step := {KEY_UP: -3, KEY_DOWN: 3, KEY_LEFT: -1, KEY_RIGHT: 1}[key.keycode] as int
+			if searching:
+				_sel = clampi(_sel + step, 0, maxi(0, _rows().size() - 1))
+				_show_sel()
+			elif absi(step) == 3:
+				_scroll_by(signi(step))
+			return true
+	if key.unicode < 32 or key.ctrl_pressed or key.meta_pressed or key.alt_pressed:
+		return false
+	var ch := String.chr(key.unicode)
+	if _query.length() >= SEARCH_MAX or (ch == " " and not searching):
+		return true
+	_query += ch
+	_after_type()
+	return true
+
+
+func _after_type() -> void:
+	_sel = 0
+	_scroll_to = 0
+	_scroll = 0.0
+	_relayout(false)
+
+
+func _clear_search() -> void:
+	_query = ""
+	_sel = 0
+	_scroll = 0.0
+	_scroll_to = 0
+
+
+func _scroll_by(rows: int) -> void:
+	_scroll_to = clampi(_scroll_to + rows, 0, _max_scroll())
+
+
+## Rows of the list that fit in its window.
+func _shown_rows() -> int:
+	var step := (ROW_H + ROW_GAP) * _u
+	return maxi(1, floori((_list_view.size.y + ROW_GAP * _u) / step + 0.01))
+
+
+func _max_scroll() -> int:
+	return maxi(0, _list_rows - _shown_rows())
+
+
+## Scrolls so the highlighted match is in view.
+func _show_sel() -> void:
+	var r := _sel / 3
+	if r < _scroll_to:
+		_scroll_to = r
+	elif r >= _scroll_to + _shown_rows():
+		_scroll_to = r - _shown_rows() + 1
+
+
+## The rows of the list (the games, or what matches your search), in order.
+func _rows() -> Array[Item]:
+	var out: Array[Item] = []
+	for it in _items:
+		if it.kind == Kind.ROW:
+			out.append(it)
+	return out
+
+
+## Its favorite games: the ones it's fondest of (favourites.gd), then the
+## ones it's best at, then the Play list's order.
+func _favorites() -> Array[String]:
+	var keys: Array = SlimeActivityCatalog.GAMES.keys()
+	var fond: Dictionary = _slime.favourites.fondness
+	var order := keys.duplicate()
+	order.sort_custom(func(x: String, y: String) -> bool:
+		var fx := float(fond.get(x, 0.0))
+		var fy := float(fond.get(y, 0.0))
+		if fx != fy:
+			return fx > fy
+		var sx := _slime.skills.stars(x)
+		var sy := _slime.skills.stars(y)
+		if sx != sy:
+			return sx > sy
+		return keys.find(x) < keys.find(y))
+	var out: Array[String] = []
+	for g: String in order.slice(0, FAVORITES):
+		out.append(g)
+	return out
+
+
+## Every game A-Z; or, for a search, the ones whose names have `query` in
+## them, those starting with it first.
+func _games(query: String) -> Array[String]:
+	var names: Dictionary = SlimeActivityCatalog.GAMES
+	var q := query.strip_edges().to_lower()
+	var found: Array = []
+	for g: String in names:
+		var t := String(names[g]).to_lower()
+		if q == "":
+			found.append([0, t, g])
+		elif t.begins_with(q):
+			found.append([0, t, g])
+		elif (" " + t).contains(" " + q):
+			found.append([1, t, g])
+		elif t.contains(q):
+			found.append([2, t, g])
+	found.sort_custom(func(x: Array, y: Array) -> bool: return x[0] < y[0] or (x[0] == y[0] and x[1] < y[1]))
+	var out: Array[String] = []
+	for f: Array in found:
+		out.append(f[2])
+	return out
+
+
+## Lays out the Play page from (`x`, `y`): the search box, its favorites,
+## and the list's window (the same size whatever you've typed, so the bubble
+## doesn't jump about). Returns the width inside.
+func _measure_play(x: float, y: float) -> float:
+	var u := _u
+	var font := UiFont.weight(UiFont.LABEL)
+	var fs := int(13.5 * u)
+	var col := 150.0 * u
+	for g: String in SlimeActivityCatalog.GAMES:
+		var w := 32.0 * u + font.get_string_size(SlimeActivityCatalog.GAMES[g], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 14.0 * u
+		if _slime.skills.stars(g) > 0:
+			w += SlimeSkills.STARS * 8.0 * u + 8.0 * u
+		col = maxf(col, w)
+	var inner := 3.0 * col + 2.0 * 6.0 * u
+	var tile_h := 82.0 * u
+	var list_h := LIST_ROWS * (ROW_H + ROW_GAP) * u - ROW_GAP * u
+	var full := 18.0 * u + tile_h + 14.0 * u + 18.0 * u + list_h  # Below the search box.
+	for it in _items:
+		if it.kind == Kind.SEARCH:
+			it.rect = Rect2(x, y, inner, 36.0 * u)
+	y += 36.0 * u + 12.0 * u
+	if _query == "":
+		y += 18.0 * u  # "Its favorites"
+		var favs: Array[Item] = []
+		for it in _items:
+			if it.kind == Kind.FAV:
+				favs.append(it)
+		var tw := (inner - (favs.size() - 1) * 8.0 * u) / favs.size()
+		for i in favs.size():
+			favs[i].rect = Rect2(x + i * (tw + 8.0 * u), y, tw, tile_h)
+		y += tile_h + 14.0 * u + 18.0 * u  # "All games, A-Z"
+		_list_view = Rect2(x, y, inner, list_h)
+	else:
+		y += 18.0 * u  # "3 found"
+		_list_view = Rect2(x, y, inner, full - 18.0 * u)
+	var rows := _rows()
+	for i in rows.size():
+		var it := rows[i]
+		it.row = i / 3
+		it.home = Rect2(x + (i % 3) * (col + 6.0 * u), _list_view.position.y + it.row * (ROW_H + ROW_GAP) * u, col, ROW_H * u)
+	_list_rows = ceili(rows.size() / 3.0)
+	_bar = Rect2(_list_view.end.x + 5.0 * u, _list_view.position.y, 4.0 * u, _list_view.size.y) if _list_rows > _shown_rows() else Rect2()
+	_scroll_to = clampi(_scroll_to, 0, _max_scroll())
+	_scroll = clampf(_scroll, 0.0, float(_max_scroll()))
+	return inner
+
+
+## Moves the list's rows to where it has scrolled.
+func _place_rows() -> void:
+	var step := (ROW_H + ROW_GAP) * _u
+	for it in _items:
+		if it.kind == Kind.ROW:
+			it.rect = Rect2(it.home.position - Vector2(0, _scroll * step), it.home.size)
+
+
+## How much of row `it` shows in the list's window (it fades out at the edges).
+func _row_alpha(it: Item) -> float:
+	var top := maxf(it.rect.position.y, _list_view.position.y)
+	var bottom := minf(it.rect.end.y, _list_view.end.y)
+	return smoothstep(0.55, 1.0, clampf((bottom - top) / it.rect.size.y, 0.0, 1.0))
+
+
+## The search box's clear button.
+func _clear_rect(it: Item) -> Rect2:
+	return Rect2(it.rect.end.x - 34.0 * _u, it.rect.position.y, 34.0 * _u, it.rect.size.y)
+
+
+func _draw_search(o: Vector2, it: Item, accent: Color, a: float) -> void:
+	var u := _u
+	var p := _palette
+	var r := Rect2(o + it.rect.position, it.rect.size)
+	var typed := _query != ""
+	var line := (accent if not p.dark else accent.lightened(0.1)) if typed else p.rule
+	_rounded(r, r.size.y * 0.5, Color(Color.WHITE if not p.dark else p.paper.lightened(0.08), a), Color(line, a), 2.5 * u)
+	var muted := Color(p.ink, a * 0.5)
+	var c := Vector2(r.position.x + 19.0 * u, r.get_center().y - 1.5 * u)
+	draw_arc(c, 5.5 * u, 0.0, TAU, 20, muted, 2.2 * u, true)
+	draw_line(c + Vector2(4.0, 4.0) * u, c + Vector2(8.5, 8.5) * u, muted, 2.6 * u, true)
+	var font := UiFont.weight(UiFont.LABEL)
+	var fs := int(14.5 * u)
+	var base := Vector2(r.position.x + 36.0 * u, r.get_center().y + font.get_ascent(fs) * 0.36)
+	if not typed:
+		draw_string(font, base, "Find a game…", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, muted)
+		return
+	draw_string(font, base, _query, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(p.ink, a))
+	if fmod(_time, 1.0) < 0.6:
+		var cx := base.x + font.get_string_size(_query, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 2.0 * u
+		draw_line(Vector2(cx, r.get_center().y - 8.0 * u), Vector2(cx, r.get_center().y + 8.0 * u), Color(p.ink, a), 2.0 * u)
+	var x := _clear_rect(it)
+	var xc := o + x.get_center()
+	var hot := it == _hover and _hover_part == 0
+	var xk := Color(p.ink, a * (0.85 if hot else 0.45))
+	if hot:
+		draw_circle(xc, 11.0 * u, Color(accent, 0.25 * a))
+	draw_line(xc + Vector2(-4.5, -4.5) * u, xc + Vector2(4.5, 4.5) * u, xk, 2.4 * u, true)
+	draw_line(xc + Vector2(4.5, -4.5) * u, xc + Vector2(-4.5, 4.5) * u, xk, 2.4 * u, true)
+
+
+## A big button for a favorite game (or Surprise me!): its picture, its
+## name, and its stars as dots.
+func _draw_fav(o: Vector2, it: Item, accent: Color, a: float) -> void:
+	var u := _u
+	var p := _palette
+	_draw_chip(o, it, accent, a)
+	var r := Rect2(o + it.rect.position + _lift(it), it.rect.size)
+	if it.act == &"surprise" and it != _hover:
+		_rounded(r.grow(-2.5 * u), 11.0 * u, Color(accent, 0.12 * a))
+	var ic := MenuIcons.texture(it.icon, int(38.0 * u))
+	draw_texture(ic, Vector2(r.get_center().x - ic.get_size().x * 0.5, r.position.y + 9.0 * u), Color(1, 1, 1, a))
+	var font := UiFont.weight(UiFont.LABEL)
+	draw_string(font, Vector2(r.position.x, r.position.y + 62.0 * u), it.label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(12.5 * u), Color(p.ink, a))
+	if it.act == &"play":
+		var n := SlimeSkills.STARS
+		for i in n:
+			var dc := Vector2(r.get_center().x + (i - (n - 1) * 0.5) * 7.0 * u, r.end.y - 9.0 * u)
+			var gold := Color(1.0, 0.76, 0.2, a) if i < it.stars else Color(p.track, p.track.a * a * 1.5)
+			draw_circle(dc, 2.4 * u, gold)
+
+
+## A game in the list: its picture, name and stars; lit when you point at
+## it or it's the match Enter plays.
+func _draw_row(o: Vector2, it: Item, accent: Color, a: float) -> void:
+	var fade := a * _row_alpha(it)
+	if fade <= 0.01:
+		return
+	var u := _u
+	var p := _palette
+	var r := Rect2(o + it.rect.position, it.rect.size)
+	var rows := _rows()
+	var chosen := _query != "" and rows.find(it) == _sel
+	if it == _hover or chosen:
+		_rounded(r, 9.0 * u, Color(accent, (0.3 if it == _hover else 0.2) * fade))
+	var ic := MenuIcons.texture(it.icon, int(21.0 * u))
+	draw_texture(ic, Vector2(r.position.x + 6.0 * u, r.get_center().y - ic.get_size().y * 0.5), Color(1, 1, 1, fade))
+	var font := UiFont.weight(UiFont.LABEL)
+	var fs := int(13.5 * u)
+	draw_string(font, Vector2(r.position.x + 32.0 * u, r.get_center().y + font.get_ascent(fs) * 0.36), it.label, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(p.ink, fade))
+	if it.stars > 0:
+		for i in SlimeSkills.STARS:
+			var sc := Vector2(r.end.x - (SlimeSkills.STARS - 1 - i) * 8.0 * u - 8.0 * u, r.get_center().y)
+			var gold := Color(1.0, 0.76, 0.2, fade) if i < it.stars else Color(p.track, p.track.a * fade * 1.5)
+			draw_colored_polygon(Shapes.star(sc, 4.3 * u, 1.9 * u, 5), gold)
+
+
+## The Play page's headings, its scroll bar, and a word when nothing matches.
+func _draw_play_extras(o: Vector2, accent: Color, a: float) -> void:
+	var u := _u
+	var p := _palette
+	var font := UiFont.weight(UiFont.LABEL)
+	var fs := int(11.0 * u)
+	var muted := Color(p.ink, a * 0.55)
+	var heads: Array = []
+	if _query == "":
+		for it in _items:
+			if it.kind == Kind.FAV:
+				heads.append(["ITS FAVORITES", it.rect.position.y])
+				break
+		heads.append(["ALL GAMES, A–Z", _list_view.position.y])
+	else:
+		var n := _rows().size()
+		heads.append(["%d FOUND" % n if n != 1 else "1 FOUND", _list_view.position.y])
+	for h: Array in heads:
+		var at := o + Vector2(_list_view.position.x + 4.0 * u, float(h[1]) - 7.0 * u)
+		draw_string(font, at, h[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, muted)
+		var w := font.get_string_size(h[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		draw_line(at + Vector2(w + 8.0 * u, -4.0 * u), Vector2(o.x + _list_view.end.x, at.y - 4.0 * u), Color(p.rule, a * 0.6), 2.0 * u)
+	if _query != "" and _rows().is_empty():
+		draw_string(font, o + Vector2(_list_view.position.x, _list_view.position.y + 24.0 * u), "No game called that… yet!", HORIZONTAL_ALIGNMENT_CENTER, _list_view.size.x, int(14.0 * u), muted)
+	if _bar.has_area():
+		var b := Rect2(o + _bar.position, _bar.size)
+		_rounded(b, b.size.x * 0.5, Color(p.track, p.track.a * a))
+		var frac := float(_shown_rows()) / _list_rows
+		var th := maxf(b.size.y * frac, 14.0 * u)
+		var ty := b.position.y + (b.size.y - th) * (_scroll / maxf(1.0, _max_scroll()))
+		_rounded(Rect2(b.position.x, ty, b.size.x, th), b.size.x * 0.5, Color(accent.darkened(0.15), 0.8 * a))

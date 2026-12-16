@@ -8,7 +8,7 @@ const GAMES := {
 	"cloud": "Rain cloud", "kite": "Kite", "dig": "Dig for treasure", "slimelings": "Slimelings",
 	"snowball": "Snowball fight", "butterflies": "Butterflies", "magic": "Magic show",
 	"balloon": "Balloon", "bird": "Bird friend", "chalk": "Chalk doodles",
-	"football": "Football", "bowling": "Bowling", "trampoline": "Trampoline", "fishing": "Fishing",
+	"football": "Soccer", "bowling": "Bowling", "trampoline": "Trampoline", "fishing": "Fishing",
 	"leaves": "Leaf pile", "seesaw": "Seesaw", "xylophone": "Xylophone", "knitting": "Knitting", "snowman": "Snowman",
 }
 
