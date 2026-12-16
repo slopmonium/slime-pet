@@ -184,6 +184,12 @@ func _tidy(keep: int) -> void:
 		extra -= 1
 
 
+## Clean up: every toy fades away now, whatever set it's in.
+func put_all_away() -> void:
+	for t: Toy in get_children():
+		t.send_away()
+
+
 ## The slime landed on the floor at `at` (puddles splash).
 func stepped_on(at: Vector2, impact: float) -> void:
 	for t: Toy in get_children():

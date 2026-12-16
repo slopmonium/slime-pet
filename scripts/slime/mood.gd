@@ -53,7 +53,7 @@ static func expression(s: Slime) -> String:
 	match s.menu_mood:
 		&"snack":
 			return "yum"
-		&"game", &"pet", &"color", &"hat":
+		&"game", &"clean", &"color", &"hat":
 			return "happy"
 	if s.brain.face_hint != "":
 		return s.brain.face_hint

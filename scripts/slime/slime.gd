@@ -82,7 +82,8 @@ var show_bubbles := true  # Its speech and thought bubbles: off while its menu i
 ## "color", "hat"; "" for nothing) and where: it looks, and reacts.
 var menu_mood := &""
 var menu_focus := Vector2.INF
-const NO_TIME := 1.0  # How long a shake of the head ("no") takes.
+const NO_TIME := 0.45  # How long a shake of the head ("no") takes: once each way.
+const NO_TURN := 0.3  # How far it turns its head then (radians).
 var _no_t := 0.0  # Time left on one.
 
 var color_index := 0
@@ -435,6 +436,13 @@ func jiggle() -> void:
 	body.soft.wobble(4.0)
 
 
+## "Clean up" from the menu: it stops whatever it's doing (its toys are
+## put away by the app).
+func stop_playing() -> void:
+	brain.play_queued = ""
+	brain.end_activity()
+
+
 ## Shakes its head: "no" (you went back in its menu).
 func shake_head() -> void:
 	if not is_asleep():
@@ -477,7 +485,7 @@ func poke() -> void:
 	brain.poked()
 
 
-## Rubbed (or "Pet" from the menu).
+## Rubbed.
 func pet() -> void:
 	if brain.state == SlimeBrain.State.HELD:
 		return
@@ -682,10 +690,9 @@ func _process(delta: float) -> void:
 	var held := brain.state == SlimeBrain.State.HELD
 	var yaw := brain.yaw()
 	if _no_t > 0.0:
-		# Shaking its head: turning side to side, dying away.
+		# Shaking its head: once to one side and once to the other.
 		_no_t = maxf(0.0, _no_t - delta)
-		var t := NO_TIME - _no_t
-		yaw += sin(t * TAU * 2.3) * 1.0 * sqrt(_no_t / NO_TIME)
+		yaw += sin((1.0 - _no_t / NO_TIME) * TAU) * NO_TURN
 	body.shape(delta, held, yaw)
 	body.step(delta, held)  # May report a landing (brain.on_land) or a wall hit.
 	position = body.feet

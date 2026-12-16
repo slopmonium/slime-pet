@@ -308,7 +308,7 @@ func _apply_sound() -> void:
 func _connect_menu() -> void:
 	menu.feed_chosen.connect(feed)
 	menu.play_chosen.connect(slime.play)
-	menu.pet_chosen.connect(slime.pet)
+	menu.clean_up_chosen.connect(_clean_up)
 	menu.nap_chosen.connect(slime.toggle_sleep)
 	menu.color_chosen.connect(slime.set_color)
 	menu.hat_chosen.connect(_wear_hat)
@@ -324,6 +324,13 @@ func _connect_menu() -> void:
 	menu.used.connect(_on_menu_used)
 	menu.hover_changed.connect(slime.menu_hover)
 	menu.back_chosen.connect(slime.shake_head)
+
+
+## "Clean up" from the menu: the slime stops what it's doing and every toy
+## goes away.
+func _clean_up() -> void:
+	slime.stop_playing()
+	toybox.put_all_away()
 
 
 ## You picked up the chalk: the first couple of times, the slime explains.

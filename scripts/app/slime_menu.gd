@@ -5,7 +5,7 @@ extends Node2D
 ## faint face in it), with little bubbles trailing down to its head. It
 ## shows one page at a time and swaps in place:
 ##
-##   What shall we do?  its stats; Feed >, Play >, Pet, Nap (or Wake up), Style >, Settings >
+##   What shall we do?  its stats; Feed >, Play >, Clean up, Nap (or Wake up), Style >, Settings >
 ##   Snack time!        the snacks, each with what it does
 ##   Let's play...      the games, with the stars it has earned at each
 ##   Looking good!      its colours, hats and the scarves it has knitted
@@ -24,7 +24,7 @@ extends Node2D
 
 signal feed_chosen(kind: int)
 signal play_chosen(activity_name: String)
-signal pet_chosen
+signal clean_up_chosen  # Put all the toys away and stop what it's doing.
 signal nap_chosen
 signal color_chosen(index: int)
 signal hat_chosen(id: String)
@@ -39,7 +39,7 @@ signal next_screen_chosen
 signal quit_chosen
 signal back_chosen  # Back to the first page (the slime shakes its head).
 signal used  # After any choice but Quit.
-## You're pointing at something: what ("snack", "game", "nap", "pet",
+## You're pointing at something: what ("snack", "game", "nap", "clean",
 ## "color", "hat", or "" for nothing in particular) and where.
 signal hover_changed(what: StringName, at: Vector2)
 
@@ -296,8 +296,8 @@ func _do(it: Item, part: int) -> void:
 		&"play":
 			play_chosen.emit(it.arg)
 			close()
-		&"pet":
-			pet_chosen.emit()
+		&"clean_up":
+			clean_up_chosen.emit()
 			close()
 		&"nap":
 			nap_chosen.emit()
@@ -340,7 +340,7 @@ func _build() -> Array[Item]:
 			out.append(_item(Kind.STATS, &"", null, "", ""))
 			out.append(_more("apple", "Feed", Page.FEED, &"snack"))
 			out.append(_more("ball", "Play", Page.PLAY, &"game"))
-			out.append(_item(Kind.CHIP, &"pet", null, "pet", "Pet", &"pet"))
+			out.append(_item(Kind.CHIP, &"clean_up", null, "clean", "Clean up", &"clean"))
 			var asleep := _slime.is_asleep()
 			out.append(_item(Kind.CHIP, &"nap", null, "wake" if asleep else "nap", "Wake up" if asleep else "Nap", &"" if asleep else &"nap"))
 			out.append(_more("hat", "Style", Page.STYLE, &"hat"))
