@@ -26,7 +26,7 @@ Right-click the slime and its menu pops up over its head as a thought bubble, sh
 
 - **What shall we do?** Its stats at the top (its mood, how happy, full and lively it is, and the treasure you've found), then *Feed ▸*, *Play ▸*, *Clean up*, *Nap* (*Wake up* while it's asleep), *Style ▸* and *Settings ▸*. *Clean up* puts every toy away (they fade out) and stops whatever the slime is playing. To pet it, rub it with the cursor.
 - **Snack time!** Every snack, with what it does.
-- **Let's play…** Every game. The stars it has earned at a game with practice show beside it.
+- **Let's play…** A search box, then its four favourite games as big buttons (the ones it's fondest of, then the ones it's best at) with *Surprise me!* to pick one at random, then every game A–Z in a short list that scrolls (mouse wheel, the arrow keys, or click its scroll bar). Just start typing to search: the list shows the games whose names match, Enter plays the highlighted one, the arrow keys move the highlight, and Backspace or Escape undo your search (the × clears it). The stars it has earned at a game with practice show beside it, and as dots under a favourite.
 - **Looking good!** Its colours, hats and (once it has knitted some) scarves. Click one and it puts it on straight away, so you can try a few before closing the menu.
 - **Settings:** *Size*, *Theme* and *Quality* (pick one of each), *3D extras*, *Sound*, *Always on top*, *Move to next screen* and *Quit*. A browser has no window to keep on top or move, so there it's just the first five.
 
