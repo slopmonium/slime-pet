@@ -124,7 +124,7 @@ func _setup(since: float) -> bool:
 	s.toys.happened.emit(&"poof", Vector2(_goal.mouth_x() + _goal.side * Goal.WIDTH * s.toys.ui * 0.5, s.world.end.y - 40.0 * s.toys.ui), 0.0)
 	body.soft.squeeze(-4.0)
 	s.feelings.happy = 1.0
-	s.say("Football!", 1.2)
+	s.say("Soccer!", 1.2)
 	_go(Step.SHOOT)
 	_next = t + 0.5
 	return false

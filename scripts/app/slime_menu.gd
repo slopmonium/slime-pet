@@ -50,7 +50,7 @@ enum Page { MAIN, FEED, PLAY, STYLE, SETTINGS }
 enum Kind { CHIP, SWATCH, HAT, SEGMENTS, TOGGLE, BACK, STATS, SEARCH, FAV, ROW }
 
 const TITLES := ["What shall we do?", "Snack time!", "Let's play…", "Looking good!", "Settings"]
-const FOOD_HINTS: PackedStringArray = ["Filling", "Filling, and happy", "Sugar rush!", "A new colour", "Turns it into a cube"]
+const FOOD_HINTS: PackedStringArray = ["Filling", "Filling, and happy", "Sugar rush!", "A new color", "Turns it into a cube"]
 const FOOD_ICONS: PackedStringArray = ["apple", "cookie", "candy", "berry", "sugar"]
 const THEME_NAMES: PackedStringArray = ["Auto", "Light", "Dark"]
 
@@ -543,7 +543,7 @@ func _measure() -> Vector2:
 			inner = col * 2.0 + GAP * u
 			y += ceili(list.size() / 2.0) * (tall + GAP * 0.8) * u - GAP * 0.8 * u
 		Page.STYLE:
-			y += 16.0 * u  # "Colour"
+			y += 16.0 * u  # "Color"
 			var d := 30.0 * u
 			var n := 0
 			for it in list:
@@ -853,7 +853,7 @@ func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
 				first_hat = it
 			if it.kind == Kind.HAT and it.act == &"scarf" and first_scarf == null:
 				first_scarf = it
-		draw_string(sf, o + Vector2(PAD * u, first_swatch.rect.position.y - 5.0 * u), "Colour", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
+		draw_string(sf, o + Vector2(PAD * u, first_swatch.rect.position.y - 5.0 * u), "Color", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
 		draw_string(sf, o + Vector2(PAD * u, first_hat.rect.position.y - 5.0 * u), "Hats", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
 		if first_scarf != null:
 			draw_string(sf, o + Vector2(PAD * u, first_scarf.rect.position.y - 5.0 * u), "Scarves", HORIZONTAL_ALIGNMENT_LEFT, -1, ss, Color(ink, a * 0.6))
