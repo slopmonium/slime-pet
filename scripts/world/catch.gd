@@ -18,8 +18,6 @@ const LENGTHS := [[5, 10], [9, 22], [20, 48], [25, 55], [0, 0], [0, 0]]
 var what := What.MINNOW
 var cm := 0  # How long a fish is.
 var vel := Vector2.ZERO
-## While the slime holds it up: returns where its middle goes.
-var carrier := Callable()
 ## Thrown back: it goes into the pond when it comes down on the water.
 var going_home := false
 

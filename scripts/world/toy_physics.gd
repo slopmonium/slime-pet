@@ -90,6 +90,8 @@ static func _pair(a: Solid, b: Solid, ui: float) -> void:
 	var dvb := Vector2.ZERO
 	var rel := b.v - a.v
 	var vn := rel.dot(n)
+	if vn < 0.0 and (a.toy.meets(b.toy, -vn) or b.toy.meets(a.toy, -vn)):
+		return  # Taken over (two slimelings merging).
 	if vn < 0.0:
 		var e := maxf(a.bounce, b.bounce) if -vn > REST_SPEED * ui else 0.0
 		var j := -(1.0 + e) * vn / (ia + ib)

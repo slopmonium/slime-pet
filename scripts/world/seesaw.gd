@@ -1,15 +1,16 @@
 class_name Seesaw
 extends Toy
 ## A little wooden seesaw: a plank on a red stand, one end down on the floor
-## and the other up in the air. A ball sitting on the low end (`load`) rides
-## there; when something lands hard on the high end (the slime jumping on
-## it, or you dropping the slime on it), that end slams down, the other end
-## flips up and the ball flies (Toy.happened "launch"). It flies up and out
-## past the low end's side, faster the harder the landing, so the side you
-## load it on is the side it flies to. A ball that comes to rest on the low
-## end (one you threw, say) gets loaded by itself. A slimeling can sit on
-## the low end too (`rider`), and goes flying the same way. Drag the seesaw
-## to move it; it drops back to the floor.
+## and the other up in the air. A ball (or a slimeling) sitting on the low
+## end (`load`, held there by its `carrier`) rides there; when something
+## lands hard on the high end (the slime jumping on it, you dropping the
+## slime on it, or a slimeling), that end slams down, the other end flips up
+## and the ball flies (Toy.happened "launch"). It flies up and out past the
+## low end's side, faster the harder the landing, so the side you load it on
+## is the side it flies to. A ball that comes to rest on the low end (one
+## you threw, say) gets loaded by itself. Slimelings can walk on the plank
+## (surface_at()); their games (SitGame, JumpGame) are at the bottom. Drag
+## the seesaw to move it; it drops back to the floor.
 
 const LENGTH := 170.0  # The plank, end to end (pixels at ui 1).
 const STAND := 24.0  # How high the pivot is above the floor (pixels at ui 1).
@@ -27,11 +28,8 @@ const MAX_LAUNCH := 1500.0  # Fastest a ball flies off (pixels/second at ui 1).
 
 ## Which end is down: -1 left, 1 right.
 var down := -1.0
-## The ball riding on the low end, if any.
-var load: Ball
-## A slimeling sitting on the low end (slimeling.gd), or null. A slam
-## catapults it too.
-var rider: Slimeling
+## The toy riding on the low end (a ball, a slimeling), if any.
+var load: Toy
 ## Where the next launch should come down (x, window pixels), set by whoever
 ## loaded it to aim; NAN: out past the low end at a fixed share of the launch.
 var aim_x := NAN
@@ -79,14 +77,25 @@ func high_x() -> float:
 	return position.x - down * LENGTH * 0.42 * ui
 
 
-## Puts `ball` on the low end, ready to fly. `target_x`: where to send it
-## (NAN for the usual).
-func load_ball(ball: Ball, target_x := NAN) -> void:
-	load = ball
+## Puts `toy` (a ball, a slimeling) on the low end, ready to fly (it rides
+## there by its `carrier`). `target_x`: where to send it (NAN for the usual).
+## Returns false if there's something there already.
+func seat(toy: Toy, target_x := NAN) -> bool:
+	if is_instance_valid(load) and load != toy:
+		return false
+	load = toy
 	aim_x = target_x
-	ball.vel = Vector2.ZERO
-	ball.carrier = func() -> Vector2: return end_at(down) + Vector2(0.0, -ball.radius)
+	toy.carrier = func() -> Vector2: return end_at(down) + Vector2(0.0, -toy.reach())
 	touched()
+	return true
+
+
+## Lets whatever's on the low end off (it stays where it is).
+func unseat() -> void:
+	if is_instance_valid(load):
+		load.carrier = Callable()
+	load = null
+	aim_x = NAN
 
 
 ## Slams the high end down (something landed on it at `speed`, pixels/second
@@ -110,18 +119,11 @@ func slam(speed: float) -> void:
 			# (Plus a little for the ball's air drag.)
 			vx = clampf((aim_x - at.x) / flight * 1.12, -v, v)
 		load.carrier = Callable()
-		load.position = at + Vector2(0.0, -load.radius)
-		load.vel = Vector2.ZERO
-		load.kick(Vector2(vx, -v))
-		load.spin = launched_from * 8.0
+		load.position = at + Vector2(0.0, -load.reach())
+		load.fling(Vector2(vx, -v))
 		happened.emit(&"launch", at, v / sqrt(ui))
-	elif not is_instance_valid(rider):
+	else:
 		happened.emit(&"thunk", at, speed)
-	if is_instance_valid(rider) and not rider.held:
-		var v := clampf(speed * 1.8, 750.0, MAX_LAUNCH) * sqrt(ui)
-		rider.fling(Vector2(launched_from * v * 0.45, -v))
-		happened.emit(&"launch", at, v / sqrt(ui))
-	rider = null
 	load = null
 	aim_x = NAN
 
@@ -174,7 +176,7 @@ func _watch_slime() -> void:
 
 ## A free ball resting on (or rolling slowly onto) the low end gets loaded.
 func _catch_balls() -> void:
-	if is_instance_valid(load) or is_instance_valid(rider):
+	if is_instance_valid(load):
 		return
 	var seat := end_at(down)
 	var box := get_parent() as Toybox
@@ -188,17 +190,112 @@ func _catch_balls() -> void:
 		var resting := absf(gap) < 18.0 * ui and b.vel.length() < 260.0 * ui
 		var dropping := gap < 6.0 * ui and gap > -16.0 * ui and b.vel.y >= 0.0  # Falling onto it.
 		if absf(b.position.x - seat.x) < 22.0 * ui and (resting or dropping):
-			load_ball(b)
+			seat(b)
 			return
 
 
-## Something (the slime) landed on the floor at `at`: on the high end's side
-## of the stand, it pushes that end down too (it's standing on it).
-func stepped_on(at: Vector2, impact: float) -> void:
+## Something landed at `at`, on the high end's side of the stand: the slime
+## on the floor (it's standing on that end), or a slimeling on the plank
+## itself. That end goes down: slam! A slimeling hops back off outward.
+func landed_on(at: Vector2, impact: float, by: Toy) -> Vector2:
 	if held or not _rest or gone:
-		return
-	if signf(at.x - position.x) == -down and absf(at.x - position.x) < LENGTH * 0.5 * ui and absf(at.x - position.x) > 20.0 * ui:
-		slam(maxf(impact, SLAM_SPEED))
+		return Vector2.ZERO
+	var dx := at.x - position.x
+	if signf(dx) != -down or absf(dx) >= LENGTH * 0.5 * ui or absf(dx) <= 20.0 * ui:
+		return Vector2.ZERO
+	if by != null and at.y > world.end.y - 6.0 * ui:
+		return Vector2.ZERO  # A slimeling on the floor under it.
+	slam(maxf(impact, SLAM_SPEED))
+	if by == null:
+		return Vector2.ZERO
+	return Vector2(signf(dx) * 120.0, -360.0) * sqrt(ui)
+
+
+## The plank's top at `x`, for a slimeling to stand on.
+func surface_at(x: float, feet: float) -> float:
+	if held or not _rest or gone:
+		return INF
+	var p := pivot()
+	var a := _tilt * max_angle()
+	if absf(x - p.x) > LENGTH * 0.5 * ui * cos(a):
+		return INF
+	var top := p.y + (x - p.x) * tan(a) - 5.0 * ui
+	return top if feet <= top else INF
+
+
+func kid_game(kid: Slimeling) -> KidGame:
+	if not is_instance_valid(load):
+		return SitGame.new(self, kid)
+	if load is Slimeling and load != kid:
+		return JumpGame.new(self, kid)  # Its sibling's waiting!
+	return null
+
+
+## A slimeling's game (kid_game.gd): it sits on the low end and waits for the
+## slime or another slimeling to land on the high end and fling it (slam()
+## calls its fling()). It gets bored after a while and hops off.
+class SitGame extends KidGame:
+	var wait_t := randf_range(8.0, 12.0)
+
+	func weight() -> float:
+		return 1.2
+
+	func ok() -> bool:
+		var saw := toy as Seesaw
+		return super() and (not is_instance_valid(saw.load) or saw.load == kid)
+
+	func next_move() -> void:
+		var saw := toy as Seesaw
+		var x := saw.end_at(saw.down).x
+		if kid.near(x, 16.0 * saw.ui) and saw.seat(kid):
+			time_left = INF  # It waits as long as it waits.
+			kid.squash(0.25)
+		else:
+			kid.hop_to(x)
+
+	func tick(delta: float) -> void:
+		var saw := toy as Seesaw
+		if saw.load != kid:
+			return
+		kid.look(-saw.down)  # Watching the high end.
+		wait_t -= delta
+		if wait_t <= 0.0:
+			done = true  # Nobody came.
+
+	func ended() -> void:
+		var saw := toy as Seesaw
+		if is_instance_valid(saw) and saw.load == kid:
+			saw.unseat()
+			if not kid.held:
+				kid.launch(Vector2(saw.down * 160.0, -380.0) * sqrt(saw.ui))  # Hops off.
+
+
+## A slimeling's game (kid_game.gd): another slimeling is sitting on the low
+## end, so it hops round past the high end and leaps onto it.
+class JumpGame extends KidGame:
+	func weight() -> float:
+		return 4.0
+
+	func ok() -> bool:
+		var saw := toy as Seesaw
+		return super() and saw.load is Slimeling and saw.load != kid
+
+	func next_move() -> void:
+		var saw := toy as Seesaw
+		var top := saw.end_at(-saw.down)
+		var spot := top.x - saw.down * 50.0 * saw.ui  # Out past the high end.
+		if kid.near(spot, 22.0 * saw.ui):
+			kid.leap_onto(top, 45.0 * saw.ui)
+			kid.wait(0.8)
+		else:
+			kid.hop_to(spot)
+
+	func landed(at: Vector2, _speed: float, bounce: Vector2) -> Vector2:
+		var saw := toy as Seesaw
+		var on_plank := absf(at.x - saw.position.x) < Seesaw.LENGTH * 0.5 * saw.ui and at.y < kid.world.end.y - 6.0 * saw.ui
+		if bounce != Vector2.ZERO and on_plank:
+			done = true  # Slammed it (landed_on() bounced it off).
+		return bounce
 
 
 func is_busy() -> bool:

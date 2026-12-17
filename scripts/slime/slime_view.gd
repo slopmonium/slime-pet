@@ -61,6 +61,8 @@ var _basis := Basis.IDENTITY
 var _origin := Vector3.ZERO
 var _morph := 0.0
 var _cube_offset := Vector3.ZERO
+var _lobes := Vector3.ZERO  # set_lobes(): count, spread, rc.
+var _lobe_offset := Vector3.ZERO
 
 
 func _init() -> void:
@@ -117,6 +119,20 @@ func setup(soft: SoftBody) -> void:
 		mat.set_shader_parameter("cube_half", SlimeShape.CUBE_HALF)
 		mat.set_shader_parameter("cube_round", SlimeShape.CUBE_ROUND)
 		mat.set_shader_parameter("cube_offset", _cube_offset)
+		mat.set_shader_parameter("lobe_size", Vector2(SlimeShape.HALF_W, SlimeShape.HEIGHT))
+
+
+## Draws it as `count` gumdrops melted together side by side, `spread` lobe
+## widths apart (SlimeShape.to_lobes(); a slimeling merged with others), its
+## feet `rc` below its centre in rest units. While it's lobed, its other
+## shape (SoftBody.morph) is the lobes (SlimeShape.lobe_points()), not the
+## cube. A count under 2 is just itself again.
+func set_lobes(count: int, spread: float, rc: float) -> void:
+	_lobes = Vector3(count, spread, rc) if count > 1 else Vector3.ZERO
+	_lobe_offset = SlimeShape.lobe_offset(_rest, count, spread, rc) if count > 1 else Vector3.ZERO
+	for mat in [_body_mat, _outline_mat]:
+		mat.set_shader_parameter("lobes", _lobes)
+		mat.set_shader_parameter("lobe_offset", _lobe_offset)
 
 
 ## (Re)builds the mesh at the quality's detail, once there's a rest shape.
@@ -201,6 +217,7 @@ func make_room(r: Rect2) -> void:
 func sync(soft: SoftBody, col: Color, bounds: Vector4) -> void:
 	var basis := Basis(soft.rot).scaled(Vector3.ONE * soft.scale)
 	var disp := soft.displacements()
+	var morph := soft.morph if _lobes.x < 2.0 else 0.0  # Lobed, the morph isn't the cube.
 	var rgb := Vector3(col.r, col.g, col.b)
 	var dark := col.darkened(0.5)
 	for mat in [_body_mat, _outline_mat]:
@@ -208,14 +225,14 @@ func sync(soft: SoftBody, col: Color, bounds: Vector4) -> void:
 		mat.set_shader_parameter("body_basis", basis)
 		mat.set_shader_parameter("body_origin", soft.com)
 		mat.set_shader_parameter("bounds", bounds)
-		mat.set_shader_parameter("cube", soft.morph)
+		mat.set_shader_parameter("cube", morph)
 	_body_mat.set_shader_parameter("color", rgb)
 	_outline_mat.set_shader_parameter("color", Vector3(dark.r, dark.g, dark.b))
 	_outline_mat.set_shader_parameter("width", clampf(1.7 * soft.scale, 1.4, MAX_OUTLINE))
 	_disp = disp
 	_basis = basis
 	_origin = soft.com
-	_morph = soft.morph
+	_morph = morph
 
 	var want := clampf(snappedf(soft.scale * 2.0, 0.5), 1.5, 8.0)  # 2 texels per pixel up to 4x.
 	if want != skin_scale:
@@ -240,7 +257,9 @@ func surface_world(p: Vector3) -> Vector3:
 		w_sum += w
 		d_sum += _disp[i] * w
 	var base := p
-	if _morph > 0.0:
+	if _lobes.x >= 2.0:
+		base = SlimeShape.to_lobes(p, int(_lobes.x), _lobes.y, _lobes.z) + _lobe_offset
+	elif _morph > 0.0:
 		base = p.lerp(SlimeShape.to_cube(p) + _cube_offset, _morph)
 	return _origin + _basis * (base + d_sum / maxf(w_sum, 1.0e-20))
 

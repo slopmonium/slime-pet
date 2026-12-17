@@ -9,6 +9,7 @@ extends Toy
 ## the slime: it shoves it out of the way (Toy.shoved_body), carries it if
 ## you lift it up underneath, and swung up into it (or caught as the slime
 ## falls onto it), it boings.
+## Slimelings bounce on it too (landed_on()), and play on it (KidPlay).
 
 const WIDTH := 150.0  # Across the mat, pixels at ui 1.
 const GRAVITY := 1700.0
@@ -119,23 +120,70 @@ func is_busy() -> bool:
 	return not _rest or held or absf(_dip) > 0.01 or absf(_dip_v) > 0.05
 
 
-## Something landed on the floor at `at`, `impact` pixels/second (at size 1):
-## on the mat, it springs it back up.
-func stepped_on(at: Vector2, impact: float) -> void:
-	if held or not _rest or gone or not is_over(at.x) or impact < 120.0:
-		return
-	_spring(clampf(impact / 1400.0, 0.25, 1.0))
+## Something landed at `at`: on the mat, it springs it back up. The slime
+## boings (Toy.happened "boing": slime.gd bounces it); a slimeling bounces on
+## the way it was going, or toward the middle of the screen if it came
+## straight down, so a slimeling just passing over hops on across (its own
+## game here, KidPlay, bounces it higher and higher instead).
+func landed_on(at: Vector2, impact: float, by: Toy) -> Vector2:
+	if held or not _rest or gone or not is_over(at.x, 0.0 if by == null else 4.0 * ui):
+		return Vector2.ZERO
+	if by == null:
+		if impact >= 120.0:
+			_spring(clampf(impact / 1400.0, 0.25, 1.0))
+			touched()
+			happened.emit(&"boing", at, impact)
+		return Vector2.ZERO
+	if at.y < world.end.y - 6.0 * ui:
+		return Vector2.ZERO  # Not on the mat (on another toy above it).
+	_spring(clampf(impact / 1000.0, 0.2, 0.7))
 	touched()
-	happened.emit(&"boing", at, impact)
+	var px := sqrt(ui)
+	var vx := by.moving.x
+	if absf(vx) < 60.0 * ui:
+		vx = off_side() * 200.0 * px
+	return Vector2(signf(vx) * clampf(absf(vx), 150.0 * px, 320.0 * px), -420.0 * px)
 
 
-## A slimeling (slimeling.gd) landed on the mat at `impact` pixels/second:
-## it springs under it. Not a "boing": that's the slime's own bounce.
-func spring_under(impact: float) -> void:
-	if held or not _rest or gone:
-		return
-	_spring(clampf(impact / 1400.0, 0.2, 0.7))
-	touched()
+## Which way to hop off it: toward the middle of the screen, where there's
+## room (-1 left, 1 right).
+func off_side() -> float:
+	return 1.0 if position.x < world.get_center().x else -1.0
+
+
+func kid_game(kid: Slimeling) -> KidGame:
+	return KidPlay.new(self, kid)
+
+
+## A slimeling's game (kid_game.gd): it bounces higher and higher, with the
+## odd somersault, then hops off toward the room.
+class KidPlay extends KidGame:
+	var boings := 0
+	var most := randi_range(4, 7)
+
+	func next_move() -> void:
+		var tr := toy as Trampoline
+		if tr.is_over(kid.position.x, 12.0 * tr.ui):
+			kid.launch(Vector2(0.0, -520.0 * sqrt(tr.ui)))  # The first bounce: the mat does the rest.
+			kid.wait(0.6)
+		else:
+			kid.hop_to(tr.position.x)
+
+	func landed(at: Vector2, _speed: float, bounce: Vector2) -> Vector2:
+		var tr := toy as Trampoline
+		if bounce == Vector2.ZERO or not tr.is_over(at.x, 4.0 * tr.ui):
+			return bounce
+		var px := sqrt(tr.ui)
+		boings += 1
+		if boings >= most:
+			done = true
+			return Vector2(tr.off_side() * 280.0 * px, -520.0 * px)  # Off it hops.
+		var up := minf(480.0 + 120.0 * boings, 1150.0) * px
+		var vx := clampf((tr.position.x - at.x) * 1.5, -140.0, 140.0) * px + randf_range(-40.0, 40.0) * px
+		kid.cheer(0.5)
+		if boings >= 2 and randf() < 0.4:
+			kid.flip(1.0 if randf() < 0.5 else -1.0)
+		return Vector2(vx, -up)
 
 
 func _spring(amount: float) -> void:

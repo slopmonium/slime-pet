@@ -15,9 +15,17 @@ extends Node2D
 ## down, until you put it down; your button works it (pen()).
 ##
 ## Toys meet each other through the toybox (toy_physics.gd): round ones give
-## their shape in solids() and get pushed about in bumped(); rain stops on
+## their shape in solids() and get pushed about in bumped() (unless meets()
+## takes the meeting over: two slimelings merge); rain stops on
 ## the ones that catches_rain() (on their rain_shape()), which hear of each
 ## drop in rained_on().
+##
+## The slime and its slimelings land on toys: every toy hears of each landing
+## in landed_on() (a slimeling's landings come with a bounce back), a toy
+## with a top to stand on gives it in surface_at(), and one with a seat holds
+## a toy there through its `carrier` (fling() throws it off). A toy that has
+## a game for a slimeling offers it in kid_game() (kid_game.gd): new toys
+## bring their own games, and slimeling.gd never needs to know about them.
 
 signal hit_body(at: Vector2, speed: float)  # Bounced off the slime.
 ## Pushed the slime's body out of its way: by `by` (pixels), moving at `vel`
@@ -28,7 +36,10 @@ signal thrown  # You let go of it.
 signal tapped  # You clicked it (one that isn't grabbable).
 ## Anything else worth telling the app about: "treasure" (collected, `amount`
 ## its value), "rain" (raining on the slime), "merge" (a slimeling hopped
-## back in), "toppled" (a block tower fell down), and more (see main.gd).
+## back in), "merge_in" and "merge_out" (one slammed into the slime and
+## popped back out, `amount` the side), "kid_merge" and "kid_split" (two
+## slimelings squished together and apart), "toppled" (a block tower fell
+## down), and more (see main.gd).
 signal happened(what: StringName, at: Vector2, amount: float)
 
 const FADE_TIME := 1.2
@@ -60,6 +71,12 @@ var grabbable := true
 var sticky := false
 var lifetime := 25.0  # Seconds untouched before it fades away.
 var play_limit := 90.0  # Seconds without you touching it before it fades away.
+
+## While valid, something holds it (the slime's head or mouth, a seesaw's
+## seat): returns where its middle goes (window pixels; a stick or a paper
+## plane, held at an angle, also gets the angle: [where, angle]). Toys that
+## can be carried follow it in their tick().
+var carrier := Callable()
 
 var _idle := 0.0  # Seconds since anyone touched it.
 var _since_user := 0.0  # Seconds since you touched it.
@@ -218,10 +235,38 @@ func _splash_down(at: Vector2, impact: float) -> void:
 		box.splash(at, impact)
 
 
-## Something (the slime) landed on the floor at `at`, `impact`
-## pixels/second (subclasses).
-func stepped_on(_at: Vector2, _impact: float) -> void:
+## Something came down at `at`, `impact` pixels/second (at size 1): the
+## slime (`by` null), or a slimeling (`by`; its impact scaled down for its
+## size), on the floor or on a toy's surface_at(). Returns the velocity a
+## slimeling bounces back up with (window pixels/second; ZERO: it just lands).
+## (Subclasses.)
+func landed_on(_at: Vector2, _impact: float, _by: Toy) -> Vector2:
+	return Vector2.ZERO
+
+
+## The top of it at `x` that a slimeling can stand on (window y), or INF.
+## `feet`: where its feet were (y); only a top it's above counts, so it lands
+## on top instead of popping up through it.
+func surface_at(_x: float, _feet: float) -> float:
+	return INF
+
+
+## It's about to bounce off `other`, coming together at `speed` (pixels/
+## second): return true to take the meeting over, with no bounce (two
+## slimelings merging). (Subclasses.)
+func meets(_other: Toy, _speed: float) -> bool:
+	return false
+
+
+## Thrown off the seat it was carried on (Seesaw.slam()), at `v` (window
+## pixels/second). (Toys that sit on seats.)
+func fling(_v: Vector2) -> void:
 	pass
+
+
+## A game the slimeling `kid` could play with it now, or null (kid_game.gd).
+func kid_game(_kid: Slimeling) -> KidGame:
+	return null
 
 
 ## Crumbs fell on the floor at `at` (the slime ate a snack) (subclasses).

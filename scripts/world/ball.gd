@@ -11,8 +11,6 @@ const BOUNCE := 0.72  # Share of speed kept bouncing off the floor or walls.
 const COLORS := [Color(1.0, 0.42, 0.42), Color(1.0, 0.82, 0.3), Color(0.38, 0.7, 1.0)]
 
 var vel := Vector2.ZERO
-## While the slime carries it: returns where its middle goes (window pixels).
-var carrier := Callable()
 var spin := 0.0
 var ang := 0.0
 
@@ -53,6 +51,13 @@ func kick(v: Vector2) -> void:
 	spin += v.x / maxf(radius, 1.0) * 0.5
 	_bounce_squash(-v)
 	touched()
+
+
+## Thrown off a seesaw's seat (Toy.fling()).
+func fling(v: Vector2) -> void:
+	vel = Vector2.ZERO
+	kick(v)
+	spin = signf(v.x) * 8.0
 
 
 func _move(delta: float) -> void:

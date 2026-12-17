@@ -5,10 +5,11 @@ extends Toy
 ## up once the rain stops. Moving it brings on more rain.
 ##
 ## Rain falling on the slime gives it a shower (Toy.happened "rain"), and
-## the slime landing in a puddle splashes it about (stepped_on()). The drops
+## the slime landing in a puddle splashes it about (landed_on()). The drops
 ## stop on any toy that catches rain, which gets wet (Toy.rained_on(): a
 ## paper plane goes soggy and sinks), and rain reaching the floor washes
 ## away chalk (Toy.rain_on_floor()). Toys landing in puddles splash too.
+## Slimelings sit under it catching drops (their game, KidPlay).
 
 const RAIN_TIME := 22.0  # Seconds of rain.
 const MORE_RAIN := 8.0  # At least this much more after you move it.
@@ -142,7 +143,9 @@ func _puddle_w(size: float) -> float:
 
 ## Something landed on the floor at `at`, `impact` pixels/second: if that's
 ## in a puddle, splash! (Water flies and the puddle shrinks a little.)
-func stepped_on(at: Vector2, impact: float) -> void:
+func landed_on(at: Vector2, impact: float, by: Toy) -> Vector2:
+	if by != null and impact < 150.0:
+		return Vector2.ZERO  # A slimeling's little hop: no splash.
 	for p in _puddles:
 		if absf(p.x - at.x) < _puddle_w(p.size) + 24.0 * ui and p.size > 0.1:
 			var n := int(clampf(impact / 120.0, 4.0, 14.0) * (0.5 + p.size))
@@ -152,6 +155,44 @@ func stepped_on(at: Vector2, impact: float) -> void:
 				_splashes.append({"p": Vector2(at.x + side * randf_range(10.0, 40.0) * ui, world.end.y - 2.0), "v": v, "life": 1.0})
 			p.size = maxf(0.12, p.size - 0.06)
 			touched()
+	return Vector2.ZERO
+
+
+func kid_game(kid: Slimeling) -> KidGame:
+	return KidPlay.new(self, kid)
+
+
+## A slimeling's game (kid_game.gd): while it rains, it sits under the cloud
+## looking up with its mouth open, catching drops (it shakes itself dry
+## afterwards by itself: slimeling.gd).
+class KidPlay extends KidGame:
+	var off := 0.0  # Where under the cloud it sits.
+
+	func _init(t: Toy, k: Slimeling) -> void:
+		super(t, k)
+		off = randf_range(-22.0, 22.0) * t.ui
+
+	func weight() -> float:
+		return 4.0 if (toy as RainCloud).is_raining() else 0.0
+
+	func ok() -> bool:
+		return super() and (toy as RainCloud).is_raining()
+
+	func tick(_delta: float) -> void:
+		kid.mouth_open = kid.near(toy.position.x + off, 24.0 * toy.ui) and kid.dry_for() < 0.6
+
+	func next_move() -> void:
+		var x := toy.position.x + off
+		if not kid.near(x, 14.0 * toy.ui):
+			kid.hop_to(x)
+			return
+		if randf() < 0.3:
+			kid.look(-1.0 if randf() < 0.5 else 1.0)
+		if randf() < 0.35:
+			kid.launch(Vector2(0.0, -260.0 * sqrt(toy.ui)))  # Splish.
+		else:
+			kid.squash(0.12)
+		kid.wait(randf_range(0.6, 1.3))
 
 
 func _splash(at: Vector2, n: int, speed: float) -> void:

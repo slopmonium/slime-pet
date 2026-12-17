@@ -85,7 +85,7 @@ func rain_on_floor(x: float, cloud: Toy) -> void:
 func splash(at: Vector2, impact: float) -> void:
 	for t: Toy in get_children():
 		if t is RainCloud:
-			t.stepped_on(at, impact)
+			t.landed_on(at, impact, null)
 
 
 ## The first toy of `kind` still in play, or null.
@@ -166,7 +166,7 @@ func _tidy(keep: int) -> void:
 	var sets: Array[int] = []
 	var held: Array[int] = []
 	for t: Toy in get_children():
-		if t.gone or t.is_queued_for_deletion() or t.kind == "slimeling":
+		if t.gone or t.is_queued_for_deletion() or t is Slimeling:
 			continue  # (Slimelings don't count: they're family, not toys.)
 		if t.set_id not in sets:
 			sets.append(t.set_id)
@@ -190,10 +190,33 @@ func put_all_away() -> void:
 		t.send_away()
 
 
-## The slime landed on the floor at `at` (puddles splash).
+## The slime landed on the floor at `at` (Slime.landed).
 func stepped_on(at: Vector2, impact: float) -> void:
+	landed_on(at, impact, null)
+
+
+## Something came down at `at` (Toy.landed_on()): the slime (`by` null) or a
+## slimeling. Every toy hears of it; returns the bounce a toy gave it (ZERO:
+## none).
+func landed_on(at: Vector2, impact: float, by: Toy) -> Vector2:
+	var bounce := Vector2.ZERO
 	for t: Toy in get_children():
-		t.stepped_on(at, impact)
+		if t == by:
+			continue
+		var v := t.landed_on(at, impact, by)
+		if v != Vector2.ZERO:
+			bounce = v
+	return bounce
+
+
+## The highest top of any toy at `x` that `by` can land on (Toy.surface_at()),
+## or INF.
+func surface_at(x: float, feet: float, by: Toy) -> float:
+	var top := INF
+	for t: Toy in get_children():
+		if t != by and not t.held:
+			top = minf(top, t.surface_at(x, feet))
+	return top
 
 
 ## Crumbs fell on the floor at `at` (a bird might come for them).
@@ -210,18 +233,17 @@ func is_busy() -> bool:
 	return false
 
 
-## The topmost toy under `p` (within `slop` extra pixels), or null.
+## The topmost toy under `p` (within `slop` extra pixels), or null: the one
+## drawn on top (the highest z_index; a doodle on the desktop itself loses to
+## any other, a slimeling on a xylophone wins), else the latest.
 func toy_at(p: Vector2, slop: float) -> Toy:
 	var items := get_children()
 	items.reverse()
-	var under: Toy = null  # One drawn on the desktop itself (a doodle) loses to any other.
+	var top: Toy = null
 	for t: Toy in items:
-		if not t.gone and t.hit(p, slop):
-			if t.z_index >= 0:
-				return t
-			if under == null:
-				under = t
-	return under
+		if not t.gone and t.hit(p, slop) and (top == null or t.z_index > top.z_index):
+			top = t
+	return top
 
 
 func set_world(w: Rect2, size: float) -> void:

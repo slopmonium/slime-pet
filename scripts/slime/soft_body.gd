@@ -110,6 +110,15 @@ func set_morph_shape(points: PackedVector3Array) -> void:
 	_shape_morph = -1.0
 
 
+## Puts every particle right where its shape now says (see `morph`), keeping
+## the centre and the motion: an instant change of shape with no wobble.
+func snap_to_shape() -> void:
+	_update_shape()
+	var b := Basis(rot) * target
+	for i in n:
+		x[i] = com + b * (_shape[i] * scale)
+
+
 ## Moves the whole body (used when it's placed or the screen changes).
 func teleport(center: Vector3) -> void:
 	var shift := center - com

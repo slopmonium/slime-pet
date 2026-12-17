@@ -309,6 +309,15 @@ func absorb(at: Vector2) -> void:
 	felt_love.emit(head(), 1)
 
 
+## A slimeling that slammed into it popped back out of its `side` (-1 left)
+## at `at`.
+func let_out(at: Vector2, side: float) -> void:
+	body.bump(at, 300.0)
+	body.soft.squeeze(-2.5)
+	body.soft.wobble(side * 4.0)
+	feelings.happy = maxf(feelings.happy, 1.0)
+
+
 ## Its snowball got you (at `at`, your cursor): it laughs.
 func hit_you(_at: Vector2) -> void:
 	feelings.happy = maxf(feelings.happy, 1.5)
@@ -568,6 +577,15 @@ func growth() -> float:
 	return needs.growth()
 
 
+## How many of its slimelings are out (not back inside it for a while).
+func _kids_out() -> int:
+	var n := 0
+	for k in toys.all("slimeling"):
+		if not (k as Slimeling).in_big_slime():
+			n += 1
+	return n
+
+
 func body_color() -> Color:
 	if color_index == RAINBOW:
 		return Color.from_hsv(fmod(time * 0.04, 1.0), 0.5, 1.0)
@@ -679,7 +697,7 @@ func _process(delta: float) -> void:
 
 	brain.update(delta)
 	if toys:
-		body.puff_goal *= 1.0 - 0.05 * toys.count("slimeling")  # A little of it is out hopping about.
+		body.puff_goal *= 1.0 - 0.05 * _kids_out()  # A little of it is out hopping about.
 	if feelings.press > 0.0:
 		body.squash_goal = 0.85
 	if feelings.yawn > 0.0:

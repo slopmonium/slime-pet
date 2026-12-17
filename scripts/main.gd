@@ -196,6 +196,14 @@ func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 			slime.rained_on(at)
 		&"merge":
 			slime.absorb(at)
+		&"merge_in":
+			slime.absorb(at)
+			fx.puff(at, slime.body_color(), 7, 6.0)
+		&"merge_out":
+			slime.let_out(at, amount)
+			fx.puff(at, slime.body_color(), 6, 5.0)
+		&"kid_merge", &"kid_split":
+			fx.puff(at, slime.body_color(), 5, 4.0)
 		&"toppled":
 			slime.tower_fell(at)
 		&"snow_burst":

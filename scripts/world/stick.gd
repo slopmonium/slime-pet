@@ -15,9 +15,9 @@ const FRICTION := 0.5
 var vel := Vector2.ZERO
 var spin := 0.0  # Radians per second.
 var ang := 0.0  # Which way it points (radians).
-## While the slime carries it: returns [Vector2 where, float angle]. Unset
-## (an empty Callable) while it's loose.
-var carrier := Callable()
+# While the slime carries it, its `carrier` (Toy) returns [Vector2 where,
+# float angle].
+
 
 var _rest := false  # Lying still: no need to move it.
 
