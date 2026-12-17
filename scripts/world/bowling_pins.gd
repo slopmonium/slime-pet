@@ -113,8 +113,8 @@ func hit_circle(s: ToyPhysics.Solid) -> Array:
 	return out
 
 
-func stepped_on(_at: Vector2, _impact: float) -> void:
-	pass  # Pins don't rock as a tower does (they just fall over).
+func landed_on(_at: Vector2, _impact: float, _by: Toy) -> Vector2:
+	return Vector2.ZERO  # Pins don't rock as a tower does (they just fall over).
 
 
 func tick(delta: float) -> void:

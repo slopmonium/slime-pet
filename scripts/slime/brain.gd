@@ -105,7 +105,7 @@ func pick_activity() -> SlimeActivity:
 func start_activity(a: SlimeActivity) -> void:
 	if activity != null:
 		activity.finish()
-		_s.favourites.ended(activity.name, _catalog.is_game(activity.name))
+		_s.favourites.ended(activity.name, _catalog.is_game(activity.name) and activity.counts_as_game())
 	change(State.ACT)
 	activity = a
 	last_activity = a.name
@@ -119,7 +119,7 @@ func end_activity() -> void:
 	var a := activity
 	activity = null
 	a.finish()
-	_s.favourites.ended(a.name, _catalog.is_game(a.name))
+	_s.favourites.ended(a.name, _catalog.is_game(a.name) and a.counts_as_game())
 	if state == State.ACT:
 		change(State.IDLE if _s.body.grounded else State.AIR)
 		think_t = randf_range(2.0, 5.0)
@@ -142,7 +142,7 @@ func leap_out_of_activity() -> void:
 	activity = null
 	if a != null:
 		a.finish()
-		_s.favourites.ended(a.name, _catalog.is_game(a.name))
+		_s.favourites.ended(a.name, _catalog.is_game(a.name) and a.counts_as_game())
 	change(State.AIR)
 
 

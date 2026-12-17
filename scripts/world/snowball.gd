@@ -15,8 +15,6 @@ const SHADE := Color(0.72, 0.8, 0.94)
 var vel := Vector2.ZERO
 ## 0-1: how big it is (it grows as the slime rolls it).
 var size := 1.0
-## While the slime has it (rolling it, or on its head): returns where it is.
-var carrier := Callable()
 ## Who threw it: "slime" (it's after your cursor), "you" (after the slime), "".
 var thrown_by := ""
 

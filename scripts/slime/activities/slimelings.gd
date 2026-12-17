@@ -12,6 +12,7 @@ var _set := 0
 var _watch := 0.0  # Seconds it watches them afterwards.
 var _next := 0.0
 var _helps := 0  # Leaps onto a seesaw for them so far.
+var _help_t := 0.0  # Seconds spent getting to the seesaw for them.
 
 
 func _init(slime: Slime) -> void:
@@ -24,7 +25,7 @@ func weight() -> float:
 	if s.toys == null:
 		return 0.0
 	if s.toys.count("slimeling") > 0:
-		return 1.0  # Keeps an eye on them.
+		return 0.3  # Keeps an eye on them, now and then (they're out a while).
 	return 0.6 if s.needs.energy > 25.0 and s.needs.happiness > 45.0 else 0.0
 
 
@@ -36,9 +37,17 @@ func _begin() -> void:
 	_watch = randf_range(4.0, 7.0)
 	_next = 0.0
 	_helps = 0
+	_help_t = 0.0
 
 
-func update(_delta: float) -> bool:
+## Only a split counts as a game for its fondness (favourites.gd): watching
+## the slimelings it already split off is just keeping an eye on them, and
+## you not joining in then shouldn't put it off the game.
+func counts_as_game() -> bool:
+	return _count > 0
+
+
+func update(delta: float) -> bool:
 	var body := s.body
 	var px := body.px
 	var split_t := 0.9 if _count > 0 else 0.0
@@ -64,7 +73,8 @@ func update(_delta: float) -> bool:
 	brain.face_hint = "happy"
 	body.squash_goal = 1.0 + sin(t * 6.0) * 0.04
 	var saw := _waiting_seesaw()
-	if saw != null and _helps < 3:
+	if saw != null and _helps < 3 and _help_t < 12.0:
+		_help_t += delta
 		if body.grounded and t >= _next:
 			_help_on(saw)
 		return false
@@ -80,7 +90,7 @@ func update(_delta: float) -> bool:
 func _waiting_seesaw() -> Seesaw:
 	for t in s.toys.all("seesaw"):
 		var saw := t as Seesaw
-		if is_instance_valid(saw.rider) and not saw.held and not saw.gone:
+		if saw.load is Slimeling and not saw.held and not saw.gone:
 			return saw
 	return null
 
@@ -88,9 +98,9 @@ func _waiting_seesaw() -> Seesaw:
 ## Hops over to the seesaw's high end and leaps onto it from just past it.
 func _help_on(saw: Seesaw) -> void:
 	var body := s.body
-	var px := body.px
 	var top := saw.end_at(-saw.down)
-	var spot := top.x - saw.down * 45.0 * s.toys.ui
+	var half := body.rect.size.x * 0.5
+	var spot := clampf(top.x - saw.down * 45.0 * s.toys.ui, s.world.position.x + half, maxf(s.world.position.x + half, s.world.end.x - half))
 	if absf(body.feet.x - spot) > 30.0 * s.toys.ui:
 		_hop_toward(spot)
 		_next = t + 0.5

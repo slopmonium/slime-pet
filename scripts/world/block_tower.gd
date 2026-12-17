@@ -271,9 +271,12 @@ func shifted(offset: Vector2) -> void:
 	_built_world = Rect2()  # Rebuilds the walls.
 
 
-func stepped_on(at: Vector2, impact: float) -> void:
+func landed_on(at: Vector2, impact: float, by: Toy) -> Vector2:
+	if by != null:
+		impact *= 0.5  # A slimeling is too little to rock it much.
 	if absf(at.x - base_x) < 160.0 * ui and impact > 300.0:
 		_rock(clampf(impact / 1200.0, 0.2, 1.0) * signf(base_x - at.x))
+	return Vector2.ZERO
 
 
 ## Sets the tower rocking (`push`: -1..1, which way and how hard).

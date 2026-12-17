@@ -32,6 +32,13 @@ func weight() -> float:
 	return 0.0
 
 
+## Whether this run counts as playing one of its games, for fondness
+## (favourites.gd): one of the games in the Play menu, unless it says
+## otherwise.
+func counts_as_game() -> bool:
+	return true
+
+
 func start() -> void:
 	t = 0.0
 	yaw = 0.0

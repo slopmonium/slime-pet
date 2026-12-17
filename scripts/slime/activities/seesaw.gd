@@ -99,7 +99,9 @@ func update(_delta: float) -> bool:
 				return false
 			var spot := _loading_spot()
 			if absf(body.feet.x - spot) < 16.0 * body.px:
-				_saw.load_ball(_ball, _aim())
+				if not _saw.seat(_ball, _aim()):
+					_go(Step.CLIMB)  # A slimeling's sitting there: fling it first!
+					return false
 				body.lean_goal = _saw.down * -0.2
 				body.soft.squeeze(1.5)
 				_go(Step.CLIMB)

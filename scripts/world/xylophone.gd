@@ -6,7 +6,8 @@ extends Toy
 ## Sound setting mutes it) and a note floats up (Toy.happened "note"). The
 ## slime plays tunes on it with its jelly arm (xylophone.gd in activities/).
 ## Click a bar to play it yourself: your notes are kept (`yours`), with when
-## you played them, so the slime can play them back to you.
+## you played them, so the slime can play them back to you. Slimelings hop
+## along the bars (surface_at(), landed_on(), and their game, KidPlay).
 
 const WIDTH := 150.0  # Across the bars (pixels at ui 1).
 const BARS := 8
@@ -69,6 +70,81 @@ func bar_at(p: Vector2) -> int:
 
 
 ## Hits bar `i`: it rings. `by_you`: you played it (it's kept in `yours`).
+## The bar under `x` for something standing on it (a slimeling), or -1.
+func bar_under(x: float) -> int:
+	if gone or absf(x - position.x) > WIDTH * ui * 0.43 + 9.0 * ui:
+		return -1
+	var first := bar_top(0).x
+	return clampi(roundi((x - first) / (bar_top(1).x - first)), 0, BARS - 1)
+
+
+## A slimeling can stand on the bars.
+func surface_at(x: float, feet: float) -> float:
+	var i := bar_under(x)
+	if i < 0:
+		return INF
+	var top := bar_top(i).y
+	return top if feet <= top else INF
+
+
+## Something came down on a bar: ding!
+func landed_on(at: Vector2, _impact: float, _by: Toy) -> Vector2:
+	var i := bar_under(at.x)
+	if i >= 0 and absf(bar_top(i).y - at.y) < 6.0 * ui:
+		strike(i)
+	return Vector2.ZERO
+
+
+func kid_game(kid: Slimeling) -> KidGame:
+	return KidPlay.new(self, kid)
+
+
+## A slimeling's game (kid_game.gd): it gets on at the nearer end and hops
+## along the bars (each landing plays one, landed_on()), turning at the
+## ends, then jumps off.
+class KidPlay extends KidGame:
+	var notes := 0
+	var most := randi_range(6, 12)
+	var dir := 1
+
+	func next_move() -> void:
+		var xy := toy as Xylophone
+		var u := xy.ui
+		var on := xy.bar_under(kid.position.x)
+		if on >= 0 and absf(xy.bar_top(on).y - kid.feet()) < 4.0 * u:
+			if notes >= most:
+				kid.leap_onto(Vector2(xy.position.x + dir * (Xylophone.WIDTH * 0.5 + 40.0) * u, kid.world.end.y), 25.0 * u)  # Off the end.
+				done = true
+				kid.wait(0.6)
+				return
+			var next := on + dir
+			if next < 0 or next >= Xylophone.BARS:
+				dir = -dir
+				next = on + dir
+			if randf() < 0.15:
+				next = on  # The same note again.
+			kid.leap_onto(xy.bar_top(next), 16.0 * u)
+			kid.wait(randf_range(0.2, 0.45))
+			return
+		# Gets on at the nearer end.
+		var first := 0 if kid.position.x < xy.position.x else Xylophone.BARS - 1
+		dir = 1 if first == 0 else -1
+		var bar := xy.bar_top(first)
+		var spot := bar.x - dir * 45.0 * u
+		if kid.near(spot, 22.0 * u):
+			kid.leap_onto(bar, 30.0 * u)
+			kid.wait(0.5)
+		else:
+			kid.hop_to(spot)
+
+	func landed(at: Vector2, _speed: float, bounce: Vector2) -> Vector2:
+		var xy := toy as Xylophone
+		var i := xy.bar_under(at.x)
+		if i >= 0 and absf(xy.bar_top(i).y - at.y) < 6.0 * xy.ui:
+			notes += 1
+		return bounce
+
+
 func strike(i: int, by_you := false) -> void:
 	if i < 0 or i >= BARS or gone:
 		return

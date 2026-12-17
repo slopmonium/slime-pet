@@ -25,9 +25,9 @@ var vel := Vector2.ZERO
 ## 0-1: how soaked it is (rain).
 var wet := 0.0
 var facing := 1.0  # 1: nose to the right, -1: to the left.
-## While the slime carries it: returns [Vector2 where, float angle]. Unset
-## (an empty Callable) while it's loose.
-var carrier := Callable()
+# While the slime carries it, its `carrier` (Toy) returns [Vector2 where,
+# float angle].
+
 
 var _ang := 0.0  # Which way the nose points (radians).
 var _rest := false

@@ -5,7 +5,8 @@ extends Toy
 ## The slime bulldozes them into a pile as it slides along the floor, then
 ## dives in and they go flying. You can kick them up too: swish your cursor
 ## through them, or click the pile. A kite's breeze blows them about, and
-## some land on the slime's head for a while.
+## some land on the slime's head for a while. Slimelings dive in and peek
+## out (hide_kid(), and their game, KidPlay).
 ##
 ## One toy holds all the leaves; each is drawn on its own. The floor is cut
 ## into bins: a resting leaf sits in a bin at a level (0 on the floor), and
@@ -144,8 +145,81 @@ func peak_near(x: float, half: float) -> float:
 
 ## Something landed on the leaves at `at`, falling at `impact`
 ## pixels/second: a big landing sends them flying, a little one stirs a few.
-func stepped_on(at: Vector2, impact: float) -> void:
+## A slimeling thrown down hard into a pile hides in it.
+func landed_on(at: Vector2, impact: float, by: Toy) -> Vector2:
 	_crunch(at.x, impact, 0.0)
+	var kid := by as Slimeling
+	if kid != null and impact > 540.0 and height_at(at.x) > 4.0 * ui and not kid.hiding():
+		hide_kid(kid, at)
+	return Vector2.ZERO
+
+
+## The top of the tallest pile: (x, its height in pixels).
+func tallest() -> Vector2:
+	var best := Vector2(world.get_center().x, 0.0)
+	var x := world.position.x + 30.0 * ui
+	while x < world.end.x - 30.0 * ui:
+		var h := height_at(x)
+		if h > best.y + 0.5:
+			best = Vector2(x, h)
+		x += 12.0 * ui
+	return best
+
+
+## A slimeling dived in at `at`: it hides in the pile, peeking out, then
+## pops out in a burst of leaves.
+func hide_kid(kid: Slimeling, at: Vector2) -> void:
+	_crunch(at.x, 560.0, 0.0)  # They fly up a little and settle round it.
+	var top := func(x: float) -> float: return world.end.y - maxf(height_at(x), 12.0 * ui)
+	var burst := func(where: Vector2) -> void: _crunch(where.x, 950.0, 0.0)
+	kid.hide_in(top, randf_range(1.8, 3.2), COLORS, burst)
+
+
+func kid_game(kid: Slimeling) -> KidGame:
+	return KidPlay.new(self, kid)
+
+
+## A slimeling's game (kid_game.gd): it backs up for a run-up, dives into the
+## tallest pile (hide_kid()), and pops out again; once or twice.
+class KidPlay extends KidGame:
+	var diving := false
+	var dives := 0
+	var was_hiding := false
+
+	func weight() -> float:
+		return 1.0 if (toy as Leaves).tallest().y > 12.0 * toy.ui else 0.0
+
+	func ok() -> bool:
+		return super() and (kid.hiding() or (toy as Leaves).tallest().y > 8.0 * toy.ui)
+
+	func next_move() -> void:
+		var u := toy.ui
+		var peak := (toy as Leaves).tallest()
+		var dx := peak.x - kid.position.x
+		if absf(dx) < 45.0 * u:
+			kid.hop_to(kid.position.x - signf(dx if dx != 0.0 else 1.0) * 70.0 * u)  # Backs up for a run-up.
+		elif absf(dx) < 150.0 * u:
+			kid.leap_onto(Vector2(peak.x, kid.world.end.y), 85.0 * u)  # Dive!
+			diving = true
+			kid.wait(0.6)
+		else:
+			kid.hop_to(peak.x)
+
+	func tick(_delta: float) -> void:
+		var hiding := kid.hiding()
+		if was_hiding and not hiding:
+			dives += 1
+			if dives >= 2 or randf() < 0.4:
+				done = true
+		was_hiding = hiding
+
+	func landed(at: Vector2, _speed: float, bounce: Vector2) -> Vector2:
+		var l := toy as Leaves
+		if diving:
+			diving = false
+			if not kid.hiding() and l.height_at(at.x) > 4.0 * l.ui:
+				l.hide_kid(kid, at)
+		return bounce
 
 
 func click(at: Vector2) -> void:

@@ -6,16 +6,15 @@ extends Toy
 ## (Toy.happened "merge"). It never just fades away: tidied away, it heads
 ## home too.
 ##
-## It plays with the toys that are out (`_choose`):
-## - a trampoline: it bounces higher and higher, with the odd somersault;
-## - a seesaw: it sits on the low end and waits for someone (the big slime or
-##   another slimeling) to land on the high end, which flings it (Seesaw.rider);
-##   with one already sitting, another jumps on the high end;
-## - a xylophone: it hops along the bars, and each landing plays that note;
-## - a leaf pile: it dives in, peeks out with just its eyes showing, then
-##   pops back up in a burst of leaves;
-## - a rain cloud while it rains: it sits underneath with its mouth open,
-##   catching drops, and shakes itself off once it's dry.
+## It plays with the toys that are out, but it doesn't know any of them: each
+## toy offers its own game (Toy.kid_game(), kid_game.gd), and every so often
+## it picks one of those or just hops about (_choose()). A game works it
+## through the moves here: hop_to(), near(), leap_onto(), launch(), flip(),
+## wait(), look(), hide_in(), cheer() and `mouth_open`. Wherever it comes down,
+## the toys there hear of it (Toy.landed_on()) and can bounce it back up; it
+## can stand on a toy's top (Toy.surface_at()), and a toy with a seat holds
+## it there by its `carrier` until it's flung (fling()). Rain makes it shake
+## itself dry once it stops.
 ##
 ## With 3D extras on (the setting, `Toy.in_3d`) it's a little jelly in 3D with a
 ## soft body just like the big slime's (slime/body.gd), drawn the same way
@@ -36,19 +35,25 @@ const JELLY_HZ := 10.5
 const LOOK_YAW := 0.35
 ## How high its eyes are on its body (3D), as a fraction of its height.
 const EYE_HEIGHT := 0.52
-## Gives up on a game after this many seconds.
-const PLAN_TIME := 16.0
+## Gives up on a game after this many seconds (KidGame.time_left).
+const GAME_TIME := 16.0
+## How much it'd rather just hop about than play any one toy's game (a toy's
+## game weighs 1 as a rule: KidGame.weight()).
+const JUST_HOP := 0.6
+## How much less hard it lands than the slime would at the same speed, for
+## the toys it lands on (Toy.landed_on()).
+const LANDING := 0.6
 ## A somersault (flat) takes this long.
 const SPIN_TIME := 0.55
-
-## What it's up to with the toys.
-enum Plan { NONE, TRAMPOLINE, SEESAW_SIT, SEESAW_JUMP, XYLOPHONE, LEAVES, RAIN }
 
 ## Returns its color (the big slime's). Set by the slimelings activity.
 var tint := Callable()
 var vel := Vector2.ZERO
 ## Seconds until it heads home.
 var home_in := 150.0
+## Its mouth open to catch raindrops, looking up. Its game sets it each frame
+## (KidGame.tick()).
+var mouth_open := false
 
 var _grounded := false
 var _sq := 0.0  # Squash (+) or stretch (-), springing back to 0.
@@ -62,27 +67,16 @@ var _face := 1.0  # Which way it's looking.
 var _jelly: SlimeBody = null  # Its 3D body (null: it's drawn flat).
 var _view: SlimeView = null  # Draws _jelly.
 
-var _plan := Plan.NONE
-var _target: Toy = null  # The toy it's playing with.
-var _plan_left := 0.0  # Seconds before it gives up on it.
-var _plan_cd := 3.0  # Seconds of plain hopping before it looks for a game.
+var _game: KidGame = null  # The toy game it's playing.
+var _game_cd := 3.0  # Seconds of just hopping about before it looks for one.
 var _feet_prev := INF  # Where its feet were last frame (y).
-var _boings := 0  # Trampoline bounces in a row.
-var _boing_max := 5
-var _notes := 0  # Xylophone notes played.
-var _note_max := 8
-var _xdir := 1  # Which way along the xylophone it's hopping.
-var _riding: Seesaw = null  # The seesaw it's sitting on.
-var _ride_t := 0.0
-var _diving := false  # Leaping into the leaves.
-var _dives := 0
-var _hide_t := 0.0  # Seconds left hiding in the leaves.
-var _hide_in: Leaves = null
+var _hide_t := 0.0  # Seconds left hiding (hide()).
+var _hide_top := Callable()  # x -> the top of what it's hiding in (window y).
+var _hide_bits: Array = []  # Colors of the bits stuck round it.
+var _hide_pop := Callable()
 var _peek_t := 0.0
-var _rain_off := 0.0  # Where under the cloud it sits.
-var _catching := false  # Mouth open under the rain.
 var _drops := 0  # Raindrops on it since it was last dry.
-var _dry_t := 0.0  # Seconds since the last one.
+var _dry_t := 99.0  # Seconds since the last one.
 var _shake := 0.0  # Seconds left of shaking off the rain.
 var _whee := 0.0  # Seconds left of its mouth open with glee.
 var _spin := 0.0  # A somersault's progress (flat), 0-1; 0 none.
@@ -95,7 +89,7 @@ func _init() -> void:
 	play_limit = INF
 	z_index = 1  # On top of the toys it climbs on.
 	_hop_t = randf_range(0.4, 1.0)
-	_plan_cd = randf_range(1.5, 4.0)
+	_game_cd = randf_range(1.5, 4.0)
 	_face = -1.0 if randf() < 0.5 else 1.0
 
 
@@ -136,8 +130,8 @@ func tick(delta: float) -> void:
 	if held:
 		return
 	var r := RADIUS * ui
-	if is_instance_valid(_riding):
-		position = _riding.end_at(_riding.down) - Vector2(0.0, r)
+	if carrier.is_valid():
+		position = carrier.call()  # Sitting on a seat.
 		vel = Vector2.ZERO
 		_grounded = true
 		_after_move()
@@ -151,19 +145,20 @@ func tick(delta: float) -> void:
 		position.y = fy - r
 		if not was and vel.y > 40.0 * ui and _land(Vector2(position.x, fy), vel.y):
 			_squash(0.35)  # Took off again (a trampoline).
-		elif vel.y > 260.0 * ui:
-			_squash(clampf(vel.y / (1400.0 * ui), 0.15, 0.5))
-			_splash_down(Vector2(position.x, fy), vel.y * 0.6)  # Splish.
-			if vel.y > 1300.0 * ui:
-				_dizzy = 1.6  # Thrown down hard.
-			vel.y = -vel.y * BOUNCE
-			vel.x *= 0.7
-			_spin = 0.0
 		else:
-			if not was:
+			var hard := vel.y > 260.0 * ui
+			if hard:
+				_squash(clampf(vel.y / (1400.0 * ui), 0.15, 0.5))
+				if vel.y > 1300.0 * ui:
+					_dizzy = 1.6  # Thrown down hard.
+			elif not was:
 				_squash(0.2)
-			vel = Vector2.ZERO
-			_grounded = true
+			if hard and fy >= world.end.y - 0.5:
+				vel.y = -vel.y * BOUNCE  # Bounces on the floor (it just lands on a toy).
+				vel.x *= 0.7
+			else:
+				vel = Vector2.ZERO
+				_grounded = true
 			_spin = 0.0
 	if position.x - r < world.position.x:
 		position.x = world.position.x + r
@@ -186,7 +181,7 @@ func tick(delta: float) -> void:
 
 ## Whether it may hop off on its own now.
 func _ready_to_hop() -> bool:
-	return _dizzy <= 0.0 and _hide_t <= 0.0 and _shake <= 0.0 and not is_instance_valid(_riding)
+	return _dizzy <= 0.0 and _hide_t <= 0.0 and _shake <= 0.0 and not carrier.is_valid()
 
 
 ## Bounces off the big slime, or (on its way home) merges into it.
@@ -202,11 +197,12 @@ func _meet_big_slime() -> void:
 	if n == Vector2.ZERO:
 		return
 	if _going_home:
-		_unseat()
+		_end_game()
+		carrier = Callable()
 		happened.emit(&"merge", position, 1.0)
 		queue_free()
 		return
-	if is_instance_valid(_riding):
+	if carrier.is_valid():
 		return  # Sitting tight.
 	var rel := vel - (info[1] as Vector2)
 	var into := rel.dot(n)
@@ -223,6 +219,7 @@ func _meet_big_slime() -> void:
 		_squash(0.25)
 
 
+## A hop about (or, going home, toward the big slime).
 func _hop() -> void:
 	var px := sqrt(ui)
 	var dir := _face
@@ -248,11 +245,14 @@ func _hop() -> void:
 			v = Vector2(dir * randf_range(70.0, 220.0), -randf_range(300.0, 480.0)) * px
 		_hop_t = randf_range(0.5, 1.6)
 	_face = dir
-	_launch(v)
+	launch(v)
 
 
-## Jumps with velocity `v` (pixels/second, y down).
-func _launch(v: Vector2) -> void:
+# ---------------------------------------------------------------- Moves (for games)
+
+
+## Jumps with velocity `v` (window pixels/second, y down).
+func launch(v: Vector2) -> void:
 	if absf(v.x) > 20.0:
 		_face = signf(v.x)
 	if _jelly != null:
@@ -263,29 +263,37 @@ func _launch(v: Vector2) -> void:
 	_squash(-0.3)
 
 
-## A hop toward `x` on the floor: a small one when it's close.
-func _hop_to(x: float) -> void:
-	var dx := x - position.x
+## A hop toward `x` on the floor (kept inside the play area): a small one
+## when it's close.
+func hop_to(x: float) -> void:
+	var dx := _inside(x) - position.x
 	var v := Vector2(clampf(dx * 1.8, -360.0, 360.0), -randf_range(330.0, 450.0)) * sqrt(ui)
 	if absf(dx) < 40.0 * ui:
 		v.y *= 0.75
-	_launch(v)
-	_hop_t = randf_range(0.15, 0.35)
+	launch(v)
+	wait(randf_range(0.15, 0.35))
 
 
-## A leap that comes down with its feet on `to`, rising `rise` pixels above
-## the higher of where it is and where it's going.
-func _leap(to: Vector2, rise: float) -> void:
+## Whether it's within `slack` pixels of `x`, or as near as it can get (`x`
+## past a wall).
+func near(x: float, slack: float) -> bool:
+	return absf(position.x - _inside(x)) < slack
+
+
+## A leap that comes down with its feet on `to` (its x kept inside the play
+## area), rising `rise` pixels above the higher of where it is and where
+## it's going.
+func leap_onto(to: Vector2, rise: float) -> void:
 	var g := GRAVITY if _jelly == null else JELLY_GRAVITY
-	var feet := position.y + RADIUS * ui
-	var top := minf(feet, to.y) - rise
-	var vy := sqrt(2.0 * g * (feet - top))
+	var feet_y := feet()
+	var top := minf(feet_y, to.y) - rise
+	var vy := sqrt(2.0 * g * (feet_y - top))
 	var flight := vy / g + sqrt(2.0 * maxf(to.y - top, 0.0) / g)
-	_launch(Vector2(clampf((to.x - position.x) / flight, -800.0, 800.0), -vy))
+	launch(Vector2(clampf((_inside(to.x) - position.x) / flight, -800.0, 800.0), -vy))
 
 
-## A somersault, `dir` 1 clockwise.
-func _flip(dir: float) -> void:
+## A somersault in the air, `dir` 1 clockwise.
+func flip(dir: float) -> void:
 	if _jelly != null:
 		_jelly.flip(dir)
 	else:
@@ -293,179 +301,153 @@ func _flip(dir: float) -> void:
 		_spin_dir = dir
 
 
-func _box() -> Toybox:
-	return get_parent() as Toybox
+## Its next hop in `secs` (a game's next_move() calls it, or it's soon).
+func wait(secs: float) -> void:
+	_hop_t = secs
 
 
-## How high (y) the ground is under it: the floor, or the bars of a
-## xylophone or the seat of a seesaw it's on (or coming down on).
-func _ground_y() -> float:
-	if is_instance_valid(_riding):
-		return _riding.end_at(_riding.down).y
-	var fy := world.end.y
-	var box := _box()
-	if box == null:
-		return fy
-	for t in box.all("xylophone"):
-		var xy := t as Xylophone
-		var i := _bar_under(xy)
-		if i >= 0:
-			var top := xy.bar_top(i).y
-			if _feet_prev <= top + 4.0 * ui:
-				fy = minf(fy, top)
-	return fy
+## Looks toward `dir` (-1 left, 1 right).
+func look(dir: float) -> void:
+	if dir != 0.0:
+		_face = signf(dir)
 
 
-## The xylophone bar under it, or -1.
-func _bar_under(xy: Xylophone) -> int:
-	if xy == null or xy.gone or absf(position.x - xy.position.x) > Xylophone.WIDTH * ui * 0.43 + 9.0 * ui:
-		return -1
-	var first := xy.bar_top(0).x
-	var step := xy.bar_top(1).x - first
-	return clampi(roundi((position.x - first) / step), 0, Xylophone.BARS - 1)
+## Mouth open with glee, eyes ^ ^, for `secs`.
+func cheer(secs: float) -> void:
+	_whee = maxf(_whee, secs)
 
 
-## Its feet came down at `at`, falling at `speed`: the toys there react.
-## Returns true if it took off again (off a trampoline).
-func _land(at: Vector2, speed: float) -> bool:
-	var box := _box()
-	if box == null or held:
-		return false
-	if at.y < world.end.y - 3.0 * ui:
-		for t in box.all("xylophone"):
-			var i := _bar_under(t as Xylophone)
-			if i >= 0 and absf((t as Xylophone).bar_top(i).y - at.y) < 6.0 * ui:
-				(t as Xylophone).strike(i)  # Ding!
-				if _plan == Plan.XYLOPHONE:
-					_notes += 1
-				return false
-		return false
-	for t in box.all("trampoline"):
-		var tr := t as Trampoline
-		if not tr.held and not tr.gone and tr.is_over(at.x, 4.0 * ui):
-			_boing(tr, speed)
-			return true
-	for t in box.all("leaves"):
-		var l := t as Leaves
-		if l.gone:
-			continue
-		if l.height_at(at.x) > 4.0 * ui and (_diving or speed > 900.0 * ui):
-			_hide(l, at)
-			return false
-		l.stepped_on(at, speed * 0.6 / sqrt(ui))  # A little rustle.
-	return false
+## A squash (+) or stretch (-), as when it lands or springs up.
+func squash(amount: float) -> void:
+	_squash(amount)
+	if _jelly != null:
+		_jelly.soft.squeeze(amount * 6.0)
 
 
-## Bounces back up off a trampoline's mat, higher each time.
-func _boing(tr: Trampoline, speed: float) -> void:
-	tr.spring_under(speed / sqrt(ui))
-	var px := sqrt(ui)
-	if _plan == Plan.TRAMPOLINE and _target == tr:
-		_boings += 1
-	else:
-		_boings = 1
-	var done := _plan != Plan.TRAMPOLINE or _boings >= _boing_max
-	var up := minf(480.0 + 120.0 * _boings, 1150.0) * px
-	var vx := clampf((tr.position.x - position.x) * 1.5, -140.0, 140.0) * px + randf_range(-40.0, 40.0) * px
-	if done:
-		var out := signf(position.x - tr.position.x)
-		if out == 0.0:
-			out = _face
-		vx = out * 280.0 * px  # Off it hops.
-		up = 520.0 * px
-		_end_plan()
-	_launch(Vector2(vx, -up))
-	_whee = 0.5
-	if not done and _boings >= 2 and randf() < 0.4:
-		_flip(1.0 if randf() < 0.5 else -1.0)
+## Where its feet are (window y).
+func feet() -> float:
+	return position.y + RADIUS * ui
 
 
-## Dives into the leaves at `at`: a rustle, and it hides there.
-func _hide(l: Leaves, at: Vector2) -> void:
-	_diving = false
-	l.stepped_on(at, 560.0)  # They fly up a little and settle round it.
-	_hide_in = l
-	_hide_t = randf_range(1.8, 3.2)
+func on_ground() -> bool:
+	return _jelly.grounded if _jelly != null else _grounded
+
+
+## Hides in something for `secs`: `top` (x -> window y) gives the top of
+## whatever covers it (a leaf pile), and just its eyes and the top of its
+## head peek out over it, with bits in `bits` colors stuck round it. Then it
+## pops out, calling `on_pop` (with where it was) first.
+func hide_in(top: Callable, secs: float, bits: Array, on_pop: Callable) -> void:
+	_hide_top = top
+	_hide_t = secs
+	_hide_bits = bits
+	_hide_pop = on_pop
 	_peek_t = 0.4
 	vel = Vector2.ZERO
 	_spin = 0.0
 
 
-## Pops back up out of the leaves: they go flying.
-func _pop_out() -> void:
-	var at := Vector2(position.x, world.end.y)
-	_hide_t = 0.0
-	if is_instance_valid(_hide_in):
-		_hide_in.stepped_on(at, 950.0)
-	_hide_in = null
-	_launch(Vector2(randf_range(-60.0, 60.0), -randf_range(560.0, 680.0)) * sqrt(ui))
-	_whee = 0.8
-	_dives += 1
-	if _plan == Plan.LEAVES and _dives >= 2 or randf() < 0.4:
-		_end_plan()
+func hiding() -> bool:
+	return _hide_t > 0.0
 
 
-## Lets go of the seesaw it's sitting on.
-func _unseat() -> void:
-	if is_instance_valid(_riding) and _riding.rider == self:
-		_riding.rider = null
-	_riding = null
+## Seconds since a raindrop last landed on it.
+func dry_for() -> float:
+	return _dry_t
 
 
-## The seesaw it's sitting on flung it with velocity `v`. Wheee!
+## Thrown off a seat (Seesaw.slam()). Wheee!
 func fling(v: Vector2) -> void:
-	_riding = null
-	_end_plan()
-	_plan_cd = randf_range(1.0, 3.0)
-	_launch(v)
-	_flip(signf(v.x) if v.x != 0.0 else 1.0)
-	_whee = 1.4
-	_hop_t = 0.4
+	carrier = Callable()
+	_end_game()
+	_game_cd = randf_range(1.0, 3.0)
+	launch(v)
+	flip(signf(v.x) if v.x != 0.0 else 1.0)
+	cheer(1.4)
+	wait(0.4)
+
+
+## `x`, kept where it fits between the walls.
+func _inside(x: float) -> float:
+	var r := RADIUS * ui
+	return clampf(x, world.position.x + r, maxf(world.position.x + r, world.end.x - r))
+
+
+# ---------------------------------------------------------------- Playing
+
+
+func _box() -> Toybox:
+	return get_parent() as Toybox
+
+
+## How high (y) the ground is under it: the floor, a toy's top it's on or
+## coming down onto (Toy.surface_at()), or the seat it's sitting on.
+func _ground_y() -> float:
+	if carrier.is_valid():
+		return (carrier.call() as Vector2).y + RADIUS * ui
+	var box := _box()
+	if box == null:
+		return world.end.y
+	return minf(world.end.y, box.surface_at(position.x, _feet_prev - 4.0 * ui, self))
+
+
+## Its feet came down at `at`, falling at `speed`: the toys there hear of it
+## (Toy.landed_on()), then its game. Returns true if it took off again.
+func _land(at: Vector2, speed: float) -> bool:
+	var box := _box()
+	if box == null or held:
+		return false
+	var bounce := box.landed_on(at, speed * LANDING / sqrt(ui), self)
+	if _game != null:
+		bounce = _game.landed(at, speed, bounce)
+	if bounce == Vector2.ZERO:
+		return false
+	launch(bounce)
+	return true
+
+
+## Pops back up out of hiding.
+func _pop_out() -> void:
+	_hide_t = 0.0
+	if _hide_pop.is_valid():
+		_hide_pop.call(Vector2(position.x, world.end.y))
+	_hide_pop = Callable()
+	_hide_top = Callable()
+	launch(Vector2(randf_range(-60.0, 60.0), -randf_range(560.0, 680.0)) * sqrt(ui))
+	cheer(0.8)
 
 
 func rained_on(_at: Vector2, _cloud: Toy) -> void:
 	_drops += 1
 	_dry_t = 0.0
-	if _catching and _drops % 5 == 0:
-		_squash(0.15)  # Gulp.
-		if _jelly != null:
-			_jelly.soft.squeeze(1.2)
+	if mouth_open and _drops % 5 == 0:
+		squash(0.15)  # Gulp.
 
 
-## Runs its game: timers, the seesaw ride, hiding, the rain.
+## Runs its game, hiding and shaking off the rain.
 func _keep_playing(delta: float) -> void:
-	_plan_cd = maxf(0.0, _plan_cd - delta)
-	if _plan != Plan.NONE:
-		_plan_left -= delta
-		if _plan_left <= 0.0 or not _plan_ok():
-			_end_plan()
-	if is_instance_valid(_riding):
-		_ride_t -= delta
-		_face = -_riding.down  # Watching the high end.
-		if _riding.held or _riding.gone or _ride_t <= 0.0 or _going_home:
-			var out := _riding.down
-			_unseat()
-			_end_plan()
-			_launch(Vector2(out * 160.0, -380.0) * sqrt(ui))  # Hops off.
-	elif _riding != null:
-		_riding = null
+	_game_cd = maxf(0.0, _game_cd - delta)
+	mouth_open = false
+	if _game != null:
+		_game.time_left -= delta
+		if _going_home or _game.time_left <= 0.0 or not _game.ok():
+			_end_game()
+		else:
+			_game.tick(delta)
 	if _hide_t > 0.0:
 		_hide_t -= delta
 		_peek_t -= delta
 		if _peek_t <= 0.0:
 			_face = -_face  # Peeking about.
 			_peek_t = randf_range(0.4, 0.9)
-		if _hide_t <= 0.0 or _going_home or not is_instance_valid(_hide_in):
+		if _hide_t <= 0.0 or _going_home:
 			_pop_out()
 	_dry_t += delta
-	_catching = false
-	if _plan == Plan.RAIN and is_instance_valid(_target):
-		_catching = absf(position.x - (_target.position.x + _rain_off)) < 24.0 * ui and _dry_t < 0.6
 	if _shake > 0.0:
 		_shake = maxf(0.0, _shake - delta)
 		if _shake < 0.4 and _shake + delta >= 0.4:
 			happened.emit(&"splash", position + Vector2(0.0, -RADIUS * ui * 0.3), 1.5)
-	elif _drops >= 5 and _dry_t > 0.8 and _on_ground():
+	elif _drops >= 5 and _dry_t > 0.8 and on_ground():
 		_drops = 0
 		_shake = 0.8  # Shakes itself dry.
 		happened.emit(&"splash", position + Vector2(0.0, -RADIUS * ui * 0.3), 2.0)
@@ -476,217 +458,60 @@ func _keep_playing(delta: float) -> void:
 	rotation = _spin * TAU * _spin_dir if _jelly == null else 0.0
 
 
-## After it moved: lands on a seesaw's high end, remembers where its feet were.
+## After it moved: remembers where its feet were.
 func _after_move() -> void:
-	if is_queued_for_deletion() or held:
-		_feet_prev = INF
+	_feet_prev = INF if is_queued_for_deletion() or held else feet()
+
+
+func _end_game() -> void:
+	if _game == null:
 		return
-	var feet := position.y + RADIUS * ui
-	var box := _box()
-	if box != null and vel.y > 60.0 * ui and _feet_prev < INF and not is_instance_valid(_riding):
-		for t in box.all("seesaw"):
-			var saw := t as Seesaw
-			if saw.held or saw.gone:
-				continue
-			var top := saw.end_at(-saw.down)
-			if absf(position.x - top.x) < 18.0 * ui and _feet_prev <= top.y + 3.0 * ui and feet >= top.y:
-				saw.slam(maxf(vel.y / sqrt(ui), Seesaw.SLAM_SPEED))  # Ka-thunk!
-				var back := signf(position.x - saw.position.x)
-				_launch(Vector2(back * 120.0, -360.0) * sqrt(ui))
-				_whee = 0.6
-				if _plan == Plan.SEESAW_JUMP:
-					_end_plan()
-				break
-	_feet_prev = feet
+	var g := _game
+	_game = null
+	_game_cd = randf_range(2.0, 5.0)
+	g.ended()
 
 
-func _on_ground() -> bool:
-	return _jelly.grounded if _jelly != null else _grounded
-
-
-# ---------------------------------------------------------------- Games
-
-
-func _end_plan() -> void:
-	if _plan != Plan.NONE:
-		_plan_cd = randf_range(2.0, 5.0)
-	_plan = Plan.NONE
-	_target = null
-	_diving = false
-
-
-## Whether its game can go on.
-func _plan_ok() -> bool:
-	var t := _target
-	if not is_instance_valid(t) or t.gone or t.held or t.is_queued_for_deletion():
-		return false
-	match _plan:
-		Plan.RAIN:
-			return (t as RainCloud).is_raining()
-		Plan.SEESAW_SIT:
-			var saw := t as Seesaw
-			return not is_instance_valid(saw.load) and (not is_instance_valid(saw.rider) or saw.rider == self)
-		Plan.SEESAW_JUMP:
-			var saw := t as Seesaw
-			return is_instance_valid(saw.rider) and saw.rider != self
-		Plan.LEAVES:
-			return _hide_t > 0.0 or _peak(t as Leaves).y > 8.0 * ui
-	return true
-
-
-## Picks a game with one of the toys that are out (or none).
+## Picks a game one of the toys that are out offers (Toy.kid_game()), or
+## none (it just hops about).
 func _choose() -> void:
 	var box := _box()
 	if box == null:
 		return
-	var opts: Array = []  # [plan, toy, weight]
-	for t in box.all("trampoline"):
-		opts.append([Plan.TRAMPOLINE, t, 1.0])
-	for t in box.all("seesaw"):
-		var saw := t as Seesaw
-		if is_instance_valid(saw.rider):
-			opts.append([Plan.SEESAW_JUMP, t, 4.0])  # Its sibling's waiting!
-		elif not is_instance_valid(saw.load):
-			opts.append([Plan.SEESAW_SIT, t, 1.2])
-	for t in box.all("xylophone"):
-		opts.append([Plan.XYLOPHONE, t, 1.0])
-	for t in box.all("leaves"):
-		if _peak(t as Leaves).y > 12.0 * ui:
-			opts.append([Plan.LEAVES, t, 1.0])
-	for t in box.all("cloud"):
-		if (t as RainCloud).is_raining():
-			opts.append([Plan.RAIN, t, 4.0])
-	var total := 0.0
-	for o in opts:
-		if (o[1] as Toy).held or (o[1] as Toy).gone:
-			o[2] = 0.0
-		total += o[2]
-	if total <= 0.0:
-		_plan_cd = randf_range(2.0, 4.0)
-		return
-	total += 0.6  # Or just hop about.
+	var games: Array[KidGame] = []
+	var weights: Array[float] = []
+	var total := JUST_HOP
+	for t: Toy in box.get_children():
+		if t == self or t.gone or t.held or t.is_queued_for_deletion():
+			continue
+		var g := t.kid_game(self)
+		var w := g.weight() if g != null else 0.0
+		if w > 0.0:
+			games.append(g)
+			weights.append(w)
+			total += w
 	var pick := randf() * total
-	for o in opts:
-		pick -= o[2]
+	for i in games.size():
+		pick -= weights[i]
 		if pick < 0.0:
-			_plan = o[0]
-			_target = o[1]
-			_plan_left = PLAN_TIME
-			_boings = 0
-			_boing_max = randi_range(4, 7)
-			_notes = 0
-			_note_max = randi_range(6, 12)
-			_dives = 0
-			_rain_off = randf_range(-22.0, 22.0) * ui
+			_game = games[i]
+			_game.time_left = GAME_TIME
 			return
-	_plan_cd = randf_range(2.0, 4.0)
+	_game_cd = randf_range(2.0, 4.0)
 
 
-## Its next hop: toward (or in) its game, or about.
+## Its next hop: its game's, or about.
 func _next_move() -> void:
 	if _going_home:
 		_hop()
 		return
-	if _plan == Plan.NONE and _plan_cd <= 0.0:
+	if _game == null and _game_cd <= 0.0:
 		_choose()
-	match _plan:
-		Plan.TRAMPOLINE:
-			var tr := _target as Trampoline
-			if tr.is_over(position.x, 12.0 * ui):
-				_launch(Vector2(0.0, -520.0 * sqrt(ui)))  # The first bounce: the mat does the rest.
-				_hop_t = 0.6
-			else:
-				_hop_to(tr.position.x)
-		Plan.SEESAW_SIT:
-			var saw := _target as Seesaw
-			var seat := saw.end_at(saw.down)
-			if absf(position.x - seat.x) < 16.0 * ui:
-				_riding = saw  # Sits down, and waits.
-				saw.rider = self
-				_ride_t = randf_range(8.0, 12.0)
-				_plan_left = INF
-				vel = Vector2.ZERO
-				_squash(0.25)
-			else:
-				_hop_to(seat.x)
-		Plan.SEESAW_JUMP:
-			var saw := _target as Seesaw
-			var top := saw.end_at(-saw.down)
-			var spot := top.x - saw.down * 50.0 * ui  # Out past the high end.
-			if absf(position.x - spot) < 22.0 * ui:
-				_leap(top, 45.0 * ui)
-				_hop_t = 0.8
-			else:
-				_hop_to(spot)
-		Plan.XYLOPHONE:
-			_play_xylophone(_target as Xylophone)
-		Plan.LEAVES:
-			var l := _target as Leaves
-			var peak := _peak(l)
-			var dx := peak.x - position.x
-			if absf(dx) < 45.0 * ui:
-				_hop_to(position.x - signf(dx if dx != 0.0 else _face) * 70.0 * ui)  # Backs up for a run-up.
-			elif absf(dx) < 150.0 * ui:
-				_leap(Vector2(peak.x, world.end.y), 85.0 * ui)  # Dive!
-				_diving = true
-				_hop_t = 0.6
-			else:
-				_hop_to(peak.x)
-		Plan.RAIN:
-			var x := _target.position.x + _rain_off
-			if absf(position.x - x) > 14.0 * ui:
-				_hop_to(x)
-			else:
-				_face = -_face if randf() < 0.3 else _face
-				if randf() < 0.35:
-					_launch(Vector2(0.0, -260.0 * sqrt(ui)))  # Splish.
-				else:
-					_squash(0.12)
-				_hop_t = randf_range(0.6, 1.3)
-		_:
-			_hop()
-
-
-func _play_xylophone(xy: Xylophone) -> void:
-	var on := _bar_under(xy)
-	if on >= 0 and absf(xy.bar_top(on).y - (position.y + RADIUS * ui)) < 4.0 * ui:
-		if _notes >= _note_max:
-			var off := xy.position.x + _xdir * (Xylophone.WIDTH * 0.5 + 40.0) * ui
-			_leap(Vector2(off, world.end.y), 25.0 * ui)  # Off the end.
-			_end_plan()
-			_hop_t = 0.6
-			return
-		var next := on + _xdir
-		if next < 0 or next >= Xylophone.BARS:
-			_xdir = -_xdir
-			next = on + _xdir
-		if randf() < 0.15:
-			next = on  # The same note again.
-		_leap(xy.bar_top(next), 16.0 * ui)
-		_hop_t = randf_range(0.2, 0.45)
+	if _game == null:
+		_hop()
 		return
-	# Gets on at the nearer end.
-	var first := 0 if position.x < xy.position.x else Xylophone.BARS - 1
-	_xdir = 1 if first == 0 else -1
-	var bar := xy.bar_top(first)
-	var spot := bar.x - _xdir * 45.0 * ui
-	if absf(position.x - spot) < 22.0 * ui:
-		_leap(bar, 30.0 * ui)
-		_hop_t = 0.5
-	else:
-		_hop_to(spot)
-
-
-## The top of the tallest pile of leaves (x, height in pixels).
-func _peak(l: Leaves) -> Vector2:
-	var best := Vector2(position.x, 0.0)
-	var x := world.position.x + 30.0 * ui
-	while x < world.end.x - 30.0 * ui:
-		var h := l.height_at(x)
-		if h > best.y + 0.5:
-			best = Vector2(x, h)
-		x += 12.0 * ui
-	return best
+	wait(randf_range(0.2, 0.4))
+	_game.next_move()
 
 
 ## A squash (+) or stretch (-) of the flat drawing.
@@ -697,10 +522,11 @@ func _squash(amount: float) -> void:
 
 func grab(at: Vector2) -> void:
 	vel = Vector2.ZERO
-	_unseat()
-	_end_plan()
+	carrier = Callable()  # Off the seat.
+	_end_game()
 	_hide_t = 0.0
-	_hide_in = null
+	_hide_pop = Callable()
+	_hide_top = Callable()
 	_spin = 0.0
 	rotation = 0.0
 	_squash(-0.2)
@@ -796,20 +622,20 @@ func _go_3d(on: bool) -> void:
 
 func _tick_3d(delta: float) -> void:
 	var b := _jelly
-	# Its floor: the floor, or the xylophone bars or seesaw seat it's on.
+	# Its floor: the floor, or the toy's top or the seat it's on.
 	b.world = Rect2(world.position, Vector2(world.size.x, _ground_y() - world.position.y)) if not held else world
 	b.px = _jelly_size()
 	b.reset_goals()
 	if _shake > 0.0:
 		b.lean_goal = sin(_age * 42.0) * 0.3 * minf(_shake / 0.3, 1.0)  # Shaking off the rain.
-	if _catching:
+	if mouth_open:
 		b.squash_goal = 1.06 + sin(_age * 9.0) * 0.03  # Stretching up for the drops.
 	b.shape(delta, held, _face * LOOK_YAW)
 	b.step(delta, held)
 	_from_jelly()
 	if not held:
-		if is_instance_valid(_riding):
-			var seat := _riding.end_at(_riding.down)
+		if carrier.is_valid():
+			var seat: Vector2 = carrier.call()
 			b.shift(Vector2((seat.x - position.x) * minf(1.0, 15.0 * delta), 0.0))  # Stays on the seat.
 			_from_jelly()
 		_meet_big_slime()
@@ -821,7 +647,7 @@ func _tick_3d(delta: float) -> void:
 		return
 	var col: Color = tint.call() if tint.is_valid() else Color(0.37, 0.84, 0.63)
 	_view.modulate.a = alpha()
-	_view.visible = _hide_t <= 0.0  # Hiding in the leaves: the flat peek drawing shows instead.
+	_view.visible = _hide_t <= 0.0  # Hiding: the flat peek drawing shows instead.
 	_view.show_body(b, col)
 
 
@@ -841,14 +667,15 @@ func _from_jelly() -> void:
 
 
 func _on_landed(fall_speed: float) -> void:
-	if not held and _land(Vector2(position.x, _jelly.feet.y), fall_speed):
+	if held:
+		return
+	var at := Vector2(position.x, _jelly.feet.y)
+	if _land(at, fall_speed):
 		return  # Took off again (a trampoline).
-	if fall_speed > 260.0 * ui:
-		_splash_down(Vector2(position.x, _jelly.feet.y), fall_speed * 0.6)  # Splish.
 	if fall_speed > 1300.0 * ui:
 		_dizzy = 1.6  # Thrown down hard.
-	if fall_speed > 500.0 * ui and not held:
-		_jelly.bounce(fall_speed * 0.22)  # Boing.
+	if fall_speed > 500.0 * ui and _hide_t <= 0.0 and at.y >= world.end.y - 0.5:
+		_jelly.bounce(fall_speed * 0.22)  # Boing (on the floor; it just lands on a toy).
 
 
 static func _to_world(v: Vector2) -> Vector3:
@@ -911,13 +738,13 @@ static func _dome(r: float, sx: float, h: float) -> PackedVector2Array:
 	return pts
 
 
-## Hiding in the leaves: just the top of its head and its eyes peek out over
-## the pile, with a few leaves stuck on.
+## Hiding (hide_in()): just the top of its head and its eyes peek out over
+## what it's hiding in, with a few bits of it stuck on.
 func _draw_peek(col: Color, r: float, a: float) -> void:
-	var pile := 12.0 * ui
-	if is_instance_valid(_hide_in):
-		pile = maxf(_hide_in.height_at(position.x), pile)
-	var surface := world.end.y - pile - position.y  # The top of the leaves, here.
+	var top := world.end.y - 12.0 * ui
+	if _hide_top.is_valid():
+		top = _hide_top.call(position.x)
+	var surface := top - position.y  # The top of what covers it, here.
 	var h := 1.45 * r
 	var dy := surface - 0.95 * r - (r - h)  # Sunk so its eyes are just above the leaves.
 	var pts := _dome(r, 1.0, h)
@@ -928,12 +755,14 @@ func _draw_peek(col: Color, r: float, a: float) -> void:
 		draw_colored_polygon(part, Color(col, a))
 		draw_polyline(part + PackedVector2Array([part[0]]), Color(col.darkened(0.45), 0.9 * a), maxf(1.0, 1.4 * ui), true)
 	_draw_face(self, Vector2(_face * r * 0.2, r - h * 0.42 + dy), r, 1.0, a, true)
-	# Leaves round it, and one on its head.
-	var leaf_at := [Vector2(-0.8, 0.05), Vector2(-0.3, 0.12), Vector2(0.35, 0.08), Vector2(0.85, 0.04), Vector2(0.1, -1.05)]
-	for k in leaf_at.size():
-		var at: Vector2 = leaf_at[k]
+	# Bits round it, and one on its head.
+	if _hide_bits.is_empty():
+		return
+	var bit_at := [Vector2(-0.8, 0.05), Vector2(-0.3, 0.12), Vector2(0.35, 0.08), Vector2(0.85, 0.04), Vector2(0.1, -1.05)]
+	for k in bit_at.size():
+		var at: Vector2 = bit_at[k]
 		var p := Vector2(at.x * r, surface + at.y * r)
-		var c: Color = Leaves.COLORS[(k * 3 + int(abs(position.x))) % Leaves.COLORS.size()]
+		var c: Color = _hide_bits[(k * 3 + int(abs(position.x))) % _hide_bits.size()]
 		draw_colored_polygon(Shapes.ellipse(p, 0.32 * r, 0.14 * r, 0.6 * (k - 2), 8), Color(c, a))
 
 
@@ -942,7 +771,7 @@ func _draw_peek(col: Color, r: float, a: float) -> void:
 ## only its eyes (the rest is in the leaves).
 func _draw_face(ci: CanvasItem, mid: Vector2, r: float, sx: float, a: float, peek := false) -> void:
 	var ink := Color(0.15, 0.12, 0.2, a)
-	var up := -r * 0.08 if _catching else 0.0  # Looking up at the rain.
+	var up := -r * 0.08 if mouth_open else 0.0  # Looking up at the rain.
 	for side: float in [-1.0, 1.0]:
 		var e := mid + Vector2(side * r * 0.36 * sx, 0.0)
 		if _dizzy > 0.0:
@@ -960,10 +789,10 @@ func _draw_face(ci: CanvasItem, mid: Vector2, r: float, sx: float, a: float, pee
 			ci.draw_circle(mid + Vector2(side * r * 0.62 * sx, r * 0.22), r * 0.11, Color(1.0, 0.55, 0.65, 0.5 * a))
 	if peek:
 		return
-	if _catching or _whee > 0.0:
+	if mouth_open or _whee > 0.0:
 		# Mouth wide open: catching raindrops, or wheee!
 		var m := mid + Vector2(0.0, r * 0.24)
-		ci.draw_colored_polygon(Shapes.ellipse(m, r * 0.12, r * (0.14 if _catching else 0.1), 0.0, 10), ink)
+		ci.draw_colored_polygon(Shapes.ellipse(m, r * 0.12, r * (0.14 if mouth_open else 0.1), 0.0, 10), ink)
 		ci.draw_colored_polygon(Shapes.ellipse(m + Vector2(0.0, r * 0.06), r * 0.07, r * 0.04, 0.0, 8), Color(1.0, 0.5, 0.6, a))
 	else:
 		ci.draw_arc(mid + Vector2(0.0, r * 0.16), r * 0.1, 0.2, PI - 0.2, 6, ink, maxf(1.0, r * 0.07), true)
