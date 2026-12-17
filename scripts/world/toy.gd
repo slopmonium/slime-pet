@@ -15,7 +15,8 @@ extends Node2D
 ## down, until you put it down; your button works it (pen()).
 ##
 ## Toys meet each other through the toybox (toy_physics.gd): round ones give
-## their shape in solids() and get pushed about in bumped(); rain stops on
+## their shape in solids() and get pushed about in bumped() (unless meets()
+## takes the meeting over: two slimelings merge); rain stops on
 ## the ones that catches_rain() (on their rain_shape()), which hear of each
 ## drop in rained_on().
 ##
@@ -35,7 +36,10 @@ signal thrown  # You let go of it.
 signal tapped  # You clicked it (one that isn't grabbable).
 ## Anything else worth telling the app about: "treasure" (collected, `amount`
 ## its value), "rain" (raining on the slime), "merge" (a slimeling hopped
-## back in), "toppled" (a block tower fell down), and more (see main.gd).
+## back in), "merge_in" and "merge_out" (one slammed into the slime and
+## popped back out, `amount` the side), "kid_merge" and "kid_split" (two
+## slimelings squished together and apart), "toppled" (a block tower fell
+## down), and more (see main.gd).
 signal happened(what: StringName, at: Vector2, amount: float)
 
 const FADE_TIME := 1.2
@@ -245,6 +249,13 @@ func landed_on(_at: Vector2, _impact: float, _by: Toy) -> Vector2:
 ## on top instead of popping up through it.
 func surface_at(_x: float, _feet: float) -> float:
 	return INF
+
+
+## It's about to bounce off `other`, coming together at `speed` (pixels/
+## second): return true to take the meeting over, with no bounce (two
+## slimelings merging). (Subclasses.)
+func meets(_other: Toy, _speed: float) -> bool:
+	return false
 
 
 ## Thrown off the seat it was carried on (Seesaw.slam()), at `v` (window

@@ -16,6 +16,13 @@ extends Toy
 ## it there by its `carrier` until it's flung (fling()). Rain makes it shake
 ## itself dry once it stops.
 ##
+## Bump into another slime hard enough and the two squish together for a
+## while (merging): two (or three) slimelings become one bigger blob wearing
+## all their faces, which wobbles, strains and pops apart again. One that
+## slams into the big slime gets swallowed up instead, and the big slime puffs
+## up with it until it pops back out of its side. Toy.meets() tells it of the
+## slimelings it bumps into; _meet_big_slime() of the big slime.
+##
 ## With 3D extras on (the setting, `Toy.in_3d`) it's a little jelly in 3D with a
 ## soft body just like the big slime's (slime/body.gd), drawn the same way
 ## (slime/slime_view.gd): it squashes when it lands, wobbles when it bumps
@@ -45,6 +52,16 @@ const JUST_HOP := 0.6
 const LANDING := 0.6
 ## A somersault (flat) takes this long.
 const SPIN_TIME := 0.55
+## Bumping into another slime at least this hard (pixels/second, at size 1)
+## merges them for a few seconds.
+const MERGE_SPEED := 650.0
+## The most slimelings in one merged blob.
+const MERGE_MOST := 3
+## How long a merge lasts (seconds; it strains for the last STRAIN_TIME).
+const MERGE_TIME := Vector2(2.5, 4.0)
+const STRAIN_TIME := 0.6
+## Seconds after splitting before it can merge again.
+const MERGE_REST := 2.5
 
 ## Returns its color (the big slime's). Set by the slimelings activity.
 var tint := Callable()
@@ -82,6 +99,13 @@ var _whee := 0.0  # Seconds left of its mouth open with glee.
 var _spin := 0.0  # A somersault's progress (flat), 0-1; 0 none.
 var _spin_dir := 1.0
 
+var _host: Slimeling = null  # The slimeling it's merged into (it's a guest).
+var _in_big := false  # Merged into the big slime.
+var _guests: Array[Slimeling] = []  # Slimelings merged into it.
+var _merge_t := 0.0  # Seconds until it splits apart (a host, or in the big slime).
+var _merge_cd := 0.0  # Seconds before it can merge again.
+var _grow := 1.0  # Its size: eases toward sqrt(how many slimelings it is).
+
 
 func _init() -> void:
 	kind = "slimeling"
@@ -102,7 +126,7 @@ func is_busy() -> bool:
 
 
 func reach() -> float:
-	return RADIUS * ui
+	return _radius()
 
 
 func tick(delta: float) -> void:
@@ -118,18 +142,23 @@ func tick(delta: float) -> void:
 	_sq = clampf(_sq + _sq_v * delta, -0.45, 0.5)
 	if in_3d != (_jelly != null):
 		_go_3d(in_3d)
+	_merge_cd = maxf(0.0, _merge_cd - delta)
+	_grow = lerpf(_grow, sqrt(1.0 + _guests.size()), 1.0 - exp(-8.0 * delta))
 	if not held:
 		home_in -= delta
-		if home_in <= 0.0:
+		if home_in <= 0.0 and _guests.is_empty():
 			_going_home = true
+		if _tick_inside(delta):
+			return
 		_keep_playing(delta)
+		_tick_merged(delta)
 	if _jelly != null:
 		_tick_3d(delta)
 		_after_move()
 		return
 	if held:
 		return
-	var r := RADIUS * ui
+	var r := _radius()
 	if carrier.is_valid():
 		position = carrier.call()  # Sitting on a seat.
 		vel = Vector2.ZERO
@@ -170,7 +199,7 @@ func tick(delta: float) -> void:
 		position.y = world.position.y + r
 		vel.y = absf(vel.y) * BOUNCE
 	_meet_big_slime()
-	if is_queued_for_deletion():
+	if is_queued_for_deletion() or merged_in():
 		return
 	_after_move()
 	if _grounded and _ready_to_hop():
@@ -181,10 +210,11 @@ func tick(delta: float) -> void:
 
 ## Whether it may hop off on its own now.
 func _ready_to_hop() -> bool:
-	return _dizzy <= 0.0 and _hide_t <= 0.0 and _shake <= 0.0 and not carrier.is_valid()
+	return _dizzy <= 0.0 and _hide_t <= 0.0 and _shake <= 0.0 and not carrier.is_valid() and _guests.is_empty()
 
 
-## Bounces off the big slime, or (on its way home) merges into it.
+## Bounces off the big slime, or merges into it: for a while when it slams
+## into it, for good on its way home.
 func _meet_big_slime() -> void:
 	if not is_inside_tree() or is_queued_for_deletion():
 		return
@@ -193,7 +223,7 @@ func _meet_big_slime() -> void:
 	if not box.has_area():
 		return
 	var moved := [position]
-	var n := push_out_of(box, position, RADIUS * ui, moved)
+	var n := push_out_of(box, position, _radius(), moved)
 	if n == Vector2.ZERO:
 		return
 	if _going_home:
@@ -206,12 +236,17 @@ func _meet_big_slime() -> void:
 		return  # Sitting tight.
 	var rel := vel - (info[1] as Vector2)
 	var into := rel.dot(n)
+	if -into >= MERGE_SPEED * ui and can_merge() and _guests.is_empty():
+		_become_guest(null)  # Splosh! Swallowed up.
+		_merge_t = randf_range(MERGE_TIME.x, MERGE_TIME.y)
+		happened.emit(&"merge_in", position, 1.0)
+		return
 	if _jelly != null:
 		_jelly.shift(moved[0] - position)
 		_from_jelly()
 		if into < 0.0:
 			_jelly.soft.add_velocity(_to_world(-n * into * 1.6))  # Boing.
-			_jelly.bump(position - n * RADIUS * ui, -into)
+			_jelly.bump(position - n * _radius(), -into)
 		return
 	position = moved[0]
 	if into < 0.0:
@@ -326,7 +361,7 @@ func squash(amount: float) -> void:
 
 ## Where its feet are (window y).
 func feet() -> float:
-	return position.y + RADIUS * ui
+	return position.y + _radius()
 
 
 func on_ground() -> bool:
@@ -369,7 +404,7 @@ func fling(v: Vector2) -> void:
 
 ## `x`, kept where it fits between the walls.
 func _inside(x: float) -> float:
-	var r := RADIUS * ui
+	var r := _radius()
 	return clampf(x, world.position.x + r, maxf(world.position.x + r, world.end.x - r))
 
 
@@ -384,7 +419,7 @@ func _box() -> Toybox:
 ## coming down onto (Toy.surface_at()), or the seat it's sitting on.
 func _ground_y() -> float:
 	if carrier.is_valid():
-		return (carrier.call() as Vector2).y + RADIUS * ui
+		return (carrier.call() as Vector2).y + _radius()
 	var box := _box()
 	if box == null:
 		return world.end.y
@@ -446,11 +481,11 @@ func _keep_playing(delta: float) -> void:
 	if _shake > 0.0:
 		_shake = maxf(0.0, _shake - delta)
 		if _shake < 0.4 and _shake + delta >= 0.4:
-			happened.emit(&"splash", position + Vector2(0.0, -RADIUS * ui * 0.3), 1.5)
+			happened.emit(&"splash", position + Vector2(0.0, -_radius() * 0.3), 1.5)
 	elif _drops >= 5 and _dry_t > 0.8 and on_ground():
 		_drops = 0
 		_shake = 0.8  # Shakes itself dry.
-		happened.emit(&"splash", position + Vector2(0.0, -RADIUS * ui * 0.3), 2.0)
+		happened.emit(&"splash", position + Vector2(0.0, -_radius() * 0.3), 2.0)
 	if _spin > 0.0:
 		_spin = minf(_spin + delta / SPIN_TIME, 1.0)
 		if _spin >= 1.0:
@@ -554,11 +589,189 @@ func release(mouse_vel: Vector2) -> void:
 	super(mouse_vel)
 
 
+# ---------------------------------------------------------------- Merging
+
+
+## Its size: its radius (window pixels), bigger while others are merged into it.
+func _radius() -> float:
+	return RADIUS * ui * _grow
+
+
+## Whether it's merged into another slime just now (hidden inside it).
+func merged_in() -> bool:
+	return _host != null or _in_big
+
+
+## Whether it's inside the big slime just now.
+func in_big_slime() -> bool:
+	return _in_big
+
+
+## Whether it's free to merge with a slime it bumps into.
+func can_merge() -> bool:
+	return not held and not gone and not is_queued_for_deletion() and not merged_in() and not _going_home \
+		and _hide_t <= 0.0 and not carrier.is_valid() and _merge_cd <= 0.0
+
+
+## Two slimelings bumping together hard merge (ToyPhysics): the one with
+## more in it already (or else the slower one) takes the other in.
+func meets(other: Toy, speed: float) -> bool:
+	var kid := other as Slimeling
+	if kid == null or speed < MERGE_SPEED * ui or not can_merge() or not kid.can_merge():
+		return false
+	if 2 + _guests.size() + kid._guests.size() > MERGE_MOST:
+		return false
+	var host := self
+	var guest := kid
+	if kid._guests.size() > _guests.size() or (kid._guests.size() == _guests.size() and kid.vel.length() < vel.length()):
+		host = kid
+		guest = self
+	host._take_in(guest)
+	return true
+
+
+## Takes `kid` (and any slimelings in it) in: one bigger, jiggly blob, moving
+## on with their momentum, cheering till it splits.
+func _take_in(kid: Slimeling) -> void:
+	var mine := 1.0 + _guests.size()
+	var theirs := 1.0 + kid._guests.size()
+	var v := (vel * mine + kid.vel * theirs) / (mine + theirs)
+	var at := (position + kid.position) * 0.5
+	for g in kid._guests:
+		g._host = self
+		_guests.append(g)
+	kid._guests.clear()
+	kid._become_guest(self)
+	_guests.append(kid)
+	_end_game()
+	_merge_t = randf_range(MERGE_TIME.x, MERGE_TIME.y)
+	home_in = maxf(home_in, kid.home_in)
+	if _jelly != null:
+		_jelly.soft.add_velocity(_to_world(v - vel))
+		_jelly.bump(at, 400.0 * ui)
+	vel = v
+	_grounded = false
+	squash(0.3)
+	cheer(_merge_t)
+	happened.emit(&"kid_merge", at, 1.0)
+
+
+## Merged into `host` (null: the big slime): hidden inside it.
+func _become_guest(host: Slimeling) -> void:
+	_end_game()
+	_host = host
+	_in_big = host == null
+	carrier = Callable()
+	vel = Vector2.ZERO
+	_spin = 0.0
+	rotation = 0.0
+	mouth_open = false
+	_grow = 1.0
+	visible = false
+
+
+## One frame merged into something: it rides along inside. Returns true if
+## it's still in there (or gone for good).
+func _tick_inside(delta: float) -> bool:
+	if _host != null:
+		if is_instance_valid(_host) and not _host.is_queued_for_deletion() and _host._guests.has(self):
+			position = _host.position
+			return true
+		_host = null  # Its host went away without it: out it pops.
+		_pop_out_at(Vector2(_inside(position.x), feet()), -1.0 if randf() < 0.5 else 1.0)
+		return false
+	if not _in_big:
+		return false
+	var box: Rect2 = slime_body()[0]
+	if box.has_area():
+		position = box.get_center()
+	if _going_home:
+		_in_big = false
+		happened.emit(&"merge", position, 1.0)  # Home for good.
+		queue_free()
+		return true
+	_merge_t -= delta
+	if _merge_t > 0.0 or not box.has_area():
+		return true
+	# Pops back out of its side, the roomier one mostly.
+	var c := box.get_center()
+	var side := -1.0 if c.x - world.position.x > world.end.x - c.x else 1.0
+	if randf() < 0.3:
+		side = -side
+	_in_big = false
+	var edge := Vector2(c.x + side * box.size.x * 0.5, box.end.y)
+	_pop_out_at(Vector2(_inside(edge.x + side * _radius() * 0.6), edge.y), side)
+	happened.emit(&"merge_out", edge + Vector2(0.0, -box.size.y * 0.4), side)
+	return false
+
+
+## A host's frame: splits up once its time's up (not while you hold it).
+func _tick_merged(delta: float) -> void:
+	if _guests.is_empty():
+		return
+	_merge_t -= delta
+	if _merge_t <= 0.0 or _going_home:
+		_split_up()
+
+
+## How hard it's straining to split (0-1), over its last STRAIN_TIME.
+func _strain() -> float:
+	return clampf(1.0 - _merge_t / STRAIN_TIME, 0.0, 1.0) if not _guests.is_empty() else 0.0
+
+
+## Pop! Its guests come back out, to either side, and it hops the other way
+## (or straight up, between two).
+func _split_up() -> void:
+	var kids: Array[Slimeling] = []
+	for g in _guests:
+		if is_instance_valid(g) and not g.is_queued_for_deletion():
+			kids.append(g)
+	_guests.clear()
+	var r := _radius()
+	var side := -1.0 if randf() < 0.5 else 1.0
+	for i in kids.size():
+		var s := side if i % 2 == 0 else -side
+		kids[i]._host = null
+		kids[i]._pop_out_at(Vector2(_inside(position.x + s * r * 0.5), feet()), s)
+	_merge_cd = MERGE_REST
+	_end_game()
+	var px := sqrt(ui)
+	launch(Vector2(0.0 if kids.size() > 1 else -side * randf_range(140.0, 220.0), -randf_range(360.0, 440.0)) * px)
+	cheer(0.8)
+	wait(randf_range(0.6, 1.0))
+	happened.emit(&"kid_split", position, 1.0)
+
+
+## Out again, feet at `at`, hopping off toward `side`: wheee!
+func _pop_out_at(at: Vector2, side: float) -> void:
+	_in_big = false
+	visible = true
+	_grow = 1.0
+	var to := Vector2(at.x, at.y - _radius())
+	if _jelly != null:
+		var s := _jelly.soft
+		_jelly.shift(to - Vector2(s.com.x, _jelly.feet.y - _radius()))
+		s.add_velocity(-s.com_vel)  # Still from before it went in.
+		s.com_vel = Vector3.ZERO
+		_from_jelly()
+	position = to
+	vel = Vector2.ZERO
+	_merge_cd = MERGE_REST
+	_game_cd = maxf(_game_cd, randf_range(1.0, 2.5))
+	launch(Vector2(side * randf_range(200.0, 300.0), -randf_range(420.0, 520.0)) * sqrt(ui))
+	flip(side)
+	cheer(1.0)
+	wait(randf_range(0.5, 0.9))
+	_after_move()
+
+
 # ---------------------------------------------------------------- Other toys
 
 
 func solids() -> Array[ToyPhysics.Solid]:
-	return [_solid(position, RADIUS * ui * 0.95, vel, 0.6, 0.3)]  # Squishy: hardly bounces.
+	if merged_in():
+		return []
+	return [_solid(position, _radius() * 0.95, vel, 0.6, 0.3)]  # Squishy: hardly bounces.
 
 
 func bumped(_s: ToyPhysics.Solid, dv: Vector2, push: Vector2, speed: float) -> void:
@@ -574,12 +787,21 @@ func bumped(_s: ToyPhysics.Solid, dv: Vector2, push: Vector2, speed: float) -> v
 	_jelly.shift(push)
 	if speed > 150.0 * ui:
 		var from := (push if push != Vector2.ZERO else dv).normalized()
-		_jelly.bump(position - from * RADIUS * ui, speed)  # The jelly dents in there.
+		_jelly.bump(position - from * _radius(), speed)  # The jelly dents in there.
 	_from_jelly()
 
 
 func catches_rain() -> bool:
-	return not held and _hide_t <= 0.0
+	return not held and _hide_t <= 0.0 and not merged_in()
+
+
+func hit(p: Vector2, slop: float) -> bool:
+	return not merged_in() and super(p, slop)
+
+
+func collect_regions(out: Array[PackedVector2Array]) -> void:
+	if not merged_in():
+		super(out)
 
 
 func shifted(offset: Vector2) -> void:
@@ -604,7 +826,7 @@ func _go_3d(on: bool) -> void:
 	b.world = world
 	b.soft.stiffness_hz = JELLY_HZ
 	b.setup()  # Works out where its middle is (`rc`), which the face is placed from.
-	b.place(position + Vector2(0.0, RADIUS * ui), _jelly_size())
+	b.place(position + Vector2(0.0, _radius()), _jelly_size())
 	b.soft.add_velocity(_to_world(vel))
 	b.landed.connect(_on_landed)
 	if held:
@@ -630,6 +852,10 @@ func _tick_3d(delta: float) -> void:
 		b.lean_goal = sin(_age * 42.0) * 0.3 * minf(_shake / 0.3, 1.0)  # Shaking off the rain.
 	if mouth_open:
 		b.squash_goal = 1.06 + sin(_age * 9.0) * 0.03  # Stretching up for the drops.
+	if not _guests.is_empty():
+		var strain := _strain()
+		b.squash_goal = 0.92 + sin(_age * 7.0) * 0.04 - strain * 0.08  # Jiggling, then straining to split.
+		b.lean_goal = sin(_age * 30.0) * 0.22 * strain
 	b.shape(delta, held, _face * LOOK_YAW)
 	b.step(delta, held)
 	_from_jelly()
@@ -639,6 +865,8 @@ func _tick_3d(delta: float) -> void:
 			b.shift(Vector2((seat.x - position.x) * minf(1.0, 15.0 * delta), 0.0))  # Stays on the seat.
 			_from_jelly()
 		_meet_big_slime()
+		if merged_in():
+			return
 		if _jelly != null and b.grounded and _ready_to_hop():
 			_hop_t -= delta
 			if _hop_t <= 0.0:
@@ -655,14 +883,14 @@ func _tick_3d(delta: float) -> void:
 ## one. It pops out small, overshoots and settles.
 func _jelly_size() -> float:
 	var pop := minf(_age * 5.0, 1.0)
-	return RADIUS * ui / SlimeBody.HALF_W * (0.3 + 0.7 * pop + sin(pop * PI) * 0.25)
+	return _radius() / SlimeBody.HALF_W * (0.3 + 0.7 * pop + sin(pop * PI) * 0.25)
 
 
 ## Keeps `position` (the middle of the flat one, RADIUS above its feet) and
 ## `vel` up to date with the jelly, for the hand and everyone else.
 func _from_jelly() -> void:
 	var s := _jelly.soft
-	position = Vector2(s.com.x, _jelly.feet.y - RADIUS * ui)
+	position = Vector2(s.com.x, _jelly.feet.y - _radius())
 	vel = Vector2(s.com_vel.x, -s.com_vel.y)
 
 
@@ -688,8 +916,11 @@ func _draw_face_skin() -> void:
 	if _jelly == null:
 		return
 	var k := _view.skin_scale
-	var mid := _view.skin_point(Vector2(0.0, EYE_HEIGHT * SlimeBody.HEIGHT - _jelly.rc))
-	_draw_face(_view.face_canvas, mid, SlimeBody.HALF_W * k, 1.0, 1.0)
+	var n := 1 + _guests.size()
+	var each := SlimeBody.HALF_W / _grow  # Each face its own size, however big the blob.
+	for i in n:
+		var mid := _view.skin_point(Vector2((i - (n - 1) * 0.5) * each * 0.95, EYE_HEIGHT * SlimeBody.HEIGHT - _jelly.rc))
+		_draw_face(_view.face_canvas, mid, each * k, 1.0, 1.0)
 
 
 # ---------------------------------------------------------------- Drawing
@@ -701,14 +932,19 @@ func _draw() -> void:
 	var a := alpha()
 	var col: Color = tint.call() if tint.is_valid() else Color(0.37, 0.84, 0.63)
 	var pop := minf(_age * 5.0, 1.0)
-	var r := RADIUS * ui * (0.3 + 0.7 * pop + sin(pop * PI) * 0.25)
+	var r := _radius() * (0.3 + 0.7 * pop + sin(pop * PI) * 0.25)
 	var sy := 1.0 - _sq
+	var strain := _strain()
+	if not _guests.is_empty():
+		sy *= 1.0 + sin(_age * 7.0) * 0.04 - strain * 0.1  # Jiggling, then straining to split.
 	var sx := 1.0 / sqrt(maxf(sy, 0.3))
 	if _hide_t > 0.0:
 		_draw_peek(col, r, a)
 		return
 	if _shake > 0.0:
 		draw_set_transform(Vector2(sin(_age * 42.0) * 2.5 * ui * minf(_shake / 0.3, 1.0), 0.0))
+	elif strain > 0.0:
+		draw_set_transform(Vector2.ZERO, sin(_age * 30.0) * 0.08 * strain)
 	# A gumdrop: a full, round dome on a flat bottom (its feet are r below
 	# its middle), like the big slime.
 	var h := 1.45 * r * sy
@@ -721,7 +957,10 @@ func _draw() -> void:
 	draw_colored_polygon(pts, Color(col, a))
 	var top := r - h  # Top of its head.
 	draw_colored_polygon(Shapes.ellipse(Vector2(-r * 0.4 * sx, top + r * 0.38 * sy), r * 0.26 * sx, r * 0.15 * sy, -0.5, 10), Color(1, 1, 1, 0.65 * a))
-	_draw_face(self, Vector2(_face * r * 0.12, r - h * 0.42), r, sx, a)
+	var n := 1 + _guests.size()
+	var each := r / _grow  # Each face its own size, however big the blob.
+	for i in n:
+		_draw_face(self, Vector2(_face * each * 0.12 + (i - (n - 1) * 0.5) * each * 0.95 * sx, r - h * 0.42), each, sx, a)
 	draw_set_transform(Vector2.ZERO)
 
 
