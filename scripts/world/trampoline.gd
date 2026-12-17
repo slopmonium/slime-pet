@@ -129,6 +129,15 @@ func stepped_on(at: Vector2, impact: float) -> void:
 	happened.emit(&"boing", at, impact)
 
 
+## A slimeling (slimeling.gd) landed on the mat at `impact` pixels/second:
+## it springs under it. Not a "boing": that's the slime's own bounce.
+func spring_under(impact: float) -> void:
+	if held or not _rest or gone:
+		return
+	_spring(clampf(impact / 1400.0, 0.2, 0.7))
+	touched()
+
+
 func _spring(amount: float) -> void:
 	_dip_v += amount * 14.0
 

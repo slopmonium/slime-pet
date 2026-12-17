@@ -166,8 +166,8 @@ func _tidy(keep: int) -> void:
 	var sets: Array[int] = []
 	var held: Array[int] = []
 	for t: Toy in get_children():
-		if t.gone or t.is_queued_for_deletion():
-			continue
+		if t.gone or t.is_queued_for_deletion() or t.kind == "slimeling":
+			continue  # (Slimelings don't count: they're family, not toys.)
 		if t.set_id not in sets:
 			sets.append(t.set_id)
 		if t.held:

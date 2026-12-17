@@ -3,13 +3,15 @@ extends SlimeActivity
 ## Splits off a few tiny slimes (slimeling.gd): it strains and wobbles, then
 ## pop, pop, pop! out they hop, and it's a little smaller until they come
 ## back. It watches them play for a while, like a proud parent. They hop home
-## and merge back in by themselves later.
+## and merge back in by themselves a couple of minutes later. One waiting on
+## a seesaw's low end gets a hand: it leaps onto the high end and flings it.
 
 var _count := 0  # How many it splits off.
 var _out := 0  # How many it has split off so far.
 var _set := 0
 var _watch := 0.0  # Seconds it watches them afterwards.
 var _next := 0.0
+var _helps := 0  # Leaps onto a seesaw for them so far.
 
 
 func _init(slime: Slime) -> void:
@@ -33,6 +35,7 @@ func _begin() -> void:
 	_set = _toy_set("slimeling")
 	_watch = randf_range(4.0, 7.0)
 	_next = 0.0
+	_helps = 0
 
 
 func update(_delta: float) -> bool:
@@ -60,12 +63,45 @@ func update(_delta: float) -> bool:
 	_look_at(near.position)
 	brain.face_hint = "happy"
 	body.squash_goal = 1.0 + sin(t * 6.0) * 0.04
+	var saw := _waiting_seesaw()
+	if saw != null and _helps < 3:
+		if body.grounded and t >= _next:
+			_help_on(saw)
+		return false
 	if body.grounded and t >= _next and randf() < 0.5:
 		_jump(Vector2(0.0, -randf_range(300.0, 380.0) * sqrt(px)))
 		_next = t + randf_range(0.8, 1.6)
 	elif t >= _next:
 		_next = t + 0.5
 	return t > split_t + _count * 0.16 + _watch and body.grounded
+
+
+## A seesaw with a slimeling sitting on its low end, waiting to be flung.
+func _waiting_seesaw() -> Seesaw:
+	for t in s.toys.all("seesaw"):
+		var saw := t as Seesaw
+		if is_instance_valid(saw.rider) and not saw.held and not saw.gone:
+			return saw
+	return null
+
+
+## Hops over to the seesaw's high end and leaps onto it from just past it.
+func _help_on(saw: Seesaw) -> void:
+	var body := s.body
+	var px := body.px
+	var top := saw.end_at(-saw.down)
+	var spot := top.x - saw.down * 45.0 * s.toys.ui
+	if absf(body.feet.x - spot) > 30.0 * s.toys.ui:
+		_hop_toward(spot)
+		_next = t + 0.5
+		return
+	var vy := sqrt(2.0 * SlimeBrain.GRAVITY * ((Seesaw.STAND * 2.0 + 30.0) * s.toys.ui + body.rect.size.y * 0.8))
+	var flight := 2.0 * vy / SlimeBrain.GRAVITY * 0.92
+	_jump(Vector2(clampf((top.x - body.feet.x) / flight, -900.0, 900.0), -vy))
+	body.soft.squeeze(-3.0)
+	_helps += 1
+	_next = t + flight + 0.6
+	_watch = maxf(_watch, t + 2.0)  # Stays to see it fly.
 
 
 ## Pop! A slimeling hops out of its side.
@@ -79,7 +115,7 @@ func _split() -> void:
 	kid.tint = s.body_color
 	kid.position = body.body_point(side * 0.75, 0.55)
 	kid.vel = Vector2(side * randf_range(160.0, 320.0), -randf_range(380.0, 560.0)) * sqrt(px)
-	kid.home_in = randf_range(18.0, 30.0)
+	kid.home_in = randf_range(120.0, 180.0)
 	s.toys.add(kid, _set)
 	body.soft.squeeze(-2.5)
 	body.soft.wobble(side * 4.0)

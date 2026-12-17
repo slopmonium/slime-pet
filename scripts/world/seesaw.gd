@@ -7,8 +7,9 @@ extends Toy
 ## flips up and the ball flies (Toy.happened "launch"). It flies up and out
 ## past the low end's side, faster the harder the landing, so the side you
 ## load it on is the side it flies to. A ball that comes to rest on the low
-## end (one you threw, say) gets loaded by itself. Drag the seesaw to move
-## it; it drops back to the floor.
+## end (one you threw, say) gets loaded by itself. A slimeling can sit on
+## the low end too (`rider`), and goes flying the same way. Drag the seesaw
+## to move it; it drops back to the floor.
 
 const LENGTH := 170.0  # The plank, end to end (pixels at ui 1).
 const STAND := 24.0  # How high the pivot is above the floor (pixels at ui 1).
@@ -28,6 +29,9 @@ const MAX_LAUNCH := 1500.0  # Fastest a ball flies off (pixels/second at ui 1).
 var down := -1.0
 ## The ball riding on the low end, if any.
 var load: Ball
+## A slimeling sitting on the low end (slimeling.gd), or null. A slam
+## catapults it too.
+var rider: Slimeling
 ## Where the next launch should come down (x, window pixels), set by whoever
 ## loaded it to aim; NAN: out past the low end at a fixed share of the launch.
 var aim_x := NAN
@@ -111,8 +115,13 @@ func slam(speed: float) -> void:
 		load.kick(Vector2(vx, -v))
 		load.spin = launched_from * 8.0
 		happened.emit(&"launch", at, v / sqrt(ui))
-	else:
+	elif not is_instance_valid(rider):
 		happened.emit(&"thunk", at, speed)
+	if is_instance_valid(rider) and not rider.held:
+		var v := clampf(speed * 1.8, 750.0, MAX_LAUNCH) * sqrt(ui)
+		rider.fling(Vector2(launched_from * v * 0.45, -v))
+		happened.emit(&"launch", at, v / sqrt(ui))
+	rider = null
 	load = null
 	aim_x = NAN
 
@@ -165,7 +174,7 @@ func _watch_slime() -> void:
 
 ## A free ball resting on (or rolling slowly onto) the low end gets loaded.
 func _catch_balls() -> void:
-	if is_instance_valid(load):
+	if is_instance_valid(load) or is_instance_valid(rider):
 		return
 	var seat := end_at(down)
 	var box := get_parent() as Toybox
