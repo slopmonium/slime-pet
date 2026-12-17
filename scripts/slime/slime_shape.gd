@@ -85,6 +85,70 @@ static func cube_basis() -> Basis:
 	return Basis(Vector3.RIGHT, CUBE_TIP) * Basis(Vector3.UP, CUBE_YAW)
 
 
+## Where point `p` of the rest shape (relative to its centre of mass, its
+## feet `rc` below) goes when the body is `count` gumdrops melted together
+## side by side, `spread` lobe widths apart (1: just touching), as a
+## slimeling merged with others is: stretched out sideways, then raised or
+## lowered so the top follows the lobes (melted()) instead of one stretched
+## dome, and thinned front to back where it dips between them. Before it's
+## re-centred (lobe_offset()). Mirrored in shaders/slime_deform.gdshaderinc.
+static func to_lobes(p: Vector3, count: int, spread: float, rc: float) -> Vector3:
+	var wide := 1.0 + (count - 1) * spread
+	var xs := PackedFloat32Array()
+	var hs := PackedFloat32Array()
+	for i in count:
+		xs.append((i - (count - 1) * 0.5) * 2.0 * spread * HALF_W)
+		hs.append(HEIGHT)
+	var x := p.x * wide
+	var e := 0.12 * HEIGHT  # Keeps the ratio steady near the edges, where both are 0.
+	var k := (melted(x, xs, hs, HALF_W) + e) / (melted(p.x, PackedFloat32Array([0.0]), PackedFloat32Array([HEIGHT]), HALF_W) + e)
+	return Vector3(x, (p.y + rc) * k - rc, p.z * sqrt(k))
+
+
+## What to add to to_lobes() so `rest` turned into the lobes is centred on
+## its centre of mass, like `rest`.
+static func lobe_offset(rest: PackedVector3Array, count: int, spread: float, rc: float) -> Vector3:
+	var c := Vector3.ZERO
+	for p in rest:
+		c += to_lobes(p, count, spread, rc)
+	return -c / maxf(rest.size(), 1.0)
+
+
+## `rest` turned into the lobes (to_lobes()), centred: the soft body's
+## other shape for a merged slimeling (SoftBody.set_morph_shape()).
+static func lobe_points(rest: PackedVector3Array, count: int, spread: float, rc: float) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var c := Vector3.ZERO
+	for p in rest:
+		var q := to_lobes(p, count, spread, rc)
+		out.append(q)
+		c += q
+	c /= maxf(out.size(), 1.0)
+	for i in out.size():
+		out[i] -= c
+	return out
+
+
+## How tall gumdrops (lobes) melted together side by side are at `x`: one
+## at each of `xs`, `hs` tall and `rx` wide either side (the profile of the
+## flat slimeling's dome), blended where they meet like blobs of jelly
+## running together. Mirrored in shaders/slime_deform.gdshaderinc.
+static func melted(x: float, xs: PackedFloat32Array, hs: PackedFloat32Array, rx: float) -> float:
+	var top := 0.0
+	for i in xs.size():
+		var u := absf(x - xs[i]) / rx
+		var f := hs[i] * pow(1.0 - pow(u, 2.5), 0.6) if u < 1.0 else 0.0
+		if top > 0.0 and f > 0.0:
+			# A smooth union of the two (a polynomial smooth max), fading in
+			# so it doesn't swell where one of them is just starting.
+			var kk := 0.3 * hs[i] * smoothstep(0.0, 0.15 * hs[i], minf(top, f))
+			var hh := maxf(kk - absf(top - f), 0.0) / maxf(kk, 0.001)
+			top = maxf(top, f) + hh * hh * kk * 0.25
+		else:
+			top = maxf(top, f)
+	return top
+
+
 ## Where point `p` (relative to the rest shape's centre of mass) lands on the
 ## cube, before the whole cube is re-centred (cube_offset()). Mirrored in
 ## shaders/slime_deform.gdshaderinc.

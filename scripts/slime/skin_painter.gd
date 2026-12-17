@@ -41,6 +41,19 @@ func draw_belly(ci: CanvasItem, k: float) -> void:
 		if size > 0.3:
 			tint.a = 0.75 * (1.0 - clampf((t - 3.0), 0.0, 1.0))
 			Food.draw_food(ci, b.kind, _s.view.skin_point(p), size * k, b.rot + t * 0.6, tint)
+	# Slimelings merged into it, drifting from the side they came in by
+	# toward the side they'll pop out of.
+	if _s.toys != null:
+		for kid: Slimeling in _s.toys.all("slimeling"):
+			if not kid.in_big_slime():
+				continue
+			var r := Slimeling.RADIUS * kid.ui / maxf(_s.body.px, 0.01) * 0.85
+			var t := kid.inside_for()
+			var x := kid.came_from() * 0.75 * HALF_W
+			x = lerpf(x, 0.0, ease(clampf(t / 0.5, 0.0, 1.0), 0.4))
+			x = lerpf(x, kid.leaves_by() * 0.45 * HALF_W, ease(clampf(1.0 - kid.inside_left() / 1.2, 0.0, 1.0), 2.0))
+			var p := center + Vector2(x + sin(t * 2.3) * 2.0, r * 0.15 + sin(t * 3.1) * 2.0)
+			kid.draw_small(ci, _s.view.skin_point(p), r * k, col)
 	var bubble_col := col.lightened(0.6)
 	for bb in _s.belly.bubbles:
 		var p := _s.view.skin_point(Vector2(bb.x * 0.8 * HALF_W, bb.y * HEIGHT - _s.body.rc))

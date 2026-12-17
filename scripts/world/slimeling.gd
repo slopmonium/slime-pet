@@ -17,10 +17,12 @@ extends Toy
 ## itself dry once it stops.
 ##
 ## Bump into another slime hard enough and the two squish together for a
-## while (merging): two (or three) slimelings become one bigger blob wearing
-## all their faces, which wobbles, strains and pops apart again. One that
-## slams into the big slime gets swallowed up instead, and the big slime puffs
-## up with it until it pops back out of its side. Toy.meets() tells it of the
+## while (merging): two (or three) slimelings melt into one blob, a gumdrop
+## lobe for each with its own face, cheering, then looking at each other;
+## then they strain (> <), pull apart into a neck and pop off. One that slams
+## into the big slime gets swallowed up instead: you can see it in there
+## (SlimeSkinPainter.draw_belly()), drifting across to the side it'll pop
+## back out of. Toy.meets() tells it of the
 ## slimelings it bumps into; _meet_big_slime() of the big slime.
 ##
 ## With 3D extras on (the setting, `Toy.in_3d`) it's a little jelly in 3D with a
@@ -62,6 +64,14 @@ const MERGE_TIME := Vector2(2.5, 4.0)
 const STRAIN_TIME := 0.6
 ## Seconds after splitting before it can merge again.
 const MERGE_REST := 2.5
+## Merged, how far apart the lobes settle (in lobe widths: 1 just touching),
+## and how fast they squish together (seconds).
+const FUSED := 0.6
+const FUSE_TIME := 0.35
+## How much bigger each lobe gets per extra slimeling in the blob.
+const GROW_PER := 0.08
+## Seconds of cheering on merging, before they look at each other.
+const CHEER_TIME := 0.9
 
 ## Returns its color (the big slime's). Set by the slimelings activity.
 var tint := Callable()
@@ -104,7 +114,12 @@ var _in_big := false  # Merged into the big slime.
 var _guests: Array[Slimeling] = []  # Slimelings merged into it.
 var _merge_t := 0.0  # Seconds until it splits apart (a host, or in the big slime).
 var _merge_cd := 0.0  # Seconds before it can merge again.
-var _grow := 1.0  # Its size: eases toward sqrt(how many slimelings it is).
+var _grow := 1.0  # Each lobe's size: eases toward 1 + GROW_PER per guest.
+var _lineup: Array[Slimeling] = []  # Merged: every slimeling in it (itself too), left to right.
+var _fused_t := 0.0  # Seconds since the last one merged in.
+var _inside_t := 0.0  # Seconds inside the big slime.
+var _came_from := 0.0  # Inside the big slime: the side it came in by (-1 left)...
+var _exit_side := 1.0  # ...and the one it'll pop out of.
 
 
 func _init() -> void:
@@ -126,7 +141,7 @@ func is_busy() -> bool:
 
 
 func reach() -> float:
-	return _radius()
+	return _half_w()
 
 
 func tick(delta: float) -> void:
@@ -143,7 +158,7 @@ func tick(delta: float) -> void:
 	if in_3d != (_jelly != null):
 		_go_3d(in_3d)
 	_merge_cd = maxf(0.0, _merge_cd - delta)
-	_grow = lerpf(_grow, sqrt(1.0 + _guests.size()), 1.0 - exp(-8.0 * delta))
+	_grow = lerpf(_grow, 1.0 + GROW_PER * _guests.size(), 1.0 - exp(-8.0 * delta))
 	if not held:
 		home_in -= delta
 		if home_in <= 0.0 and _guests.is_empty():
@@ -189,11 +204,12 @@ func tick(delta: float) -> void:
 				vel = Vector2.ZERO
 				_grounded = true
 			_spin = 0.0
-	if position.x - r < world.position.x:
-		position.x = world.position.x + r
+	var hw := _half_w()
+	if position.x - hw < world.position.x:
+		position.x = world.position.x + hw
 		vel.x = absf(vel.x) * BOUNCE
-	elif position.x + r > world.end.x:
-		position.x = world.end.x - r
+	elif position.x + hw > world.end.x:
+		position.x = world.end.x - hw
 		vel.x = -absf(vel.x) * BOUNCE
 	if position.y - r < world.position.y:
 		position.y = world.position.y + r
@@ -237,8 +253,7 @@ func _meet_big_slime() -> void:
 	var rel := vel - (info[1] as Vector2)
 	var into := rel.dot(n)
 	if -into >= MERGE_SPEED * ui and can_merge() and _guests.is_empty():
-		_become_guest(null)  # Splosh! Swallowed up.
-		_merge_t = randf_range(MERGE_TIME.x, MERGE_TIME.y)
+		_swallowed(box)  # Splosh! Swallowed up.
 		happened.emit(&"merge_in", position, 1.0)
 		return
 	if _jelly != null:
@@ -404,7 +419,7 @@ func fling(v: Vector2) -> void:
 
 ## `x`, kept where it fits between the walls.
 func _inside(x: float) -> float:
-	var r := _radius()
+	var r := _half_w()
 	return clampf(x, world.position.x + r, maxf(world.position.x + r, world.end.x - r))
 
 
@@ -592,9 +607,54 @@ func release(mouse_vel: Vector2) -> void:
 # ---------------------------------------------------------------- Merging
 
 
-## Its size: its radius (window pixels), bigger while others are merged into it.
+## Its size: the radius (window pixels) of it, or of each of its lobes while
+## others are merged into it (a little bigger then).
 func _radius() -> float:
 	return RADIUS * ui * _grow
+
+
+## How far it reaches to either side of `position` (window pixels): its
+## radius, or, merged, out to the edges of its end lobes.
+func _half_w() -> float:
+	if _lineup.size() < 2:
+		return _radius()
+	return _radius() * (1.0 + (_lineup.size() - 1) * _spread())
+
+
+## How far apart its lobes are, merged, in lobe widths: 1 just touching (as
+## they meet, and as they pull apart to split), FUSED squished together.
+func _spread() -> float:
+	var fused := lerpf(1.0, FUSED, smoothstep(0.0, FUSE_TIME, _fused_t))
+	return lerpf(fused, 1.0, smoothstep(0.0, 1.0, _strain()))
+
+
+## Where the middle of each of its lobes is, left to right (x from
+## `position`, window pixels): just [0] when it's on its own.
+func _lobe_x() -> PackedFloat32Array:
+	var n := maxi(_lineup.size(), 1)
+	var gap := 2.0 * _spread() * _radius()
+	var out := PackedFloat32Array()
+	for i in n:
+		out.append((i - (n - 1) * 0.5) * gap)
+	return out
+
+
+## Which way the face on lobe `i` of `n` looks: at its neighbors, once the
+## cheering's over (0: straight ahead).
+func _lobe_look(i: int, n: int) -> float:
+	if n < 2 or _fused_t < CHEER_TIME:
+		return 0.0
+	if i == 0:
+		return 1.0
+	if i == n - 1:
+		return -1.0
+	return signf(sin(_age * 1.3 + 0.5))  # The middle one looks from one to the other.
+
+
+## Which cheeks lobe `i` of `n` shows (left, right): not the ones squished
+## against its neighbors.
+static func _cheeks(i: int, n: int) -> Vector2:
+	return Vector2(0.0 if i > 0 else 1.0, 0.0 if i < n - 1 else 1.0)
 
 
 ## Whether it's merged into another slime just now (hidden inside it).
@@ -605,6 +665,24 @@ func merged_in() -> bool:
 ## Whether it's inside the big slime just now.
 func in_big_slime() -> bool:
 	return _in_big
+
+
+## Inside the big slime: seconds it has been in there, seconds until it pops
+## out, and the sides it came in from and will pop out of (-1 left).
+func inside_for() -> float:
+	return _inside_t
+
+
+func inside_left() -> float:
+	return _merge_t
+
+
+func came_from() -> float:
+	return _came_from
+
+
+func leaves_by() -> float:
+	return _exit_side
 
 
 ## Whether it's free to merge with a slime it bumps into.
@@ -630,13 +708,20 @@ func meets(other: Toy, speed: float) -> bool:
 	return true
 
 
-## Takes `kid` (and any slimelings in it) in: one bigger, jiggly blob, moving
-## on with their momentum, cheering till it splits.
+## Takes `kid` (and any slimelings in it) in: one blob, a lobe for each of
+## them side by side the way they met, moving on with their momentum. The
+## lobes squish together (_spread()), and it cheers.
 func _take_in(kid: Slimeling) -> void:
-	var mine := 1.0 + _guests.size()
-	var theirs := 1.0 + kid._guests.size()
-	var v := (vel * mine + kid.vel * theirs) / (mine + theirs)
+	var mine: Array[Slimeling] = []
+	mine.assign(_lineup if not _lineup.is_empty() else [self])
+	var theirs: Array[Slimeling] = []
+	theirs.assign(kid._lineup if not kid._lineup.is_empty() else [kid])
+	var nm := float(mine.size())
+	var nt := float(theirs.size())
+	var v := (vel * nm + kid.vel * nt) / (nm + nt)
 	var at := (position + kid.position) * 0.5
+	var mid_x := (position.x * nm + kid.position.x * nt) / (nm + nt)
+	_lineup.assign(theirs + mine if kid.position.x < position.x else mine + theirs)
 	for g in kid._guests:
 		g._host = self
 		_guests.append(g)
@@ -645,14 +730,26 @@ func _take_in(kid: Slimeling) -> void:
 	_guests.append(kid)
 	_end_game()
 	_merge_t = randf_range(MERGE_TIME.x, MERGE_TIME.y)
+	_fused_t = 0.0
 	home_in = maxf(home_in, kid.home_in)
+	# Its middle goes between where they were, so each lobe starts about
+	# where its slimeling was.
+	var dx := _inside(mid_x) - position.x
 	if _jelly != null:
+		_jelly.shift(Vector2(dx, 0.0))
+		_jelly.cube = 1.0
+		_jelly.soft.morph = 1.0
+		_lobe_up()
+		_jelly.soft.snap_to_shape()
 		_jelly.soft.add_velocity(_to_world(v - vel))
-		_jelly.bump(at, 400.0 * ui)
+		_from_jelly()
+	else:
+		position.x += dx
 	vel = v
 	_grounded = false
-	squash(0.3)
-	cheer(_merge_t)
+	squash(0.25)
+	for m in _lineup:
+		m.cheer(CHEER_TIME)
 	happened.emit(&"kid_merge", at, 1.0)
 
 
@@ -661,6 +758,8 @@ func _become_guest(host: Slimeling) -> void:
 	_end_game()
 	_host = host
 	_in_big = host == null
+	_lineup.clear()
+	_inside_t = 0.0
 	carrier = Callable()
 	vel = Vector2.ZERO
 	_spin = 0.0
@@ -682,6 +781,7 @@ func _tick_inside(delta: float) -> bool:
 		return false
 	if not _in_big:
 		return false
+	_inside_t += delta
 	var box: Rect2 = slime_body()[0]
 	if box.has_area():
 		position = box.get_center()
@@ -693,22 +793,33 @@ func _tick_inside(delta: float) -> bool:
 	_merge_t -= delta
 	if _merge_t > 0.0 or not box.has_area():
 		return true
-	# Pops back out of its side, the roomier one mostly.
-	var c := box.get_center()
-	var side := -1.0 if c.x - world.position.x > world.end.x - c.x else 1.0
-	if randf() < 0.3:
-		side = -side
+	# Pops back out of the side it has drifted to.
 	_in_big = false
-	var edge := Vector2(c.x + side * box.size.x * 0.5, box.end.y)
-	_pop_out_at(Vector2(_inside(edge.x + side * _radius() * 0.6), edge.y), side)
-	happened.emit(&"merge_out", edge + Vector2(0.0, -box.size.y * 0.4), side)
+	var c := box.get_center()
+	var edge := Vector2(c.x + _exit_side * box.size.x * 0.5, box.end.y)
+	_pop_out_at(Vector2(_inside(edge.x + _exit_side * _radius() * 0.6), edge.y), _exit_side)
+	happened.emit(&"merge_out", edge + Vector2(0.0, -box.size.y * 0.4), _exit_side)
 	return false
+
+
+## Into the big slime (which it hit at `box`): it'll pop out of the roomier
+## side mostly.
+func _swallowed(box: Rect2) -> void:
+	var c := box.get_center()
+	_came_from = -1.0 if position.x < c.x else 1.0
+	_exit_side = -1.0 if c.x - world.position.x > world.end.x - c.x else 1.0
+	if randf() < 0.3:
+		_exit_side = -_exit_side
+	_become_guest(null)
+	_merge_t = randf_range(MERGE_TIME.x, MERGE_TIME.y)
+	cheer(1.2)
 
 
 ## A host's frame: splits up once its time's up (not while you hold it).
 func _tick_merged(delta: float) -> void:
 	if _guests.is_empty():
 		return
+	_fused_t += delta
 	_merge_t -= delta
 	if _merge_t <= 0.0 or _going_home:
 		_split_up()
@@ -719,50 +830,81 @@ func _strain() -> float:
 	return clampf(1.0 - _merge_t / STRAIN_TIME, 0.0, 1.0) if not _guests.is_empty() else 0.0
 
 
-## Pop! Its guests come back out, to either side, and it hops the other way
-## (or straight up, between two).
+## Pop! Each slimeling comes back out of its own lobe, the end ones hopping
+## off outward (the middle one of three straight up).
 func _split_up() -> void:
-	var kids: Array[Slimeling] = []
-	for g in _guests:
-		if is_instance_valid(g) and not g.is_queued_for_deletion():
-			kids.append(g)
+	var xs := _lobe_x()
+	var line: Array[Slimeling] = _lineup.duplicate()
+	var base := Vector2(position.x, feet())
 	_guests.clear()
-	var r := _radius()
-	var side := -1.0 if randf() < 0.5 else 1.0
-	for i in kids.size():
-		var s := side if i % 2 == 0 else -side
-		kids[i]._host = null
-		kids[i]._pop_out_at(Vector2(_inside(position.x + s * r * 0.5), feet()), s)
+	_lineup.clear()
+	var mid := (line.size() - 1) * 0.5
+	var my_side := 0.0
+	var my_x := 0.0
+	for i in line.size():
+		var m := line[i]
+		var side := signf(i - mid)
+		if m == self:
+			my_side = side
+			my_x = xs[i]
+			continue
+		if not is_instance_valid(m) or m.is_queued_for_deletion():
+			continue
+		m._host = null
+		m._pop_out_at(Vector2(m._inside(base.x + xs[i]), base.y), side)
 	_merge_cd = MERGE_REST
 	_end_game()
-	var px := sqrt(ui)
-	launch(Vector2(0.0 if kids.size() > 1 else -side * randf_range(140.0, 220.0), -randf_range(360.0, 440.0)) * px)
+	_grow = 1.0
+	if _jelly != null:
+		_jelly.cube = 0.0
+		_jelly.place(Vector2(base.x + my_x, base.y), _jelly_size())  # Back in its own shape.
+		_view.set_lobes(1, 1.0, _jelly.rc)
+		_from_jelly()
+	else:
+		position.x = base.x + my_x
+		position.y = base.y - _radius()
+	position.x = _inside(position.x)
+	launch(Vector2(my_side * randf_range(140.0, 220.0), -randf_range(360.0, 440.0)) * sqrt(ui))
 	cheer(0.8)
 	wait(randf_range(0.6, 1.0))
-	happened.emit(&"kid_split", position, 1.0)
+	happened.emit(&"kid_split", base + Vector2(0.0, -_radius()), 1.0)
 
 
-## Out again, feet at `at`, hopping off toward `side`: wheee!
+## Out again, feet at `at`, hopping off toward `side` (0: straight up): wheee!
 func _pop_out_at(at: Vector2, side: float) -> void:
 	_in_big = false
 	visible = true
 	_grow = 1.0
-	var to := Vector2(at.x, at.y - _radius())
+	_lineup.clear()
 	if _jelly != null:
-		var s := _jelly.soft
-		_jelly.shift(to - Vector2(s.com.x, _jelly.feet.y - _radius()))
-		s.add_velocity(-s.com_vel)  # Still from before it went in.
-		s.com_vel = Vector3.ZERO
+		_jelly.cube = 0.0
+		_jelly.place(at, _jelly_size())  # Fresh, in its own shape.
 		_from_jelly()
-	position = to
+	else:
+		position = Vector2(at.x, at.y - _radius())
+	if _view != null:
+		_view.set_lobes(1, 1.0, 0.0)
 	vel = Vector2.ZERO
 	_merge_cd = MERGE_REST
 	_game_cd = maxf(_game_cd, randf_range(1.0, 2.5))
 	launch(Vector2(side * randf_range(200.0, 300.0), -randf_range(420.0, 520.0)) * sqrt(ui))
-	flip(side)
+	if side != 0.0:
+		flip(side)
 	cheer(1.0)
 	wait(randf_range(0.5, 0.9))
 	_after_move()
+
+
+## 3D, merged: the jelly becomes its lobes (SlimeShape.to_lobes()) at their
+## spread now, drawn (SlimeView.set_lobes()) and held (its morph) that way.
+func _lobe_up() -> void:
+	var n := _lineup.size()
+	var s := _spread()
+	_jelly.cube = 1.0
+	_jelly.cube_goal = 1.0
+	_jelly.soft.morph = 1.0
+	_jelly.soft.set_morph_shape(SlimeShape.lobe_points(_jelly.soft.rest, n, s, _jelly.rc))
+	_view.set_lobes(n, s, _jelly.rc)
 
 
 # ---------------------------------------------------------------- Other toys
@@ -771,7 +913,10 @@ func _pop_out_at(at: Vector2, side: float) -> void:
 func solids() -> Array[ToyPhysics.Solid]:
 	if merged_in():
 		return []
-	return [_solid(position, _radius() * 0.95, vel, 0.6, 0.3)]  # Squishy: hardly bounces.
+	var out: Array[ToyPhysics.Solid] = []
+	for x in _lobe_x():
+		out.append(_solid(position + Vector2(x, 0.0), _radius() * 0.95, vel, 0.6, 0.3))  # Squishy: hardly bounces.
+	return out
 
 
 func bumped(_s: ToyPhysics.Solid, dv: Vector2, push: Vector2, speed: float) -> void:
@@ -852,11 +997,16 @@ func _tick_3d(delta: float) -> void:
 		b.lean_goal = sin(_age * 42.0) * 0.3 * minf(_shake / 0.3, 1.0)  # Shaking off the rain.
 	if mouth_open:
 		b.squash_goal = 1.06 + sin(_age * 9.0) * 0.03  # Stretching up for the drops.
-	if not _guests.is_empty():
+	var yaw := _face * LOOK_YAW
+	if not _lineup.is_empty():
+		# One blob with a lobe for each of them (_lobe_up()): jiggling,
+		# then straining to split.
 		var strain := _strain()
-		b.squash_goal = 0.92 + sin(_age * 7.0) * 0.04 - strain * 0.08  # Jiggling, then straining to split.
-		b.lean_goal = sin(_age * 30.0) * 0.22 * strain
-	b.shape(delta, held, _face * LOOK_YAW)
+		b.squash_goal = 0.97 + sin(_age * 7.0) * 0.03 - strain * 0.06
+		b.lean_goal = sin(_age * 30.0) * 0.12 * strain
+		_lobe_up()
+		yaw = 0.0  # Facing you, side by side.
+	b.shape(delta, held, yaw)
 	b.step(delta, held)
 	_from_jelly()
 	if not held:
@@ -911,16 +1061,42 @@ static func _to_world(v: Vector2) -> Vector3:
 
 
 ## Paints its face onto the 3D body's face skin (slime_view.gd), in skin
-## pixels: the same face as the flat one.
+## pixels: the same face as the flat one. Merged, a face on each lobe, each
+## the size of its own (the skin is stretched sideways with the blob, so each
+## face is drawn squeezed to come out round).
 func _draw_face_skin() -> void:
 	if _jelly == null:
 		return
+	var ci := _view.face_canvas
 	var k := _view.skin_scale
-	var n := 1 + _guests.size()
-	var each := SlimeBody.HALF_W / _grow  # Each face its own size, however big the blob.
+	var eye_y := EYE_HEIGHT * SlimeBody.HEIGHT - _jelly.rc
+	if _lineup.is_empty():
+		_draw_face(ci, _view.skin_point(Vector2(0.0, eye_y)), SlimeBody.HALF_W * k, 1.0, 1.0)
+		return
+	var n := _lineup.size()
+	var sp := _spread()
+	var wide := 1.0 + (n - 1) * sp
+	var effort := _strain() > 0.0
 	for i in n:
-		var mid := _view.skin_point(Vector2((i - (n - 1) * 0.5) * each * 0.95, EYE_HEIGHT * SlimeBody.HEIGHT - _jelly.rc))
-		_draw_face(_view.face_canvas, mid, each * k, 1.0, 1.0)
+		var lx := (i - (n - 1) * 0.5) * 2.0 * sp * SlimeBody.HALF_W
+		var mid := _view.skin_point(Vector2(lx / wide, eye_y))
+		ci.draw_set_transform(Vector2(mid.x * (1.0 - 1.0 / wide), 0.0), 0.0, Vector2(1.0 / wide, 1.0))
+		_draw_face(ci, mid, SlimeBody.HALF_W * k * 0.92, 1.0, 1.0, false, _lobe_look(i, n), effort, _lineup[i], _cheeks(i, n))
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+## Draws it small at `at` on `ci` (`r` its radius in `ci`'s pixels), seen
+## through the jelly of the big slime it's inside, looking where it's going.
+func draw_small(ci: CanvasItem, at: Vector2, r: float, col: Color) -> void:
+	ci.draw_set_transform(at)
+	var h := 1.45 * r
+	var pts := _dome(r, 1.0, h)
+	ci.draw_colored_polygon(pts, Color(col.lightened(0.25), 0.9))
+	ci.draw_polyline(pts + PackedVector2Array([pts[0]]), Color(col.darkened(0.5), 0.9), maxf(1.0, r * 0.09), true)
+	ci.draw_colored_polygon(Shapes.ellipse(Vector2(-r * 0.4, r - h + r * 0.38), r * 0.26, r * 0.15, -0.5, 10), Color(1, 1, 1, 0.6))
+	var look := _exit_side if _merge_t < 1.2 else (_came_from * -1.0 if _inside_t < 0.6 else 0.0)
+	_draw_face(ci, Vector2(look * r * 0.12, r - h * 0.42), r, 1.0, 1.0, false, look)
+	ci.draw_set_transform(Vector2.ZERO)
 
 
 # ---------------------------------------------------------------- Drawing
@@ -934,17 +1110,15 @@ func _draw() -> void:
 	var pop := minf(_age * 5.0, 1.0)
 	var r := _radius() * (0.3 + 0.7 * pop + sin(pop * PI) * 0.25)
 	var sy := 1.0 - _sq
-	var strain := _strain()
-	if not _guests.is_empty():
-		sy *= 1.0 + sin(_age * 7.0) * 0.04 - strain * 0.1  # Jiggling, then straining to split.
 	var sx := 1.0 / sqrt(maxf(sy, 0.3))
 	if _hide_t > 0.0:
 		_draw_peek(col, r, a)
 		return
+	if not _lineup.is_empty():
+		_draw_merged(col, r, sx, sy, a)
+		return
 	if _shake > 0.0:
 		draw_set_transform(Vector2(sin(_age * 42.0) * 2.5 * ui * minf(_shake / 0.3, 1.0), 0.0))
-	elif strain > 0.0:
-		draw_set_transform(Vector2.ZERO, sin(_age * 30.0) * 0.08 * strain)
 	# A gumdrop: a full, round dome on a flat bottom (its feet are r below
 	# its middle), like the big slime.
 	var h := 1.45 * r * sy
@@ -957,11 +1131,41 @@ func _draw() -> void:
 	draw_colored_polygon(pts, Color(col, a))
 	var top := r - h  # Top of its head.
 	draw_colored_polygon(Shapes.ellipse(Vector2(-r * 0.4 * sx, top + r * 0.38 * sy), r * 0.26 * sx, r * 0.15 * sy, -0.5, 10), Color(1, 1, 1, 0.65 * a))
-	var n := 1 + _guests.size()
-	var each := r / _grow  # Each face its own size, however big the blob.
-	for i in n:
-		_draw_face(self, Vector2(_face * each * 0.12 + (i - (n - 1) * 0.5) * each * 0.95 * sx, r - h * 0.42), each, sx, a)
+	_draw_face(self, Vector2(_face * r * 0.12, r - h * 0.42), r, sx, a)
 	draw_set_transform(Vector2.ZERO)
+
+
+## Merged (flat): gumdrops melted together side by side, one lobe each (`r`
+## a lobe's radius), with a dip between them that deepens into a neck as
+## they pull apart to split; each lobe bobs on its own and has its own face.
+func _draw_merged(col: Color, r: float, sx: float, sy: float, a: float) -> void:
+	var xs := _lobe_x()
+	var n := xs.size()
+	var strain := _strain()
+	var hs := PackedFloat32Array()
+	for i in n:
+		var bob := sin(_age * 7.0 + i * 2.1) * 0.04 + sin(_age * 30.0 + i * PI) * 0.06 * strain
+		hs.append(1.45 * r * sy * (1.0 + bob - 0.06 * strain))
+	var rx := r * sx
+	var half := absf(xs[n - 1]) + rx
+	var pts := PackedVector2Array()
+	var m := 56
+	for j in m + 1:
+		var x := -half * cos(PI * j / m)  # Closer together near the ends, where it curves most.
+		var top := SlimeShape.melted(x, xs, hs, rx)
+		if j > 0 and j < m:
+			top = maxf(top, 0.06 * r)  # A thin neck at the least, not two pieces.
+		pts.append(Vector2(x, r - top))
+	var edge := pts.duplicate()
+	edge.append(pts[0])
+	draw_colored_polygon(pts, Color(col, a))
+	draw_polyline(edge, Color(col.darkened(0.45), 0.9 * a), maxf(1.0, 2.2 * r / RADIUS / maxf(_grow, 1.0)), true)
+	var effort := strain > 0.0
+	for i in n:
+		var h := hs[i]
+		draw_colored_polygon(Shapes.ellipse(Vector2(xs[i] - r * 0.4 * sx, r - h + r * 0.38 * sy), r * 0.26 * sx, r * 0.15 * sy, -0.5, 10), Color(1, 1, 1, 0.65 * a))
+		var look := _lobe_look(i, n)
+		_draw_face(self, Vector2(xs[i] + look * r * 0.1, r - h * 0.42), r * 0.92, sx, a, false, look, effort, _lineup[i], _cheeks(i, n))
 
 
 ## Its outline: a dome `r` wide (times `sx`) and `h` tall on a flat bottom
@@ -1007,31 +1211,45 @@ func _draw_peek(col: Color, r: float, a: float) -> void:
 
 ## Its face on `ci`: eyes either side of `mid`, `r` its radius (in `ci`'s
 ## pixels), `sx` how much it's stretched sideways, `a` its opacity. `peek`:
-## only its eyes (the rest is in the leaves).
-func _draw_face(ci: CanvasItem, mid: Vector2, r: float, sx: float, a: float, peek := false) -> void:
+## only its eyes (the rest is in the leaves). `look`: which way its eyes look
+## (-1 left). `effort`: squeezed-shut eyes and a wobbly mouth, straining.
+## `kid`: whose face it is (merged, the others' faces are drawn on it).
+## `cheeks`: how much of its left and right cheeks show.
+func _draw_face(ci: CanvasItem, mid: Vector2, r: float, sx: float, a: float, peek := false, look := 0.0, effort := false, kid: Slimeling = null, cheeks := Vector2.ONE) -> void:
+	var me := kid if kid != null else self
 	var ink := Color(0.15, 0.12, 0.2, a)
-	var up := -r * 0.08 if mouth_open else 0.0  # Looking up at the rain.
+	var up := -r * 0.08 if me.mouth_open else 0.0  # Looking up at the rain.
+	var glance := Vector2(look * r * 0.045, 0.0)
 	for side: float in [-1.0, 1.0]:
 		var e := mid + Vector2(side * r * 0.36 * sx, 0.0)
-		if _dizzy > 0.0:
+		if me._dizzy > 0.0:
 			ci.draw_arc(e, r * 0.13, _age * 9.0, _age * 9.0 + PI * 1.5, 8, ink, maxf(1.0, r * 0.08), true)
+		elif effort:
+			# > <
+			ci.draw_polyline(PackedVector2Array([e + Vector2(side * r * 0.11, -r * 0.1), e + Vector2(-side * r * 0.09, 0.0), e + Vector2(side * r * 0.11, r * 0.1)]), ink, maxf(1.0, r * 0.09), true)
 		elif held:
 			ci.draw_polyline(PackedVector2Array([e + Vector2(-side * r * 0.12, -r * 0.1), e + Vector2(side * r * 0.08, 0.0), e + Vector2(-side * r * 0.12, r * 0.1)]), ink, maxf(1.0, r * 0.09), true)
-		elif _blink > 0.0:
+		elif me._blink > 0.0:
 			ci.draw_line(e + Vector2(-r * 0.1, 0.0), e + Vector2(r * 0.1, 0.0), ink, maxf(1.0, r * 0.08), true)
-		elif _whee > 0.0 and not peek:
+		elif me._whee > 0.0 and not peek:
 			ci.draw_arc(e + Vector2(0.0, r * 0.05), r * 0.11, PI + 0.3, TAU - 0.3, 6, ink, maxf(1.0, r * 0.08), true)  # ^ ^
 		else:
-			ci.draw_circle(e, r * 0.12, ink)
-			ci.draw_circle(e + Vector2(-r * 0.04, -r * 0.05 + up), r * 0.045, Color(1, 1, 1, a))
-		if not peek:
-			ci.draw_circle(mid + Vector2(side * r * 0.62 * sx, r * 0.22), r * 0.11, Color(1.0, 0.55, 0.65, 0.5 * a))
+			ci.draw_circle(e + glance, r * 0.12, ink)
+			ci.draw_circle(e + glance * 1.6 + Vector2(-r * 0.04, -r * 0.05 + up), r * 0.045, Color(1, 1, 1, a))
+		var cheek := cheeks.x if side < 0.0 else cheeks.y
+		if not peek and cheek > 0.0:
+			ci.draw_circle(mid + Vector2(side * r * 0.62 * sx, r * 0.22), r * (0.14 if effort else 0.11), Color(1.0, 0.55, 0.65, (0.7 if effort else 0.5) * a * cheek))
 	if peek:
 		return
-	if mouth_open or _whee > 0.0:
+	if effort:
+		var wig := PackedVector2Array()  # A tight, wobbly line: nnngh.
+		for j in 7:
+			wig.append(mid + Vector2((j / 6.0 - 0.5) * r * 0.3, r * (0.2 + (0.03 if j % 2 == 0 else -0.03))))
+		ci.draw_polyline(wig, ink, maxf(1.0, r * 0.06), true)
+	elif me.mouth_open or me._whee > 0.0:
 		# Mouth wide open: catching raindrops, or wheee!
 		var m := mid + Vector2(0.0, r * 0.24)
-		ci.draw_colored_polygon(Shapes.ellipse(m, r * 0.12, r * (0.14 if mouth_open else 0.1), 0.0, 10), ink)
+		ci.draw_colored_polygon(Shapes.ellipse(m, r * 0.12, r * (0.14 if me.mouth_open else 0.1), 0.0, 10), ink)
 		ci.draw_colored_polygon(Shapes.ellipse(m + Vector2(0.0, r * 0.06), r * 0.07, r * 0.04, 0.0, 8), Color(1.0, 0.5, 0.6, a))
 	else:
 		ci.draw_arc(mid + Vector2(0.0, r * 0.16), r * 0.1, 0.2, PI - 0.2, 6, ink, maxf(1.0, r * 0.07), true)
