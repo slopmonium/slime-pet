@@ -49,7 +49,7 @@ func eat(kind: int) -> void:
 
 ## There's always room for dessert: treats get eaten even when it's full.
 func has_room_for(kind: int) -> bool:
-	return fullness < TOO_FULL or kind in [Food.Kind.CANDY, Food.Kind.BERRY, Food.Kind.SUGAR_CUBE]
+	return fullness < TOO_FULL or kind in [Food.Kind.CANDY, Food.Kind.BERRY, Food.Kind.SUGAR_CUBE, Food.Kind.KITTY_FRUIT]
 
 
 ## How big it has grown: up to 1.5x after 40 snacks.

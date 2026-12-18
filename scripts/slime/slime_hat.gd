@@ -16,6 +16,9 @@ const BAND_CHECKS := 12  # Points round the band kept out of the body.
 
 var design: HatDesign = null
 var rig: HatRig = null
+## What its pure white parts are drawn as (HatModel.set_tint()): the
+## slime's colour, for cat ears.
+var tint := Color.WHITE
 
 var _s: Slime
 var _slot := &"hat"
@@ -72,6 +75,7 @@ func update(delta: float) -> void:
 	var shape := _body()
 	rig.update(delta, seat(shape), shape)
 	_model.show_rig(rig, clampf(OUTLINE * _s.body.px, 1.4, MAX_OUTLINE))
+	_model.set_tint(tint)
 	_model.visible = true
 	_hull = Geometry2D.convex_hull(rig.screen_points(_rigid))
 	if _hull.size() > 1:

@@ -108,14 +108,14 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `brain.gd`, `states/` | The behavior state machine (State pattern): idle, crouch, air, held, sleep, activity |
 | `activities/` | One file per activity (Strategy pattern), plus `catalog.gd`, which picks one by weight and lists the games for the *Play* menu |
 | `gaze.gd`, `appetite.gd`, `mood.gd` | Where it looks; spotting and eating food; its mood text and face |
-| `form.gd` | Which shape it's in: its own, or (for a while after a sugar cube) a cube |
+| `form.gd` | Which shape it's in: its own, or (for a while after a sugar cube) a cube; and whether it's a cat (for a while after a kitty fruit) |
 | `favourites.gd` | How fond it is of each game, from how often you join in |
 | `skills.gd` | How good it's got at each game with practice, and its records |
-| `slime_hat.gd` | The hat it's wearing (and, in a second slot, its scarf): where it sits on the head, its hit area, and handing it to the view |
+| `slime_hat.gd` | The hat it's wearing (and, in a second slot, its scarf; in a third, cat ears after a kitty fruit): where it sits on the head, its hit area, and handing it to the view |
 | `slime_arm.gd` | Its jelly arm (holding the chalk), drawn in 3D with the body |
 | `skin_painter.gd`, `overlay.gd` | Drawing the face/belly texture; the speech and thought bubbles |
 | **`scripts/hats/`** | **Hats** |
-| `hat_catalog.gd`, `designs/` | Every hat (one file each, extending `HatDesign` in `hat_design.gd`; `scarf.gd` is a scarf, made from a pattern number, worn round the body rather than on the head (`round_body`)): name, where it sits, its parts and its mesh |
+| `hat_catalog.gd`, `designs/` | Every hat (one file each, extending `HatDesign` in `hat_design.gd`; `scarf.gd` is a scarf, made from a pattern number, worn round the body rather than on the head (`round_body`); `cat_ears.gd` is the kitty fruit's ears and fur, not in the catalog, painted pure white, which the hat shader draws in the slime's color (`HatModel.set_tint()`)): name, where it sits, its parts and its mesh |
 | `hat_rig.gd`, `hat_part.gd`, `hat_body.gd` | A hat's physics: sitting on the head (and rocking), its soft parts, and the body they stay out of |
 | `hat_mesh.gd`, `hat_model.gd` | Building a hat's mesh; drawing it, bent by its rig |
 | `hat_showcase.gd` | The menu's hat pictures: every hat on a little turning head, on one 3D stage |

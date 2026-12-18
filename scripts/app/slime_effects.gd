@@ -48,6 +48,8 @@ func _on_ate(kind: int) -> void:
 			_fx.crumbs(_slime.mouth(), Color(1.0, 0.95, 0.8), 4)
 		Food.Kind.CANDY:
 			_fx.sparkles(_slime.head(), 6, Color(1.0, 0.6, 0.8))
+		Food.Kind.KITTY_FRUIT:
+			_fx.crumbs(_slime.mouth(), Color(1.0, 0.7, 0.35), 5)
 
 
 func _on_twirled(at: Vector2) -> void:

@@ -36,6 +36,13 @@ func show_rig(rig: HatRig, outline: float) -> void:
 	_mats[1].set_shader_parameter("width", outline)
 
 
+## What its pure white parts are drawn as (the slime's own colour, for
+## cat ears); white leaves them white.
+func set_tint(c: Color) -> void:
+	for mat in _mats:
+		mat.set_shader_parameter("tint", Vector3(c.r, c.g, c.b))
+
+
 ## Shows it rigid, placed by `pose` (hat space -> world, scale included),
 ## for meshes tied to node 0 only.
 func show_pose(pose: Transform3D, outline: float) -> void:

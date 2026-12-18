@@ -34,16 +34,18 @@ The slime watches what you point at and reacts: it licks its lips at a snack, be
 
 ## Snacks
 
-*Feed ▸ Apple / Cookie / Candy / Rainbow Berry / Sugar Cube* puts a snack in the air near the slime, where it hangs, bobbing gently, until you pick it up, however long that takes. The slime looks at it and, if it's hungry for it, asks for it with a thought bubble, but waits for you. Once you let go, the snack drops, and the slime hops over and gobbles it up. You can watch the snack dissolve inside its belly. You can also drag a snack around, toss it at the slime, or hold it up in the air and watch the slime jump for it.
+*Feed ▸ Apple / Cookie / Candy / Rainbow Berry / Sugar Cube / Kitty Fruit* puts a snack in the air near the slime, where it hangs, bobbing gently, until you pick it up, however long that takes. The slime looks at it and, if it's hungry for it, asks for it with a thought bubble, but waits for you. Once you let go, the snack drops, and the slime hops over and gobbles it up. You can watch the snack dissolve inside its belly. You can also drag a snack around, toss it at the slime, or hold it up in the air and watch the slime jump for it.
 
 - 🍎 **Apple:** filling.
 - 🍪 **Cookie:** filling, makes it happier.
 - 🍬 **Candy:** a sugar rush. Lots of energy, and extra-bouncy hopping and dancing for a while.
 - 🫐 **Rainbow Berry:** changes its color!
 
-When it's stuffed it turns down apples and cookies, but there's always room for dessert (candy and berries).
+When it's stuffed it turns down apples and cookies, but there's always room for dessert (candy, berries, sugar cubes and kitty fruit).
 
 **Sugar Cube:** eating one turns the slime into a jelly cube for 30 seconds, with a blocky pixel-art face and a checked surface. It still squishes, hops and dangles like a cube of jelly, then sparkles back into its usual shape. Another sugar cube restarts the 30 seconds.
+
+**Kitty Fruit:** a round orange fruit shaped like a cat's head. Eating one turns the slime into a cat for 45 seconds: it grows two pointy cat ears (pink inside) and a tuft of fur on top, all in its own jelly color, plus whiskers, a little pink nose and a cat's "ω" mouth. It says "Meow!", the ears and fur flop about as it hops, and it purrs when you pet it. Ears go with any hat, and it can be a cat and a cube at once. Another kitty fruit restarts the 45 seconds.
 
 ## Hats
 

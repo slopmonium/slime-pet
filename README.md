@@ -11,7 +11,7 @@ Clicks anywhere except the slime go straight through to the windows behind it, s
 ## Features
 
 - **A real soft body.** It's a shape-matching jelly simulation, not an animation, so every landing, wobble and splat is different.
-- **Snacks.** Apples, cookies, candy, rainbow berries that change its color, and sugar cubes that turn it into a jelly cube for a while.
+- **Snacks.** Apples, cookies, candy, rainbow berries that change its color, sugar cubes that turn it into a jelly cube for a while, and kitty fruit that gives it cat ears, fur, whiskers and a cat mouth.
 - **Hats.** Nine 3D hats that stay snug on its head through every squash and hop. Witch brims flap, sprout leaves droop, pom-poms bounce. It knits its own scarves, too, each one new, and wears them with any hat.
 - **Toys to share.** A ball, a stick to fetch, paper planes, building blocks, a rain cloud, a kite, buried treasure, tiny slimelings (toss two together, or one at the slime, and they squish into one for a moment), snowballs, butterflies, a magician's top hat, a balloon to keep in the air, a stick of chalk, a soccer goal, bowling pins, a trampoline, a fishing pond, a heap of autumn leaves, a seesaw, a xylophone that really plays, knitting needles and enough snow for a snowman. Now and then a little bird drops by, too. Grab any of them and join in, or start a game from the *Play* menu. The desktop stays tidy: toys fade away when nobody plays with them.
 - **A life of its own.** Thirty-three activities, picked by mood and energy. It remembers which games you join in with and picks those more often, and gets better at the games it plays a lot. It calms down when you're busy and perks up when you come back.
