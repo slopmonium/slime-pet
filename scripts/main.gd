@@ -109,6 +109,7 @@ func _ready() -> void:
 
 	desktop.world_changed.connect(_apply_world)
 	var x_frac := _load()
+	menu.roster = roster
 	appearance.refresh()
 	appearance.changed.connect(_apply_look)
 	_apply_look()
@@ -347,6 +348,9 @@ func _connect_menu() -> void:
 	menu.quit_chosen.connect(quit)
 	menu.used.connect(_on_menu_used)
 	menu.name_chosen.connect(_rename)
+	menu.switch_chosen.connect(switch_to)
+	menu.adopt_chosen.connect(func() -> void: adopt())
+	menu.bye_chosen.connect(let_go)
 	menu.hover_changed.connect(slime.menu_hover)
 	menu.back_chosen.connect(slime.shake_head)
 
@@ -450,11 +454,15 @@ func _poof(color: Color) -> void:
 		fx.sparkles(c + Vector2.from_angle(i * TAU / 12.0) * radius * 0.9, 1, Color(1.0, 1.0, 1.0))
 
 
-## A new name for the slime, typed in the menu.
-func _rename(new_name: String) -> void:
-	slime.rename(new_name)
-	roster.active()["name"] = new_name
-	roster.mark(roster.active_id)
+## A new name for your slime `id`, typed in the menu.
+func _rename(id: String, new_name: String) -> void:
+	var rec := roster.find(id)
+	if rec.is_empty():
+		return
+	if id == roster.active_id:
+		slime.rename(new_name)
+	rec["name"] = new_name
+	roster.mark(id)
 	_save()
 
 

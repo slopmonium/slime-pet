@@ -42,15 +42,18 @@ signal next_screen_chosen
 signal quit_chosen
 signal back_chosen  # Back to the first page (the slime shakes its head).
 signal used  # After any choice but Quit.
-signal name_chosen(new_name: String)  # Typed a new name for it (cleaned, not empty).
+signal name_chosen(id: String, new_name: String)  # Typed a new name for your slime `id` (cleaned, not empty).
+signal switch_chosen(id: String)  # Bring out your slime `id` instead.
+signal adopt_chosen  # Adopt a new slime (it comes out).
+signal bye_chosen(id: String)  # Say goodbye to your slime `id` for good.
 ## You're pointing at something: what ("snack", "game", "nap", "clean",
 ## "color", "hat", or "" for nothing in particular) and where.
 signal hover_changed(what: StringName, at: Vector2)
 
-enum Page { MAIN, FEED, PLAY, STYLE, SETTINGS }
+enum Page { MAIN, FEED, PLAY, STYLE, SETTINGS, SLIMES }
 enum Kind { CHIP, SWATCH, HAT, SEGMENTS, TOGGLE, BACK, STATS, SEARCH, FAV, ROW }
 
-const TITLES := ["What shall we do?", "Snack time!", "Let's play…", "Looking good!", "Settings"]
+const TITLES := ["What shall we do?", "Snack time!", "Let's play…", "Looking good!", "Settings", "Your slimes"]
 const FOOD_HINTS: PackedStringArray = ["Filling", "Filling, and happy", "Sugar rush!", "A new color", "Turns it into a cube", "Turns it into a cat"]
 const FOOD_ICONS: PackedStringArray = ["apple", "cookie", "candy", "berry", "sugar", "kitty"]
 const THEME_NAMES: PackedStringArray = ["Auto", "Light", "Dark"]
@@ -74,10 +77,14 @@ const LIST_ROWS := 6  # Rows of the A-Z list shown at once (it scrolls).
 const ROW_H := 30.0  # Each row's height,
 const ROW_GAP := 2.0  # and the gap between rows.
 const SEARCH_MAX := 24  # Letters you can type.
+const SLIME_ROW_H := 50.0  # A slime in the Slimes page's list,
+const SLIME_ROWS := 4  # and how many show at once (it scrolls).
 
 ## On the desktop (not in a browser): Settings has Always on top, Move to
 ## next screen and Quit.
 var desktop := true
+## Your slimes, for the Slimes page (the app sets it).
+var roster: SlimeRoster
 
 var _slime: Slime
 var _settings: Settings
@@ -140,7 +147,15 @@ var _drag_vel := 0.0
 # LineEdit, so a phone's keyboard comes up and pasting works; the menu draws
 # the field itself.
 var _naming := false
+var _naming_id := ""  # Which slime's.
 var _name_input := LineEdit.new()
+# The Slimes page: the slime picked in the list (its buttons are below it),
+# whether you're being asked to confirm a goodbye, and which rows have their
+# pictures drawn (from, and what they showed).
+var _picked := ""
+var _confirm_bye := false
+var _preview_from := -1
+var _preview_key := ""
 
 
 ## A button, or a row of them, on a page.
@@ -262,12 +277,14 @@ func tick(delta: float, pointer: Vector2) -> void:
 		var under := _item_at(pointer)
 		_set_hover(under[0], under[1])
 	_swap = minf(1.0, _swap + delta * 6.0)
-	if _page == Page.PLAY:
+	if _has_list():
 		if _drag != Drag.LIST and _drag != Drag.BAR:  # A drag moves it itself.
 			_scroll = lerpf(_scroll, float(_scroll_to), 1.0 - exp(-18.0 * delta))
 			if absf(_scroll - _scroll_to) < 0.002:
 				_scroll = _scroll_to
 		_place_rows()
+		if _page == Page.SLIMES:
+			_show_slimes()
 	var k := 1.0 - exp(-16.0 * delta)
 	_shown = Rect2(_shown.position.lerp(_box.position, k), _shown.size.lerp(_box.size, k))
 	_blink -= delta
@@ -290,7 +307,7 @@ func handle(event: InputEvent) -> bool:
 			return true
 		if _naming and mb.pressed and not _name_rect().has_point(mb.position - _box.position):
 			_finish_naming(true)  # Done: then the press does what it would have.
-		if _page == Page.PLAY and mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+		if _has_list() and mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 			_scroll_by(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 			return true
 		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and _drag != Drag.NONE:
@@ -301,7 +318,7 @@ func handle(event: InputEvent) -> bool:
 				_scroll_to = clampi(roundi(_scroll + _drag_vel * 0.12), 0, _max_scroll())
 				_pressed = null
 				return true
-		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _page == Page.PLAY and _bar.has_area() \
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _has_list() and _bar.has_area() \
 				and _bar.grow_individual(12.0 * _u, 4.0 * _u, 12.0 * _u, 4.0 * _u).has_point(mb.position - _box.position):
 			# The scroll bar (a finger-sized target round it): its thumb
 			# jumps to where you pressed, then follows you.
@@ -309,7 +326,7 @@ func handle(event: InputEvent) -> bool:
 			_drag_vel = 0.0
 			_drag_to_bar(mb.position.y)
 			return true
-		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _page == Page.PLAY and _max_scroll() > 0 \
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _has_list() and _max_scroll() > 0 \
 				and _list_view.has_point(mb.position - _box.position):
 			# Maybe the start of a drag: a press that moves far enough
 			# scrolls the list instead of pressing the row under it.
@@ -340,11 +357,11 @@ func handle(event: InputEvent) -> bool:
 			close()
 		return true
 	var mm := event as InputEventMouseMotion
-	if mm and _drag != Drag.NONE and _page == Page.PLAY and not _closing:
+	if mm and _drag != Drag.NONE and _has_list() and not _closing:
 		if _drag == Drag.BAR:
 			_drag_to_bar(mm.position.y)
 			return true
-		var step := (ROW_H + ROW_GAP) * _u
+		var step := _row_step()
 		if _drag == Drag.MAYBE and absf(mm.position.y - _drag_y) > 8.0 * _u:
 			_drag = Drag.LIST
 			_pressed = null  # Not a press on a row after all.
@@ -423,6 +440,32 @@ func _do(it: Item, part: int) -> void:
 		&"name":
 			_start_naming()
 			return
+		&"slime":
+			if _picked != it.arg:
+				_picked = it.arg
+				_confirm_bye = false
+		&"adopt":
+			adopt_chosen.emit()
+			_picked = roster.active_id
+			_confirm_bye = false
+			_relayout(false)
+			_scroll_to = _max_scroll()  # It's at the end.
+			used.emit()
+			return
+		&"bring_out":
+			switch_chosen.emit(_picked)
+		&"rename_row":
+			_start_naming(_picked)
+			return
+		&"bye":
+			_confirm_bye = true
+		&"bye_no":
+			_confirm_bye = false
+		&"bye_yes":
+			var id := _picked
+			_confirm_bye = false
+			bye_chosen.emit(id)
+			_picked = roster.active_id
 		&"search":
 			if part == 0:
 				_clear_search()
@@ -476,6 +519,7 @@ func _build() -> Array[Item]:
 			var asleep := _slime.is_asleep()
 			out.append(_item(Kind.CHIP, &"nap", null, "wake" if asleep else "nap", "Wake up" if asleep else "Nap", &"" if asleep else &"nap"))
 			out.append(_more("hat", "Style", Page.STYLE, &"hat"))
+			out.append(_more("slimes", "Slimes", Page.SLIMES))
 			out.append(_more("settings", "Settings", Page.SETTINGS))
 		Page.FEED:
 			for i in Food.NAMES.size():
@@ -518,6 +562,32 @@ func _build() -> Array[Item]:
 					it.on = d.id == _slime.scarf.id()
 					it.design = d
 					out.append(it)
+		Page.SLIMES:
+			if roster == null:
+				return out
+			if roster.find(_picked).is_empty():
+				_picked = roster.active_id
+			var adopt := _item(Kind.CHIP, &"adopt", null, "adopt", "Adopt a slime")
+			adopt.hint = "A new friend, out at once" if not roster.is_full() else "You have %d: that's the most" % SlimeRoster.MAX
+			adopt.off = roster.is_full()
+			out.append(adopt)
+			for rec in roster.slimes:
+				var row := _item(Kind.ROW, &"slime", rec["id"], "", rec["name"])
+				row.on = rec["id"] == roster.active_id
+				out.append(row)
+			var who: String = roster.find(_picked)["name"]
+			if _confirm_bye:
+				out.append(_item(Kind.CHIP, &"bye_no", null, "back", "Keep %s" % who))
+				out.append(_item(Kind.CHIP, &"bye_yes", null, "bye", "Goodbye"))
+			else:
+				var out_now := _picked == roster.active_id
+				var bring := _item(Kind.CHIP, &"bring_out", null, "bring_out", "It's out" if out_now else "Bring out", &"hat")
+				bring.off = out_now
+				out.append(bring)
+				out.append(_item(Kind.CHIP, &"rename_row", null, "rename", "Rename"))
+				var bye := _item(Kind.CHIP, &"bye", null, "bye", "Say bye")
+				bye.off = roster.size() <= 1
+				out.append(bye)
 		Page.SETTINGS:
 			out.append(_segments(&"size", "size", "Size", Settings.SIZE_NAMES, _settings.size_choice))
 			out.append(_segments(&"theme", "theme", "Theme", THEME_NAMES, _settings.look))
@@ -581,12 +651,15 @@ func _relayout(fresh: bool) -> void:
 	if fresh:
 		_shown = _box
 		_shown.size *= 0.6
-	if _page == Page.PLAY:
+	if _has_list():
 		_place_rows()
-		if not get_window().has_focus():
-			get_window().grab_focus()  # So typing reaches the search.
+	if _page == Page.PLAY and not get_window().has_focus():
+		get_window().grab_focus()  # So typing reaches the search.
 	if _page == Page.STYLE:
 		_show_hats()
+	elif _page == Page.SLIMES:
+		_preview_key = ""  # Draw them afresh.
+		_show_slimes()
 	else:
 		_showcase.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
@@ -606,6 +679,10 @@ func _measure() -> Vector2:
 		Page.PLAY:
 			inner = _measure_play(x, y)
 			y = _list_view.end.y
+		Page.SLIMES:
+			var m := _measure_slimes(x, y)
+			inner = m.x
+			y = m.y
 		Page.MAIN, Page.FEED:
 			var tall := 48.0 if _page == Page.MAIN else 50.0
 			var col := 0.0
@@ -623,7 +700,8 @@ func _measure() -> Vector2:
 			for i in list.size():
 				var c := i % 2
 				var r := i / 2
-				list[i].rect = Rect2(x + c * (col + GAP * u), y + r * (tall + GAP * 0.8) * u, col, tall * u)
+				var w := col * 2.0 + GAP * u if i == list.size() - 1 and c == 0 else col  # An odd one out: all the way across.
+				list[i].rect = Rect2(x + c * (col + GAP * u), y + r * (tall + GAP * 0.8) * u, w, tall * u)
 			inner = col * 2.0 + GAP * u
 			y += ceili(list.size() / 2.0) * (tall + GAP * 0.8) * u - GAP * 0.8 * u
 		Page.STYLE:
@@ -970,6 +1048,8 @@ func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
 	_contents_xf()
 	if _page == Page.PLAY:
 		_draw_play_extras(o, accent, a)
+	if _page == Page.SLIMES:
+		_draw_slimes_extras(o, accent, a)
 	if _page == Page.STYLE:
 		# Each hat's picture (from the one showcase image), on its tile.
 		var lf := UiFont.weight(UiFont.LABEL)
@@ -1190,8 +1270,16 @@ func _rounded(r: Rect2, radius: float, fill: Color, line := Color.TRANSPARENT, w
 
 
 ## Where its name is, in the stats (local to the body): tap it to rename it.
-## Empty if the stats aren't showing.
+## On the Slimes page, the name in the picked slime's row (or the one being
+## renamed). Empty if there's none showing.
 func _name_rect() -> Rect2:
+	if _page == Page.SLIMES:
+		var id := _naming_id if _naming else _picked
+		for it in _items:
+			if it.kind == Kind.ROW and it.arg == id:
+				var r := it.rect
+				return Rect2(r.position.x + 54.0 * _u, r.position.y + 3.0 * _u, r.size.x - 60.0 * _u, 26.0 * _u)
+		return Rect2()
 	for it in _items:
 		if it.kind == Kind.STATS:
 			var r := it.rect
@@ -1207,12 +1295,16 @@ func _treasure_w() -> float:
 	return w + 24.0 * _u
 
 
-func _start_naming() -> void:
-	if _naming or _page != Page.MAIN or _closing:
+## Starts renaming your slime `id` (the one that's out, for "").
+func _start_naming(id := "") -> void:
+	if _naming or _closing or (_page != Page.MAIN and _page != Page.SLIMES):
 		return
+	if id == "" or _page == Page.MAIN:
+		id = roster.active_id if roster != null else ""
 	_naming = true
+	_naming_id = id
 	var n := _name_input
-	n.text = _slime.pet_name
+	n.text = _name_of(id)
 	n.position = _box.position + _name_rect().position  # Where a phone keeps it in view.
 	# Selected before the field takes the keyboard, so a phone's keyboard
 	# (in a browser, a hidden text box given the name and the selection)
@@ -1232,8 +1324,17 @@ func _finish_naming(keep: bool) -> void:
 	var typed := SlimeNames.clean(n.text)
 	n.unedit()
 	n.release_focus()
-	if keep and typed != "" and typed != _slime.pet_name:
-		name_chosen.emit(typed)
+	if keep and typed != "" and typed != _name_of(_naming_id):
+		name_chosen.emit(_naming_id, typed)
+		if is_open():
+			_relayout(false)  # The list shows names.
+
+
+## The name of your slime `id`.
+func _name_of(id: String) -> String:
+	if roster != null and not roster.find(id).is_empty() and id != roster.active_id:
+		return roster.find(id)["name"]
+	return _slime.pet_name
 
 
 ## Its name (and a pencil: tap to rename it), then its mood.
@@ -1398,8 +1499,18 @@ func _scroll_by(rows: int) -> void:
 
 ## Rows of the list that fit in its window.
 func _shown_rows() -> int:
-	var step := (ROW_H + ROW_GAP) * _u
+	var step := _row_step()
 	return maxi(1, floori((_list_view.size.y + ROW_GAP * _u) / step + 0.01))
+
+
+## Whether this page has a list that scrolls (Play, Slimes).
+func _has_list() -> bool:
+	return _page == Page.PLAY or _page == Page.SLIMES
+
+
+## How far apart the list's rows are (pixels).
+func _row_step() -> float:
+	return ((SLIME_ROW_H if _page == Page.SLIMES else ROW_H) + ROW_GAP) * _u
 
 
 func _max_scroll() -> int:
@@ -1518,7 +1629,7 @@ func _measure_play(x: float, y: float) -> float:
 
 ## Moves the list's rows to where it has scrolled.
 func _place_rows() -> void:
-	var step := (ROW_H + ROW_GAP) * _u
+	var step := _row_step()
 	for it in _items:
 		if it.kind == Kind.ROW:
 			it.rect = Rect2(it.home.position - Vector2(0, _scroll * step), it.home.size)
@@ -1594,6 +1705,9 @@ func _draw_row(o: Vector2, it: Item, accent: Color, a: float) -> void:
 	var fade := a * _row_alpha(it)
 	if fade <= 0.01:
 		return
+	if it.act == &"slime":
+		_draw_slime_row(o, it, accent, fade)
+		return
 	var u := _u
 	var p := _palette
 	var r := Rect2(o + it.rect.position, it.rect.size)
@@ -1637,9 +1751,193 @@ func _draw_play_extras(o: Vector2, accent: Color, a: float) -> void:
 		draw_line(at + Vector2(w + 8.0 * u, -4.0 * u), Vector2(o.x + _list_view.end.x, at.y - 4.0 * u), Color(p.rule, a * 0.6), 2.0 * u)
 	if _query != "" and _rows().is_empty():
 		draw_string(font, o + Vector2(_list_view.position.x, _list_view.position.y + 24.0 * u), "No game called that… yet!", HORIZONTAL_ALIGNMENT_CENTER, _list_view.size.x, int(14.0 * u), muted)
+	_draw_bar(o, accent, a)
+
+
+## The list's scroll bar, if it needs one.
+func _draw_bar(o: Vector2, accent: Color, a: float) -> void:
+	var p := _palette
 	if _bar.has_area():
 		var b := Rect2(o + _bar.position, _bar.size)
 		_rounded(b, b.size.x * 0.5, Color(p.track, p.track.a * a))
 		var th := _thumb_h()
 		var ty := b.position.y + (b.size.y - th) * (_scroll / maxf(1.0, _max_scroll()))
 		_rounded(Rect2(b.position.x, ty, b.size.x, th), b.size.x * 0.5, Color(accent.darkened(0.15), 0.8 * a))
+
+
+# ---------------------------------------------------------------- The Slimes page
+
+
+## Lays out the Slimes page from (`x`, `y`): Adopt, the list of your slimes
+## (SLIME_ROWS at a time; it scrolls), then the picked one's buttons (or the
+## goodbye question). Returns [the width inside, where it ends].
+func _measure_slimes(x: float, y: float) -> Vector2:
+	var u := _u
+	var chips: Array[Item] = []
+	var adopt: Item = null
+	for it in _items:
+		if it.kind == Kind.CHIP:
+			if it.act == &"adopt":
+				adopt = it
+			else:
+				chips.append(it)
+	var inner := 330.0 * u
+	var need := 0.0
+	for it in chips:
+		need += _chip_width(it)
+	inner = maxf(inner, need + (chips.size() - 1) * 8.0 * u)
+	if adopt != null:
+		inner = maxf(inner, _chip_width(adopt))
+		adopt.rect = Rect2(x, y, inner, 46.0 * u)
+	y += 46.0 * u + 14.0 * u + 18.0 * u  # "Your N slimes"
+	var rows := _rows()
+	var step := _row_step()
+	_list_view = Rect2(x, y, inner, clampi(rows.size(), 1, SLIME_ROWS) * step - ROW_GAP * u)
+	for i in rows.size():
+		rows[i].row = i
+		rows[i].home = Rect2(x, y + i * step, inner, SLIME_ROW_H * u)
+	_list_rows = rows.size()
+	_bar = Rect2(_list_view.end.x + 5.0 * u, _list_view.position.y, 4.0 * u, _list_view.size.y) if _list_rows > _shown_rows() else Rect2()
+	_scroll_to = clampi(_scroll_to, 0, _max_scroll())
+	_scroll = clampf(_scroll, 0.0, float(_max_scroll()))
+	y = _list_view.end.y + 12.0 * u
+	if _confirm_bye:
+		y += 24.0 * u  # The question.
+	if not chips.is_empty():
+		var cw := (inner - (chips.size() - 1) * 8.0 * u) / chips.size()
+		for i in chips.size():
+			chips[i].rect = Rect2(x + i * (cw + 8.0 * u), y, cw, 40.0 * u)
+		y += 40.0 * u
+	return Vector2(inner, y)
+
+
+## The snapshot of your slime `rec`: its record's, or (the one that's out)
+## as it is right now.
+func _pet_of(rec: Dictionary) -> Dictionary:
+	if rec["id"] == roster.active_id:
+		return _slime.snapshot()
+	return rec["pet"]
+
+
+static func _preview_color(i: int) -> Color:
+	return Color(0.82, 0.74, 1.0) if i == Slime.RAINBOW else Slime.COLORS[clampi(i, 0, Slime.COLORS.size() - 1)]
+
+
+## Where row `it`'s picture goes, local to the list's window.
+func _preview_spot(it: Item) -> Rect2:
+	return Rect2(it.rect.position - _list_view.position + Vector2(3.0, 2.0) * _u, Vector2(46.0 * _u, it.rect.size.y - 4.0 * _u))
+
+
+## Pictures of the slimes in view (and the next one): drawn afresh when
+## which ones, or how they look, changes; otherwise just moved as it scrolls.
+func _show_slimes() -> void:
+	if roster == null:
+		return
+	var rows := _rows()
+	var from := clampi(floori(_scroll), 0, maxi(0, rows.size() - 1))
+	var to := mini(rows.size(), from + _shown_rows() + 1)
+	var key := "%d|" % from
+	var pets: Array[Dictionary] = []
+	var spots: Array[Rect2] = []
+	for i in range(from, to):
+		var pet := _pet_of(roster.find(rows[i].arg))
+		pets.append(pet)
+		key += "%s,%s,%s;" % [rows[i].arg, pet.get("hat", ""), pet.get("color", 0)]
+		spots.append(_preview_spot(rows[i]))
+	if key == _preview_key:
+		_showcase.move_to(spots)
+		return
+	_preview_key = key
+	_preview_from = from
+	var designs: Array[HatDesign] = []
+	var colors: Array[Color] = []
+	for pet in pets:
+		designs.append(HatCatalog.make(str(pet.get("hat", ""))))
+		colors.append(_preview_color(int(pet.get("color", 0))))
+	_showcase.show_slimes(designs, spots, Vector2i(_list_view.size.ceil()), colors, clampf(1.2 * _u, 1.0, 3.0))
+	_showcase.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+
+## A slime in the list: its name (and OUT NOW for the one that's out), and
+## its stats as three small bars. Its picture is drawn over the list after.
+func _draw_slime_row(o: Vector2, it: Item, accent: Color, fade: float) -> void:
+	var u := _u
+	var p := _palette
+	var r := Rect2(o + it.rect.position, it.rect.size)
+	if it.arg == _picked:
+		_rounded(r, 12.0 * u, Color(accent, 0.2 * fade), Color(accent, 0.75 * fade), 2.0 * u)
+	elif it == _hover:
+		_rounded(r, 12.0 * u, Color(accent, 0.12 * fade))
+	var x := r.position.x + 58.0 * u
+	if _naming and it.arg == _naming_id:
+		_draw_name_field(o, accent, fade)
+	else:
+		var nf := UiFont.weight(UiFont.TITLE)
+		var ns := int(15.0 * u)
+		var shown := _fit(nf, it.label, ns, r.end.x - x - 80.0 * u)
+		draw_string(nf, Vector2(x, r.position.y + 21.0 * u), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, ns, Color(p.ink, fade))
+		if it.on:
+			var bf := UiFont.weight(UiFont.SMALL)
+			var bs := int(9.5 * u)
+			var bx := x + nf.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, ns).x + 8.0 * u
+			var bw := bf.get_string_size("OUT NOW", HORIZONTAL_ALIGNMENT_LEFT, -1, bs).x + 12.0 * u
+			_rounded(Rect2(bx, r.position.y + 9.0 * u, bw, 15.0 * u), 7.5 * u, Color(accent, 0.9 * fade))
+			draw_string(bf, Vector2(bx + 6.0 * u, r.position.y + 20.0 * u), "OUT NOW", HORIZONTAL_ALIGNMENT_LEFT, -1, bs, Color(1, 1, 1, fade))
+	var pet := _pet_of(roster.find(it.arg))
+	var values := [float(pet.get("happiness", 0.0)), float(pet.get("fullness", 0.0)), float(pet.get("energy", 0.0))]
+	var cols := [Color(1.0, 0.45, 0.62), Color(1.0, 0.62, 0.3), Color(0.45, 0.7, 1.0)]
+	var w3 := (r.end.x - 12.0 * u - x - 2.0 * 10.0 * u) / 3.0
+	var cy := r.end.y - 12.0 * u
+	for i in 3:
+		var bx := x + i * (w3 + 10.0 * u)
+		draw_circle(Vector2(bx + 3.5 * u, cy), 3.5 * u, Color(cols[i], fade))
+		var bar := Rect2(bx + 10.0 * u, cy - 3.0 * u, w3 - 10.0 * u, 6.0 * u)
+		_rounded(bar, 3.0 * u, Color(Color.WHITE if not p.dark else p.paper.lightened(0.1), fade))
+		var fill := bar
+		fill.size.x = maxf(bar.size.y, bar.size.x * clampf(values[i] / 100.0, 0.0, 1.0))
+		_rounded(fill, 3.0 * u, Color(cols[i], fade))
+
+
+## The Slimes page's heading, the slimes' pictures and faces, the scroll
+## bar, and the goodbye question.
+func _draw_slimes_extras(o: Vector2, accent: Color, a: float) -> void:
+	if roster == null:
+		return
+	var u := _u
+	var p := _palette
+	var font := UiFont.weight(UiFont.LABEL)
+	var fs := int(11.0 * u)
+	var muted := Color(p.ink, a * 0.55)
+	var head := "YOUR %d SLIMES" % roster.size() if roster.size() != 1 else "YOUR SLIME"
+	var at := o + Vector2(_list_view.position.x + 4.0 * u, _list_view.position.y - 7.0 * u)
+	draw_string(font, at, head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, muted)
+	var hw := font.get_string_size(head, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	draw_line(at + Vector2(hw + 8.0 * u, -4.0 * u), Vector2(o.x + _list_view.end.x, at.y - 4.0 * u), Color(p.rule, a * 0.6), 2.0 * u)
+	# Their pictures, then their faces on them.
+	var view := Rect2(o + _list_view.position, _list_view.size)
+	var tex := _showcase.get_texture()
+	var src := Rect2(Vector2.ZERO, _list_view.size).intersection(Rect2(Vector2.ZERO, tex.get_size()))
+	draw_texture_rect_region(tex, Rect2(view.position, src.size), src, Color(1, 1, 1, a))
+	var rows := _rows()
+	for k in range(_preview_from, mini(rows.size(), _preview_from + _shown_rows() + 1)):
+		if k < 0 or k - _preview_from >= _showcase._designs.size():
+			continue
+		var fade := a * _row_alpha(rows[k])
+		if fade <= 0.05:
+			continue
+		var f := _showcase.face(k - _preview_from)
+		var ink := Color(0.16, 0.12, 0.2, fade)
+		var er: float = f[3]
+		for e: Vector2 in [f[0], f[1]]:
+			var c := view.position + e
+			if not view.has_point(c):
+				continue
+			draw_colored_polygon(Shapes.ellipse(c, er * 0.8, er * 1.15, 0.0, 14), ink)
+			draw_circle(c + Vector2(-0.3, -0.45) * er, er * 0.32, Color(1, 1, 1, fade))
+		var m := view.position + (f[2] as Vector2)
+		if view.has_point(m):
+			draw_arc(m + Vector2(0, -er * 0.9), er * 0.9, 0.5, PI - 0.5, 8, ink, maxf(1.0, er * 0.35), true)
+	_draw_bar(o, accent, a)
+	if _confirm_bye:
+		var who: String = roster.find(_picked)["name"] if not roster.find(_picked).is_empty() else ""
+		draw_string(UiFont.weight(UiFont.LABEL), o + Vector2(_list_view.position.x, _list_view.end.y + 30.0 * u), "Say goodbye to %s for good?" % who, HORIZONTAL_ALIGNMENT_CENTER, _list_view.size.x, int(14.0 * u), Color(p.ink, a))
