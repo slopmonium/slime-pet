@@ -5,10 +5,13 @@ extends RefCounted
 
 const MAX := 16  # Letters in a name.
 
+## No names that are also engine class names: the build profile keeps every
+## class whose name appears anywhere in the code, strings and comments too
+## (build/detect_classes.gd), so one would put that class back in the build.
 const POOL: PackedStringArray = [
 	"Mochi", "Bean", "Pudding", "Jelly", "Gumdrop", "Wobble", "Bubbles", "Squish",
 	"Noodle", "Dumpling", "Biscuit", "Peaches", "Marshmallow", "Pebble", "Blob", "Muffin",
-	"Sprout", "Button", "Pickle", "Waffle", "Toffee", "Taffy", "Sugarplum", "Cupcake",
+	"Sprout", "Gumball", "Pickle", "Waffle", "Toffee", "Taffy", "Sugarplum", "Cupcake",
 	"Jellybean", "Sprinkles", "Nugget", "Tofu", "Boba", "Matcha", "Kiwi", "Mango",
 	"Plum", "Cherry", "Berry", "Lychee", "Melon", "Honeydew", "Apricot", "Clementine",
 	"Pistachio", "Hazel", "Maple", "Caramel", "Fudge", "Cocoa", "Nutmeg", "Ginger",
