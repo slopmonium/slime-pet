@@ -64,5 +64,8 @@ pulseaudio = "yes"
 # Windows: no WinRT (it's only used for text-to-speech).
 winrt = "no"
 
-# Web: no JavaScriptBridge.eval() (the game never runs JavaScript).
-javascript_eval = "no"
+# Web: JavaScriptBridge's callbacks, so the game hears the page being
+# hidden or closed and saves then (main.gd). Godot only builds them together
+# with JavaScriptBridge.eval(), which the game never calls. About 5 KB more
+# to download (gzip), 14 KB unpacked.
+javascript_eval = "yes"

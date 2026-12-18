@@ -8,12 +8,16 @@ extends RefCounted
 ##                scarves, treasure, favourite games and skills
 ##   "last_seen"  when it was last out (Unix seconds; 0 if never)
 ## Only the active slime lives on screen; the others are just their records,
-## paused: they don't get hungry or tired while they're put away.
+## paused: they don't get hungry or tired while they're put away. It keeps
+## track of which records changed since they were last saved, so only those
+## get written (save_store.gd).
 
-const MAX := 6  # The most slimes you can have.
+const MAX := 100  # The most slimes you can have.
 
 var slimes: Array[Dictionary] = []
 var active_id := ""
+
+var _changed := {}  # Ids of records changed since they were saved.
 
 
 func size() -> int:
@@ -48,6 +52,7 @@ func add(pet: Dictionary, name := "", id := "") -> Dictionary:
 			id = new_id()
 	var rec := {"id": id, "name": name, "pet": pet.duplicate(true), "last_seen": 0.0}
 	slimes.append(rec)
+	_changed[id] = true
 	if active().is_empty():
 		active_id = id
 	return rec
@@ -62,6 +67,7 @@ func remove(id: String) -> bool:
 	for i in slimes.size():
 		if slimes[i]["id"] == id:
 			slimes.remove_at(i)
+			_changed.erase(id)
 			if id == active_id:
 				active_id = slimes[0]["id"]
 			return true
@@ -83,6 +89,28 @@ func keep_active(pet: Dictionary, now := Time.get_unix_time_from_system()) -> vo
 		return
 	rec["pet"] = pet.duplicate(true)
 	rec["last_seen"] = now
+	_changed[rec["id"]] = true
+
+
+## Whether the record `id` has changed since it was last saved.
+func is_changed(id: String) -> bool:
+	return _changed.has(id)
+
+
+## Says the record `id` has changed (or, `changed` false, has been saved).
+func mark(id: String, changed := true) -> void:
+	if not changed:
+		_changed.erase(id)
+	elif not find(id).is_empty():
+		_changed[id] = true
+
+
+## The ids of every slime, in order.
+func ids() -> PackedStringArray:
+	var out := PackedStringArray()
+	for s in slimes:
+		out.append(s["id"])
+	return out
 
 
 ## A new random id: 12 hex digits.

@@ -29,6 +29,11 @@ extends Node2D
 var cursor_override: Variant = null
 
 var settings := Settings.new()
+## Seconds between saves while it runs, in case it doesn't get to save on
+## the way out (a crash, the power going). It also saves when you quit, when
+## the window loses focus and after changes in the menu.
+const SAVE_EVERY := 120.0
+
 var store := SaveStore.new()
 ## Every slime you have; `slime` is the active one's (slime_roster.gd).
 var roster := SlimeRoster.new()
@@ -46,6 +51,9 @@ var effects: SlimeEffects
 var pacer: FramePacer
 
 var _save_t := 0.0
+## In the browser, what the page calls when it's hidden or closed (kept, so
+## the browser can keep calling it).
+var _on_page_hidden: JavaScriptObject
 var _first_run := false
 
 
@@ -114,7 +122,9 @@ func _ready() -> void:
 		else:
 			slime.say("Hi! Drag me, pet me,\nright-click me for snacks!", 8.0)
 
-	if not OS.has_feature("web"):
+	if OS.has_feature("web"):
+		_save_when_page_hidden()
+	else:
 		# While something's dragged, or the menu's open, the whole window
 		# takes the mouse.
 		click_through = ClickThrough.new(get_window(), [slime, pantry, toybox, fx], func() -> bool: return hand.is_dragging() or menu.is_busy())
@@ -142,7 +152,7 @@ func _process(delta: float) -> void:
 	if menu.is_busy():
 		slime.brain.delay_next(1.0)  # It waits to see what you pick.
 	_save_t += delta
-	if _save_t > 30.0:
+	if _save_t > SAVE_EVERY:
 		_save()
 	desktop.poll(delta)
 	appearance.poll(delta)
@@ -404,6 +414,27 @@ func _save() -> void:
 	_save_t = 0.0
 	roster.keep_active(slime.snapshot())
 	store.save(settings, roster, slime.position.x / maxf(desktop.world.size.x, 1.0))
+
+
+## In the browser: saves when the page is hidden or goes away (closing the
+## tab or the browser, with the mouse or the keyboard, and switching away on
+## a phone, after which the browser may close it without warning). It has to
+## save right then, in the browser's event. Godot keeps user:// in memory and
+## copies it into the browser's storage (IndexedDB) a little later, which a
+## page that's closing doesn't live to finish; so the files just written are
+## also kept in localStorage, which is written at once, and put back at the
+## next start if they're newer (SaveStore.stash(), unstash()).
+func _save_when_page_hidden() -> void:
+	_on_page_hidden = JavaScriptBridge.create_callback(func(args: Array) -> void:
+		# On the way out, "pagehide" comes first, while the page still counts
+		# as visible.
+		var leaving: bool = args.size() > 0 and args[0].type == "pagehide"
+		if leaving or JavaScriptBridge.get_interface("document").visibilityState == "hidden":
+			_save()
+			store.stash()
+			JavaScriptBridge.force_fs_sync())
+	JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", _on_page_hidden)
+	JavaScriptBridge.get_interface("window").addEventListener("pagehide", _on_page_hidden)
 
 
 ## Loads the save file. Returns where along the screen the slime was (0-1).
