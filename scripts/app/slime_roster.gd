@@ -84,7 +84,13 @@ func set_active(id: String) -> bool:
 
 ## Writes the active slime's current snapshot back into its record.
 func keep_active(pet: Dictionary, now := Time.get_unix_time_from_system()) -> void:
-	var rec := active()
+	keep(active_id, pet, now)
+
+
+## Writes slime `id`'s current snapshot back into its record (any slime out
+## on the screen, not just the active one).
+func keep(id: String, pet: Dictionary, now := Time.get_unix_time_from_system()) -> void:
+	var rec := find(id)
 	if rec.is_empty():
 		return
 	rec["pet"] = pet.duplicate(true)

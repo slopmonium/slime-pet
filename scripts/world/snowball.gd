@@ -73,10 +73,9 @@ func tick(delta: float) -> void:
 		_rest = false
 		return
 	if _rest:
-		var moved := [position]
-		if push_out_of(slime_body()[0], position, reach(), moved) == Vector2.ZERO:
+		if not touches_a_slime(position, reach()):
 			return
-		_rest = false  # The slime bumped into it.
+		_rest = false  # A slime bumped into it.
 	var r := reach()
 	vel.y += GRAVITY * delta
 	position += vel * delta
@@ -113,25 +112,25 @@ func tick(delta: float) -> void:
 	_meet_slime()
 
 
-## Splat on the slime (or, slow, just rest against it).
+## Splat on a slime (or, slow, just rest against it).
 func _meet_slime() -> void:
 	if _grace > 0.0 or is_queued_for_deletion():
 		return
-	var info := slime_body()
-	var moved := [position]
-	var n := push_out_of(info[0], position, reach(), moved)
-	if n == Vector2.ZERO:
-		return
-	var into := -(vel - (info[1] as Vector2)).dot(n)
-	if into > 250.0 * ui and thrown_by == "you":
-		_burst(&"snow_splat", position - n * reach() * 0.6, into)
-		return
-	if into > 700.0 * ui and thrown_by != "":
-		_burst(&"snow_burst", position, 0.0)  # Squashed flat.
-		return
-	position = moved[0]
-	if into > 0.0:
-		vel += n * into
+	for info: Array in slime_bodies():
+		var moved := [position]
+		var n := push_out_of(info[0], position, reach(), moved)
+		if n == Vector2.ZERO:
+			continue
+		var into := -(vel - (info[1] as Vector2)).dot(n)
+		if into > 250.0 * ui and thrown_by == "you":
+			_burst(&"snow_splat", position - n * reach() * 0.6, into)
+			return
+		if into > 700.0 * ui and thrown_by != "":
+			_burst(&"snow_burst", position, 0.0)  # Squashed flat.
+			return
+		position = moved[0]
+		if into > 0.0:
+			vel += n * into
 
 
 func _burst(what: StringName, at: Vector2, amount: float) -> void:

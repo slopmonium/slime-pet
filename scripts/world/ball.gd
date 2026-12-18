@@ -16,7 +16,7 @@ var ang := 0.0
 
 var _squash := 0.0  # Visual squash after a bounce (0-1).
 var _squash_dir := Vector2.DOWN
-var _prev_hit := false
+var _prev_hits := {}  # The slimes (keys) it was touching last frame.
 
 var radius: float:
 	get:
@@ -93,15 +93,17 @@ func _move(delta: float) -> void:
 	position = position.clamp(world.position + Vector2(r, r), world.end - Vector2(r, r))
 
 
-## Bounces off the slime, treating its body as an ellipse.
+## Bounces off whichever slime it runs into, treating its body as an ellipse.
 func _bounce_off_body() -> void:
-	var info := slime_body()
-	var body_vel: Vector2 = info[1]
 	var r := radius
-	var moved := [position]
-	var n := push_out_of(info[0], position, r, moved)
-	var hit := n != Vector2.ZERO
-	if hit:
+	var hits := {}
+	for info: Array in slime_bodies():
+		var body_vel: Vector2 = info[1]
+		var moved := [position]
+		var n := push_out_of(info[0], position, r, moved)
+		if n == Vector2.ZERO:
+			continue
+		hits[info[2]] = true
 		position = moved[0]
 		var rel := vel - body_vel
 		var into := rel.dot(n)
@@ -110,10 +112,10 @@ func _bounce_off_body() -> void:
 			vel = rel + body_vel
 			vel.y = minf(vel.y, -80.0) if n.y < -0.5 else vel.y
 			spin += rel.x / r * 0.3
-			if not _prev_hit:
+			if not _prev_hits.has(info[2]):
 				_bounce_squash(-n, -into)
 				hit_body.emit(position - n * r, -into)
-	_prev_hit = hit
+	_prev_hits = hits
 
 
 func _bounce_squash(dir: Vector2, speed := 600.0) -> void:

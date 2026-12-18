@@ -58,8 +58,7 @@ func tick(delta: float) -> void:
 
 
 func _touches_slime() -> bool:
-	var moved := [position]
-	return push_out_of(slime_body()[0], position, reach(), moved) != Vector2.ZERO
+	return touches_a_slime(position, reach())
 
 
 func _give() -> void:

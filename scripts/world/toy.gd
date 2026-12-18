@@ -58,9 +58,11 @@ var game := ""
 var set_id := 0
 var ui := 1.0
 var world := Rect2(0, 0, 1280, 720)
-## Returns the slime's body as [Rect2 bounds, Vector2 velocity], so toys can
-## bounce off it without knowing what a slime is. Set by the toybox.
-var obstacle := Callable()
+## Returns the bodies of the slimes out on the screen, the active one first,
+## each as [Rect2 bounds, Vector2 velocity, int key] (`key` tells them apart
+## and stays the same while that slime is out), so toys can bounce off them
+## without knowing what a slime is. Set by the toybox.
+var obstacles := Callable()
 ## Returns where your cursor is (window pixels). Set by the toybox.
 var cursor := Callable()
 var held := false
@@ -355,12 +357,29 @@ func cursor_at() -> Vector2:
 	return cursor.call() if cursor.is_valid() else Vector2(-99999, -99999)
 
 
-## The slime's body: [Rect2 bounds, Vector2 velocity] (an empty rect if
-## there's no slime to ask).
+## The active slime's body: [Rect2 bounds, Vector2 velocity, int key] (an
+## empty rect if there's no slime to ask). For what only the active slime
+## does: a bird that perches on it, slimelings going home.
 func slime_body() -> Array:
-	if not obstacle.is_valid():
-		return [Rect2(), Vector2.ZERO]
-	return obstacle.call()
+	var bodies := slime_bodies()
+	return bodies[0] if not bodies.is_empty() else [Rect2(), Vector2.ZERO, 0]
+
+
+## Every slime's body, the active one first (see `obstacles`). For bumping
+## into: a toy bounces off whichever slime it hits.
+func slime_bodies() -> Array:
+	if not obstacles.is_valid():
+		return []
+	return obstacles.call()
+
+
+## Whether a circle at `pos` (radius `r`) touches any slime's body.
+func touches_a_slime(pos: Vector2, r: float) -> bool:
+	var moved := [pos]
+	for info: Array in slime_bodies():
+		if push_out_of(info[0], pos, r, moved) != Vector2.ZERO:
+			return true
+	return false
 
 
 ## Pushes a circle at `pos` (radius `r`) out of the slime's body, treated as

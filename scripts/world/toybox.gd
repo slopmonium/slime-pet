@@ -25,9 +25,10 @@ const MAX_SETS := 3
 
 var world := Rect2(0, 0, 1280, 720)
 var ui := 1.0  # Size of the toys: screen scale * chosen size.
-## Returns the slime's body as [Rect2 bounds, Vector2 velocity], for toys to
-## bounce off. Set by the app.
-var obstacle := Callable()
+## Returns the slimes' bodies, the active one first, each as [Rect2 bounds,
+## Vector2 velocity, int key], for toys to bounce off (Toy.obstacles). Set
+## by the app.
+var obstacles := Callable()
 ## Returns where your cursor is, for toys that care. Set by the app.
 var cursor := Callable()
 
@@ -144,7 +145,7 @@ func add(toy: Toy, set_id := -1) -> Toy:
 	toy.set_id = set_id if set_id >= 0 else new_set()
 	toy.world = world
 	toy.ui = ui
-	toy.obstacle = obstacle
+	toy.obstacles = obstacles
 	toy.cursor = cursor
 	toy.hit_body.connect(func(p: Vector2, speed: float) -> void: hit_body.emit(p, speed))
 	toy.shoved_body.connect(func(by: Vector2, v: Vector2, p: Vector2) -> void: shoved_body.emit(by, v, p))
@@ -190,7 +191,7 @@ func put_all_away() -> void:
 		t.send_away()
 
 
-## The slime landed on the floor at `at` (Slime.landed).
+## A slime landed on the floor at `at` (Slime.landed).
 func stepped_on(at: Vector2, impact: float) -> void:
 	landed_on(at, impact, null)
 

@@ -39,7 +39,7 @@ var _tilt := -1.0  # The plank's tilt now, -1 (left end down) to 1 (right end do
 var _tilt_v := 0.0
 var _rest := false
 var _slam_cd := 0.0
-var _was_above := false  # The slime was above the high end last frame.
+var _was_above := {}  # The slimes (keys) above the high end last frame.
 
 
 func _init() -> void:
@@ -158,20 +158,22 @@ func tick(delta: float) -> void:
 		_catch_balls()
 
 
-## The slime coming down onto the high end, fast: slam.
+## A slime coming down onto the high end, fast: slam.
 func _watch_slime() -> void:
-	var body := slime_body()
-	var box: Rect2 = body[0]
-	if not box.has_area():
-		_was_above = false
-		return
-	var v: Vector2 = body[1]
-	var top := end_at(-down)
-	var over := absf(box.get_center().x - top.x) < maxf(box.size.x * 0.35, 18.0 * ui) + 14.0 * ui
-	var above := box.end.y < top.y + 6.0 * ui
-	if over and _was_above and not above and v.y > SLAM_SPEED * ui:
-		slam(v.y / sqrt(ui))
-	_was_above = above and over
+	var was := _was_above
+	_was_above = {}
+	for body: Array in slime_bodies():
+		var box: Rect2 = body[0]
+		if not box.has_area():
+			continue
+		var v: Vector2 = body[1]
+		var top := end_at(-down)
+		var over := absf(box.get_center().x - top.x) < maxf(box.size.x * 0.35, 18.0 * ui) + 14.0 * ui
+		var above := box.end.y < top.y + 6.0 * ui
+		if over and was.has(body[2]) and not above and v.y > SLAM_SPEED * ui:
+			slam(v.y / sqrt(ui))
+		if above and over:
+			_was_above[body[2]] = true
 
 
 ## A free ball resting on (or rolling slowly onto) the low end gets loaded.

@@ -24,6 +24,11 @@ extends Node2D
 ##   app/slime_effects.gd     the slime's signals -> particles
 ##   app/settings.gd, save_store.gd   choices, and saving between runs
 ##   app/slime_roster.gd      every slime you have, and which one is out
+##
+## More than one slime can be out at once (`slimes`): the active one, whose
+## menu it is, and others beside it (add_slime()). Toys bounce off them all
+## and the hand works on whichever is under the cursor; what a toy does to
+## a slime goes to the one it happened at (_slime_near()).
 
 ## Set to a Vector2 to fake the cursor position (for testing); null = real cursor.
 var cursor_override: Variant = null
@@ -45,9 +50,15 @@ var menu: SlimeMenu
 var _carry_tips := 0  # Times the slime has explained the chalk this run.
 var pantry: Pantry
 var toybox: Toybox
+## The active slime: the one whose menu it is.
 var slime: Slime
+## Every slime out on the screen: the active one first, then any others in
+## the order they came out (each later one is drawn on top).
+var slimes: Array[Slime] = []
+var _ids := {}  # The other slimes out (not the active one) -> their roster ids.
 var fx: Fx
-var effects: SlimeEffects
+var effects: SlimeEffects  # The active slime's.
+var _effects := {}  # The other slimes' (Slime -> SlimeEffects).
 var pacer: FramePacer
 
 var _save_t := 0.0
@@ -79,18 +90,17 @@ func _ready() -> void:
 	slime = Slime.new()
 	slime.name = "Slime"
 	add_child(slime)
+	slimes.append(slime)
 	add_child(toybox)
 	fx = Fx.new()
 	fx.name = "Fx"
 	add_child(fx)
-	slime.pantry = pantry
-	slime.toys = toybox
 	pantry.snack_released.connect(slime.notice)  # It goes for a snack once you let go.
-	effects = SlimeEffects.new(slime, fx)
+	effects = _wire_slime(slime)
 	_connect_toys()
 
-	hand = Hand.new(slime, pantry, toybox, fx, _read_cursor)
-	hand.touched.connect(slime.interacted)
+	hand = Hand.new(slimes, pantry, toybox, fx, _read_cursor)
+	hand.touched.connect(func(s: Slime) -> void: s.interacted())
 	hand.menu_requested.connect(_open_menu)
 	hand.carry_started.connect(_carry_tip)
 
@@ -102,7 +112,7 @@ func _ready() -> void:
 
 	# Full frame rate while any of these is busy (app/frame_pacer.gd).
 	pacer = FramePacer.new([
-		hand.is_busy, slime.is_lively, pantry.is_busy,
+		hand.is_busy, _any_lively, pantry.is_busy,
 		toybox.is_busy,
 		menu.is_busy,
 	])
@@ -131,7 +141,9 @@ func _ready() -> void:
 	else:
 		# While something's dragged, or the menu's open, the whole window
 		# takes the mouse.
-		click_through = ClickThrough.new(get_window(), [slime, pantry, toybox, fx], func() -> bool: return hand.is_dragging() or menu.is_busy())
+		var sources: Array[Object] = [pantry, toybox, fx]
+		sources.append_array(slimes)
+		click_through = ClickThrough.new(get_window(), sources, func() -> bool: return hand.is_dragging() or menu.is_busy())
 		hand.drag_started.connect(click_through.take_whole_window)
 
 
@@ -163,9 +175,9 @@ func _process(delta: float) -> void:
 	pacer.update(delta)
 
 
-## While the slime is carried onto another monitor, the window moves there.
+## While a slime is carried onto another monitor, the window moves there.
 func _follow_slime_across_screens() -> void:
-	if hand.is_holding(slime):
+	if hand.held_slime() != null:
 		var i := desktop.screen_at(hand.position)
 		if i >= 0 and i != desktop.screen:
 			desktop.move_to(i)
@@ -184,13 +196,52 @@ func _read_cursor() -> Vector2:
 	return desktop.cursor()
 
 
-## Toys bounce off the slime's body, and the slime reacts to them.
+## Wires up a slime that's out: its snacks and toys, its particles
+## (returned), and what it does to the toys.
+func _wire_slime(s: Slime) -> SlimeEffects:
+	s.pantry = pantry
+	s.toys = toybox
+	var fx_of := SlimeEffects.new(s, fx)
+	s.landed.connect(toybox.stepped_on)
+	s.ate.connect(func(_kind: int) -> void: toybox.crumbs(Vector2(s.mouth().x, s.world.end.y)))
+	return fx_of
+
+
+func _any_lively() -> bool:
+	for s in slimes:
+		if s.is_lively():
+			return true
+	return false
+
+
+## The slime that something at `at` happened to: the one whose body is
+## there (the nearest, if they overlap), else the active one.
+func _slime_near(at: Vector2) -> Slime:
+	if slimes.size() == 1:
+		return slime
+	var best := slime
+	var best_d := INF
+	for s in slimes:
+		var r := s.body.rect
+		if not r.grow(24.0 * desktop.ui_scale).has_point(at):
+			continue
+		var d := r.get_center().distance_squared_to(at)
+		if d < best_d:
+			best = s
+			best_d = d
+	return best
+
+
+## Toys bounce off the slimes' bodies, and the slime hit reacts.
 func _connect_toys() -> void:
-	toybox.obstacle = func() -> Array:
-		var v := slime.body.soft.com_vel
-		return [slime.body.rect, Vector2(v.x, -v.y)]
-	toybox.hit_body.connect(slime.bonked)
-	toybox.shoved_body.connect(slime.shoved)
+	toybox.obstacles = func() -> Array:
+		var out := []
+		for s in slimes:
+			var v := s.body.soft.com_vel
+			out.append([s.body.rect, Vector2(v.x, -v.y), s.get_instance_id()])
+		return out
+	toybox.hit_body.connect(func(at: Vector2, speed: float) -> void: _slime_near(at).bonked(at, speed))
+	toybox.shoved_body.connect(func(by: Vector2, vel: Vector2, at: Vector2) -> void: _slime_near(at).shoved(by, vel, at))
 	toybox.cursor = _read_cursor
 	toybox.grabbed.connect(slime.offer_toy)
 	toybox.thrown.connect(slime.offer_toy)
@@ -199,10 +250,10 @@ func _connect_toys() -> void:
 	toybox.tapped.connect(slime.played_with)
 	toybox.gone.connect(func(at: Vector2) -> void: fx.sparkles(at, 6))
 	toybox.happened.connect(_on_toy_happened)
-	slime.landed.connect(toybox.stepped_on)
-	slime.ate.connect(func(_kind: int) -> void: toybox.crumbs(Vector2(slime.mouth().x, slime.world.end.y)))
 
 
+## What a toy did. Bumps and splashes go to the slime they happened at;
+## games and slimelings are the active slime's.
 func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 	match what:
 		&"treasure":
@@ -210,7 +261,7 @@ func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 			fx.sparkles(at, 8, Color(1.0, 0.9, 0.45))
 			_save()
 		&"rain":
-			slime.rained_on(at)
+			_slime_near(at).rained_on(at)
 		&"merge":
 			slime.absorb(at)
 		&"merge_in":
@@ -230,7 +281,7 @@ func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 			slime.hit_you(at)
 		&"snow_splat":
 			fx.puff(at, Snowball.SNOW, 10, 9.0)
-			slime.snowed(at, amount)
+			_slime_near(at).snowed(at, amount)
 		&"poof":
 			if amount > 0.0:
 				fx.puff(at, Color(0.55, 0.55, 0.62), 9, 9.0)  # A trick fizzled: smoke.
@@ -242,7 +293,7 @@ func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 			slime.encore()
 		&"gift":
 			fx.sparkles(at, 10, Color(1.0, 0.7, 0.85))
-			slime.got_gift(at)
+			_slime_near(at).got_gift(at)
 		&"balloon_bat":
 			slime.counted(int(amount))
 		&"balloon_down":
@@ -258,7 +309,7 @@ func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 		&"save":
 			fx.puff(at, Color(1.0, 1.0, 1.0, 0.85), 6, 7.0)
 		&"boing":
-			slime.boinged(amount)
+			_slime_near(at).boinged(amount)
 		&"launch":
 			fx.puff(at, Color(1.0, 1.0, 1.0, 0.8), 6, 6.0)
 			fx.sparkles(at, 3)
@@ -279,35 +330,45 @@ func _on_toy_happened(what: StringName, at: Vector2, amount: float) -> void:
 func _apply_world(shift := Vector2.ZERO) -> void:
 	if shift != Vector2.ZERO:
 		hand.shift(shift)
-		slime.shift(shift)
+		for s in slimes:
+			s.shift(shift)
 		pantry.shift(shift)
 		toybox.shift(shift)
 		fx.shift(shift)
 	var world := desktop.world
 	var size := desktop.ui_scale * settings.size_mult()
-	slime.world = world
-	slime.reach = desktop.reach
-	slime.ui = desktop.ui_scale
-	slime.base_px = size  # The slime eases to its new size (body.grow()).
+	for s in slimes:
+		_fit_slime(s)
 	fx.world = world
 	fx.ui = size
 	pantry.set_world(world, size)
 	toybox.set_world(world, size)
 	hand.ui_scale = desktop.ui_scale
 	menu.style(appearance.palette, desktop.ui_scale)
-	slime.keep_inside()
+	for s in slimes:
+		s.keep_inside()
+
+
+## Gives slime `s` the monitor and the chosen size.
+func _fit_slime(s: Slime) -> void:
+	s.world = desktop.world
+	s.reach = desktop.reach
+	s.ui = desktop.ui_scale
+	s.base_px = desktop.ui_scale * settings.size_mult()  # It eases to its new size (body.grow()).
 
 
 ## Light or dark mode changed.
 func _apply_look() -> void:
-	slime.palette = appearance.palette
+	for s in slimes:
+		s.palette = appearance.palette
 	menu.style(appearance.palette, desktop.ui_scale)
 
 
 ## The graphics quality changed (or the app is starting).
 func _apply_quality() -> void:
 	var q := RenderQuality.preset(settings.quality)
-	slime.quality = q
+	for s in slimes:
+		s.quality = q
 	pacer.quality = q
 	Toy.in_3d = settings.extras_3d
 
@@ -387,6 +448,9 @@ func _open_menu(_at: Vector2) -> void:
 func switch_to(id: String) -> bool:
 	if id == roster.active_id or roster.find(id).is_empty():
 		return false
+	var beside := slime_out(id)
+	if beside != null:
+		remove_slime(beside)  # Out beside it: it goes in first.
 	hand.let_go(slime)
 	_poof(slime.body_color())
 	for kid: Toy in toybox.all("slimeling"):
@@ -424,6 +488,9 @@ func adopt() -> String:
 func let_go(id: String) -> bool:
 	if roster.size() <= 1 or roster.find(id).is_empty():
 		return false
+	var beside := slime_out(id)
+	if beside != null:
+		remove_slime(beside)
 	if id == roster.active_id:
 		var ids := roster.ids()
 		var i := ids.find(id)
@@ -440,10 +507,67 @@ func _slime_names() -> PackedStringArray:
 	return out
 
 
-## A poof round the slime (hiding a swap): a cloud in `color`, and a ring of
-## sparkles.
-func _poof(color: Color) -> void:
-	var r := slime.body.rect
+## Brings your slime `id` out beside the active one, at `at` (beside it if
+## INF), just as it was saved. Returns it, or null if `id` isn't one of
+## yours, or is out already. It works like the active one in every way but
+## the menu, which stays the active one's.
+func add_slime(id: String, at := Vector2.INF) -> Slime:
+	var rec := roster.find(id)
+	if rec.is_empty() or id == roster.active_id or slime_out(id) != null:
+		return null
+	var s := Slime.new()
+	s.name = "Slime_" + id
+	add_child(s)
+	move_child(s, slimes[-1].get_index() + 1)  # Drawn over the slimes out already, under the toys.
+	slimes.append(s)
+	_ids[s] = id
+	_effects[s] = _wire_slime(s)
+	s.restore(rec["pet"])
+	s.pet_name = rec["name"]
+	_fit_slime(s)
+	s.palette = appearance.palette
+	s.quality = RenderQuality.preset(settings.quality)
+	if at == Vector2.INF:
+		var side := -1.0 if slime.position.x > desktop.world.get_center().x else 1.0
+		at = Vector2(slime.position.x + side * 220.0 * desktop.ui_scale * settings.size_mult(), desktop.world.end.y)
+	s.place(at)
+	s.keep_inside()
+	if click_through != null:
+		click_through.add_source(s)
+	return s
+
+
+## Puts away a slime that's out beside the active one (never the active
+## one), saving it into its record first. Returns false if it isn't out.
+func remove_slime(s: Slime) -> bool:
+	if s == slime or s not in slimes:
+		return false
+	hand.let_go(s)
+	s.stop_playing()  # Lets go of any toys.
+	roster.keep(_ids[s], s.snapshot())
+	slimes.erase(s)
+	_ids.erase(s)
+	_effects.erase(s)
+	if click_through != null:
+		click_through.remove_source(s)
+	s.queue_free()
+	return true
+
+
+## Your slime `id` if it's out beside the active one, else null.
+func slime_out(id: String) -> Slime:
+	for s: Slime in _ids:
+		if _ids[s] == id:
+			return s
+	return null
+
+
+## A poof round slime `s` (the active one if null), hiding a swap: a cloud
+## in `color`, and a ring of sparkles.
+func _poof(color: Color, s: Slime = null) -> void:
+	if s == null:
+		s = slime
+	var r := s.body.rect
 	var c := r.get_center()
 	var radius := maxf(r.size.x, r.size.y) * 0.5
 	for i in 10:
@@ -504,7 +628,9 @@ func _next_screen() -> void:
 	pantry.clear()
 	toybox.clear()
 	desktop.next_screen()
-	slime.place(Vector2(desktop.world.size.x * 0.5, desktop.world.end.y - 300.0 * desktop.ui_scale))
+	for i in slimes.size():
+		var x := desktop.world.size.x * (0.5 + 0.12 * ((i + 1) / 2) * (1.0 if i % 2 == 1 else -1.0))
+		slimes[i].place(Vector2(x, desktop.world.end.y - 300.0 * desktop.ui_scale))
 
 
 # ---------------------------------------------------------------- Saving
@@ -513,6 +639,8 @@ func _next_screen() -> void:
 func _save() -> void:
 	_save_t = 0.0
 	roster.keep_active(slime.snapshot())
+	for s: Slime in _ids:
+		roster.keep(_ids[s], s.snapshot())
 	store.save(settings, roster, slime.position.x / maxf(desktop.world.size.x, 1.0))
 
 
