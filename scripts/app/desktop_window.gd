@@ -59,6 +59,13 @@ func fit() -> void:
 		# A borderless window exactly the size of the screen can be treated as
 		# "fullscreen" by the OS or GPU driver, which may turn off transparency.
 		r.size.y -= 1
+	elif OS.get_name() == "Windows":
+		# Godot on Windows takes a borderless window exactly the size of the
+		# work area (the screen less the taskbar) for a maximized one: it then
+		# counts it a couple of pixels shorter than it is and clips its bottom
+		# rows off, just above the taskbar. One pixel taller, upward, it isn't.
+		r.position.y -= 1
+		r.size.y += 1
 	var shift := Vector2(_window.position - r.position) if _placed else Vector2.ZERO
 	_placed = true
 	_window.position = r.position

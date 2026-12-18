@@ -329,11 +329,28 @@ func release(mouse_vel: Vector2) -> void:
 	super(mouse_vel)
 
 
+## Round all of it: a band along the plank as it's tipped now, deep enough
+## for the seats and handlebars (and its top, seen from a little above), and
+## a box round the stand. On Windows the region also clips what's drawn
+## (passthrough.gd), so it covers everything drawn, not just roughly where it is.
 func collect_regions(out: Array[PackedVector2Array]) -> void:
 	if alpha() <= 0.0:
 		return
-	var c := (position / 2.0).round() * 2.0
-	out.append(Shapes.ellipse(c + Vector2(0.0, -STAND * 0.6 * ui), LENGTH * 0.5 * ui + 8.0 * ui, (STAND * 0.6 + 14.0) * ui, 0.0, 18))
+	var k := _size()
+	var pv := position + Vector2(0.0, -(STAND + LIFT) * k)
+	var a := _tilt * max_angle()
+	var along := Vector2(cos(a), sin(a)) * (LENGTH * 0.5 + 6.0) * k
+	var up := Vector2(sin(a), -cos(a))
+	var above := up * 32.0 * k
+	var below := -up * 14.0 * k
+	out.append(PackedVector2Array([pv - along + above, pv + along + above, pv + along + below, pv - along + below]))
+	out.append(Shapes.rect(Rect2(position.x - 28.0 * k, pv.y - 6.0 * k, 56.0 * k, (STAND + LIFT + 10.0) * k)))
+
+
+## How big it's drawn (pixels per unit): ui, after popping in.
+func _size() -> float:
+	var pop := minf(_age * 5.0, 1.0)
+	return ui * (0.3 + 0.7 * pop + sin(pop * PI) * 0.2)
 
 
 func _draw() -> void:
@@ -344,8 +361,7 @@ func _draw() -> void:
 ## steel bolt through the top, a blue seat at each end with a handlebar in
 ## front of it.
 func parts() -> Array[Flat3D.Part]:
-	var pop := minf(_age * 5.0, 1.0)
-	var k := ui * (0.3 + 0.7 * pop + sin(pop * PI) * 0.2)
+	var k := _size()
 	var out: Array[Flat3D.Part] = []
 	var p := Vector3(0.0, STAND * k, 0.0)
 	var depth := DEPTH * k

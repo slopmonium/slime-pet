@@ -206,5 +206,10 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 	for p in _hull:
 		snapped.append(p.snapped(Vector2(8.0, 8.0)))
 	var hull := Geometry2D.convex_hull(snapped)
-	if hull.size() >= 4:
-		out.append(hull)
+	if hull.size() < 4:
+		return
+	# Grown by as much as snapping can pull it in, plus the outline: on
+	# Windows the region also clips what's drawn (passthrough.gd), so a tight
+	# one shaves the tip off a pompom or the end off a scarf.
+	var grown := Geometry2D.offset_polygon(hull, 4.0 + MAX_OUTLINE + 1.0, Geometry2D.JOIN_MITER)
+	out.append(grown[0] if grown.size() == 1 else hull)
