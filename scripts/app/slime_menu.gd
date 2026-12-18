@@ -127,6 +127,14 @@ var _scroll_to := 0
 var _list_view := Rect2()
 var _list_rows := 0  # Rows in the list.
 var _bar := Rect2()
+# Dragging the list (with a finger or the mouse) or its scroll bar's thumb:
+# what's being dragged, where the press started, the scroll then, and how
+# fast it's moving (rows a second, for a fling when you let go).
+enum Drag { NONE, MAYBE, LIST, BAR }
+var _drag := Drag.NONE
+var _drag_y := 0.0
+var _drag_from := 0.0
+var _drag_vel := 0.0
 
 
 ## A button, or a row of them, on a page.
@@ -184,6 +192,7 @@ func open(screens: int) -> void:
 	_swap = 1.0
 	_hover = null
 	_pressed = null
+	_drag = Drag.NONE
 	visible = true
 	_relayout(true)
 
@@ -234,9 +243,10 @@ func tick(delta: float, pointer: Vector2) -> void:
 		_set_hover(under[0], under[1])
 	_swap = minf(1.0, _swap + delta * 6.0)
 	if _page == Page.PLAY:
-		_scroll = lerpf(_scroll, float(_scroll_to), 1.0 - exp(-18.0 * delta))
-		if absf(_scroll - _scroll_to) < 0.002:
-			_scroll = _scroll_to
+		if _drag != Drag.LIST and _drag != Drag.BAR:  # A drag moves it itself.
+			_scroll = lerpf(_scroll, float(_scroll_to), 1.0 - exp(-18.0 * delta))
+			if absf(_scroll - _scroll_to) < 0.002:
+				_scroll = _scroll_to
 		_place_rows()
 	var k := 1.0 - exp(-16.0 * delta)
 	_shown = Rect2(_shown.position.lerp(_box.position, k), _shown.size.lerp(_box.size, k))
@@ -258,12 +268,30 @@ func handle(event: InputEvent) -> bool:
 		if _page == Page.PLAY and mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 			_scroll_by(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 			return true
+		if mb.button_index == MOUSE_BUTTON_LEFT and not mb.pressed and _drag != Drag.NONE:
+			var was := _drag
+			_drag = Drag.NONE
+			if was != Drag.MAYBE:
+				# Let go: it coasts on a little, then settles on a row.
+				_scroll_to = clampi(roundi(_scroll + _drag_vel * 0.12), 0, _max_scroll())
+				_pressed = null
+				return true
 		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _page == Page.PLAY and _bar.has_area() \
-				and _bar.grow(4.0 * _u).has_point(mb.position - _box.position):
-			# The scroll bar: jumps to where you clicked on it.
-			var t := (mb.position.y - _box.position.y - _bar.position.y) / _bar.size.y
-			_scroll_to = clampi(roundi(t * _list_rows - LIST_ROWS * 0.5), 0, _max_scroll())
+				and _bar.grow_individual(12.0 * _u, 4.0 * _u, 12.0 * _u, 4.0 * _u).has_point(mb.position - _box.position):
+			# The scroll bar (a finger-sized target round it): its thumb
+			# jumps to where you pressed, then follows you.
+			_drag = Drag.BAR
+			_drag_vel = 0.0
+			_drag_to_bar(mb.position.y)
 			return true
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed and _page == Page.PLAY and _max_scroll() > 0 \
+				and _list_view.has_point(mb.position - _box.position):
+			# Maybe the start of a drag: a press that moves far enough
+			# scrolls the list instead of pressing the row under it.
+			_drag = Drag.MAYBE
+			_drag_y = mb.position.y
+			_drag_from = _scroll
+			_drag_vel = 0.0
 		if mb.button_index == MOUSE_BUTTON_LEFT:
 			if _pending != null:
 				return true  # Already doing something.
@@ -286,6 +314,22 @@ func handle(event: InputEvent) -> bool:
 		elif mb.button_index == MOUSE_BUTTON_RIGHT and mb.pressed:
 			close()
 		return true
+	var mm := event as InputEventMouseMotion
+	if mm and _drag != Drag.NONE and _page == Page.PLAY and not _closing:
+		if _drag == Drag.BAR:
+			_drag_to_bar(mm.position.y)
+			return true
+		var step := (ROW_H + ROW_GAP) * _u
+		if _drag == Drag.MAYBE and absf(mm.position.y - _drag_y) > 8.0 * _u:
+			_drag = Drag.LIST
+			_pressed = null  # Not a press on a row after all.
+		if _drag == Drag.LIST:
+			var was := _scroll
+			_scroll = clampf(_drag_from - (mm.position.y - _drag_y) / step, 0.0, float(_max_scroll()))
+			_scroll_to = roundi(_scroll)
+			var dt := maxf(get_process_delta_time(), 0.001)
+			_drag_vel = lerpf(_drag_vel, (_scroll - was) / dt, 0.5)
+			return true
 	var key := event as InputEventKey
 	if key and key.pressed and _page == Page.PLAY and not _closing and _type(key):
 		return true
@@ -1161,6 +1205,19 @@ func _clear_search() -> void:
 	_scroll_to = 0
 
 
+## Dragging the scroll bar: the thumb's middle follows `y` (window pixels).
+func _drag_to_bar(y: float) -> void:
+	var th := _thumb_h()
+	var t := (y - _box.position.y - _bar.position.y - th * 0.5) / maxf(_bar.size.y - th, 1.0)
+	_scroll = clampf(t, 0.0, 1.0) * _max_scroll()
+	_scroll_to = roundi(_scroll)
+
+
+## How tall the scroll bar's thumb is (pixels).
+func _thumb_h() -> float:
+	return maxf(_bar.size.y * float(_shown_rows()) / maxf(_list_rows, 1.0), 14.0 * _u)
+
+
 func _scroll_by(rows: int) -> void:
 	_scroll_to = clampi(_scroll_to + rows, 0, _max_scroll())
 
@@ -1409,7 +1466,6 @@ func _draw_play_extras(o: Vector2, accent: Color, a: float) -> void:
 	if _bar.has_area():
 		var b := Rect2(o + _bar.position, _bar.size)
 		_rounded(b, b.size.x * 0.5, Color(p.track, p.track.a * a))
-		var frac := float(_shown_rows()) / _list_rows
-		var th := maxf(b.size.y * frac, 14.0 * u)
+		var th := _thumb_h()
 		var ty := b.position.y + (b.size.y - th) * (_scroll / maxf(1.0, _max_scroll()))
 		_rounded(Rect2(b.position.x, ty, b.size.x, th), b.size.x * 0.5, Color(accent.darkened(0.15), 0.8 * a))
