@@ -15,6 +15,13 @@ const int NODES = 128;
 uniform vec3 node_t[128];
 uniform vec4 node_q[128]; // Quaternions (x, y, z, w).
 uniform float node_s = 1.0; // Pixels per hat unit.
+// What pure white is drawn as: the slime's own colour, for things that are
+// part of it (cat ears: designs/cat_ears.gd). White on every other hat.
+uniform vec3 tint = vec3(1.0);
+
+vec3 tinted(vec3 c) {
+	return min(c.r, min(c.g, c.b)) > 0.998 ? tint : c;
+}
 
 vec3 rotate_by(vec4 q, vec3 v) {
 	vec3 t = 2.0 * cross(q.xyz, v);

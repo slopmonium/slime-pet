@@ -50,8 +50,8 @@ enum Page { MAIN, FEED, PLAY, STYLE, SETTINGS }
 enum Kind { CHIP, SWATCH, HAT, SEGMENTS, TOGGLE, BACK, STATS, SEARCH, FAV, ROW }
 
 const TITLES := ["What shall we do?", "Snack time!", "Let's play…", "Looking good!", "Settings"]
-const FOOD_HINTS: PackedStringArray = ["Filling", "Filling, and happy", "Sugar rush!", "A new color", "Turns it into a cube"]
-const FOOD_ICONS: PackedStringArray = ["apple", "cookie", "candy", "berry", "sugar"]
+const FOOD_HINTS: PackedStringArray = ["Filling", "Filling, and happy", "Sugar rush!", "A new color", "Turns it into a cube", "Turns it into a cat"]
+const FOOD_ICONS: PackedStringArray = ["apple", "cookie", "candy", "berry", "sugar", "kitty"]
 const THEME_NAMES: PackedStringArray = ["Auto", "Light", "Dark"]
 
 # Sizes, in pixels at UI scale 1.

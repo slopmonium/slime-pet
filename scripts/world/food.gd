@@ -6,9 +6,9 @@ extends Node2D
 
 signal released  # You let go of it.
 
-enum Kind { APPLE, COOKIE, CANDY, BERRY, SUGAR_CUBE }
+enum Kind { APPLE, COOKIE, CANDY, BERRY, SUGAR_CUBE, KITTY_FRUIT }
 
-const NAMES: PackedStringArray = ["Apple", "Cookie", "Candy", "Rainbow Berry", "Sugar Cube"]
+const NAMES: PackedStringArray = ["Apple", "Cookie", "Candy", "Rainbow Berry", "Sugar Cube", "Kitty Fruit"]
 ## What each snack does to the slime's stats.
 const EFFECTS := [
 	{"full": 22.0, "happy": 4.0, "energy": 3.0},
@@ -16,6 +16,7 @@ const EFFECTS := [
 	{"full": 6.0, "happy": 12.0, "energy": 22.0},
 	{"full": 8.0, "happy": 8.0, "energy": 5.0},
 	{"full": 4.0, "happy": 10.0, "energy": 6.0},  # And it turns into a cube for a while.
+	{"full": 10.0, "happy": 12.0, "energy": 5.0},  # And it turns into a cat for a while.
 ]
 const BASE_RADIUS := 10.0
 const GRAVITY := 1800.0
@@ -148,6 +149,8 @@ static func draw_food(ci: CanvasItem, k: int, c: Vector2, r: float, rot: float, 
 			_berry(ci, r, mod)
 		Kind.SUGAR_CUBE:
 			_sugar_cube(ci, r, mod)
+		Kind.KITTY_FRUIT:
+			_kitty_fruit(ci, r, mod)
 	ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -225,3 +228,36 @@ static func _sugar_cube(ci: CanvasItem, r: float, m: Color) -> void:
 	for g: Vector2 in [Vector2(-0.3, -0.55), Vector2(0.25, -0.62), Vector2(-0.55, 0.15), Vector2(-0.3, 0.55), Vector2(0.45, 0.1), Vector2(0.3, 0.5)]:
 		ci.draw_rect(Rect2(g * r - Vector2.ONE * r * 0.06, Vector2.ONE * r * 0.12), Color(0.68, 0.72, 0.86) * m)
 	ci.draw_colored_polygon(Shapes.star(Vector2(r * 0.55, -r * 0.8), r * 0.32, r * 0.08, 4), Color(1, 1, 1, 0.95) * m)
+
+
+## A round orange fruit shaped like a cat's head: pointed ears, pink
+## inside, tabby stripes on top, a leaf on its stem, a little pink nose and
+## whisker dots.
+static func _kitty_fruit(ci: CanvasItem, r: float, m: Color) -> void:
+	var o := maxf(1.2, r * 0.13)
+	var dark := Color(0.6, 0.28, 0.1) * m
+	var peel := Color(1.0, 0.64, 0.3) * m
+	for side: float in [-1.0, 1.0]:
+		var ear := PackedVector2Array([Vector2(side * 0.12, -0.8) * r, Vector2(side * 0.78, -1.34) * r, Vector2(side * 0.96, -0.3) * r])
+		var mid := (ear[0] + ear[1] + ear[2]) / 3.0
+		var grown := PackedVector2Array()
+		var inner := PackedVector2Array()
+		for p in ear:
+			grown.append(mid + (p - mid) * (1.0 + 2.4 * o / r))
+			inner.append(mid + (p - mid) * 0.5 + Vector2(side * 0.04, -0.06) * r)
+		ci.draw_colored_polygon(grown, dark)
+		ci.draw_colored_polygon(ear, peel)
+		ci.draw_colored_polygon(inner, Color(1.0, 0.62, 0.72) * m)
+	ci.draw_line(Vector2(0.0, -r * 0.8), Vector2(r * 0.1, -r * 1.22), Color(0.36, 0.22, 0.12) * m, maxf(1.4, r * 0.16), true)
+	ci.draw_colored_polygon(Shapes.ellipse(Vector2(r * 0.36, -r * 1.22), r * 0.3, r * 0.14, -0.3, 12), Color(0.38, 0.75, 0.33) * m)
+	ci.draw_circle(Vector2.ZERO, r + o, dark)
+	ci.draw_circle(Vector2.ZERO, r, peel)
+	ci.draw_circle(Vector2(-r * 0.1, -r * 0.12), r * 0.74, Color(1.0, 0.72, 0.4) * m)
+	var stripe := Color(0.88, 0.44, 0.16) * m
+	for x: float in [-0.3, 0.0, 0.3]:
+		ci.draw_line(Vector2(x, -0.94) * r, Vector2(x * 0.75, -0.6) * r, stripe, maxf(1.2, r * 0.13), true)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(-0.14, 0.12) * r, Vector2(0.14, 0.12) * r, Vector2(0.0, 0.3) * r]), Color(1.0, 0.45, 0.6) * m)
+	for side: float in [-1.0, 1.0]:
+		for y: float in [0.14, 0.34]:
+			ci.draw_circle(Vector2(side * 0.48, y) * r, maxf(0.5, r * 0.06), Color(0.72, 0.34, 0.14) * m)
+	ci.draw_colored_polygon(Shapes.ellipse(Vector2(-r * 0.48, -r * 0.3), r * 0.13, r * 0.24, 0.4, 10), Color(1, 1, 1, 0.75) * m)

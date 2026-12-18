@@ -82,6 +82,8 @@ func eat(f: Food) -> void:
 		s.feelings.hyper = 25.0
 	if kind == Food.Kind.SUGAR_CUBE:
 		s.form.become_cube()
+	if kind == Food.Kind.KITTY_FRUIT:
+		s.form.become_cat()
 	s.ate.emit(kind)
 	if kind == Food.Kind.BERRY:
 		var choices := range(Slime.COLORS.size()).filter(func(i: int) -> bool: return i != s.color_index)

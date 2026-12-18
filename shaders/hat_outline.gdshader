@@ -23,5 +23,5 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = COLOR.rgb * 0.45;
+	ALBEDO = tinted(COLOR.rgb) * 0.45;
 }

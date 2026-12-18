@@ -17,7 +17,7 @@ void vertex() {
 
 void fragment() {
 	vec3 n = normalize(NORMAL);
-	vec3 col = COLOR.rgb;
+	vec3 col = tinted(COLOR.rgb);
 	vec3 to_light = normalize(vec3(-0.35, 0.65, 0.68));
 	float c = dot(n, to_light);
 	// Shade on the far side, a soft step into the lit side, a lighter patch

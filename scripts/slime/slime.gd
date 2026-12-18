@@ -15,7 +15,8 @@ extends Node2D
 ##   speech.gd        what it's saying or thinking
 ##   mood.gd          its mood (stats card) and facial expression
 ##   form.gd          its shape: itself, or a cube for a while (sugar cube)
-##   slime_hat.gd     the hat it's wearing, if any (hats/), and its scarf
+##   slime_hat.gd     the hat it's wearing, if any (hats/), its scarf, and
+##                    cat ears after a kitty fruit
 ##   slime_view.gd, skin_painter.gd, overlay.gd   drawing it
 ##
 ## The parts reach each other only through this object (it's also their
@@ -109,6 +110,8 @@ var hat: SlimeHat
 ## knitted (Scarf patterns, oldest first).
 var scarf: SlimeHat
 var scarves: Array[int] = []
+## Its cat ears and tuft of fur, while it's a cat (a kitty fruit: CatEars).
+var ears: SlimeHat
 var _painter: SlimeSkinPainter
 var _overlay: SlimeOverlay
 
@@ -123,10 +126,12 @@ func _init() -> void:
 	_overlay = SlimeOverlay.new(self)
 	hat = SlimeHat.new(self)
 	scarf = SlimeHat.new(self, &"scarf")
+	ears = SlimeHat.new(self, &"ears")
 	body.landed.connect(brain.on_land)
 	body.hit_wall.connect(_on_hit_wall)
 	feelings.swallowed.connect(_on_swallowed)
 	form.changed.connect(_on_form_changed)
+	form.cat_changed.connect(_on_cat_changed)
 
 
 func _ready() -> void:
@@ -169,6 +174,7 @@ func shift(offset: Vector2) -> void:
 	body.shift(offset)
 	hat.shift(offset)
 	scarf.shift(offset)
+	ears.shift(offset)
 	cursor += offset
 	_read_body()
 
@@ -503,6 +509,8 @@ func pet() -> void:
 	body.soft.squeeze(3.0)
 	brain.delay_next(1.5)
 	speech.forget("love")
+	if form.is_cat() and brain.state != SlimeBrain.State.SLEEP and randf() < 0.5:
+		say(["Purrr...", "Mrrrp!", "Prrr..."].pick_random(), 1.6)
 	felt_love.emit(head(), 1 if brain.state == SlimeBrain.State.SLEEP else 2)
 
 
@@ -593,7 +601,7 @@ func body_color() -> Color:
 
 
 func hit(p: Vector2) -> bool:
-	return body.hit(p) or hat.hit(p) or scarf.hit(p)
+	return body.hit(p) or hat.hit(p) or scarf.hit(p) or ears.hit(p)
 
 
 func head() -> Vector2:
@@ -603,7 +611,7 @@ func head() -> Vector2:
 ## Top middle of the slime, hat and all.
 func top() -> Vector2:
 	var h := body.head()
-	return Vector2(h.x, minf(h.y, hat.top_y()))
+	return Vector2(h.x, minf(h.y, minf(hat.top_y(), ears.top_y())))
 
 
 ## Where it holds things up on its head (a butterfly, the paper plane, a
@@ -673,6 +681,7 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 	out.append(Shapes.chamfer_rect(r, minf(r.size.x, r.size.y) * 0.3))
 	hat.collect_regions(out)
 	scarf.collect_regions(out)
+	ears.collect_regions(out)
 	for ur in _overlay.ui_rects:
 		out.append(Shapes.rect(Shapes.snap_rect(Rect2(ur.position + position, ur.size), 4.0)))
 
@@ -719,10 +728,13 @@ func _process(delta: float) -> void:
 	view.show_body(body, body_color())
 	hat.update(delta)  # Rides the body as it was just shown.
 	scarf.update(delta)
+	ears.tint = body_color()
+	ears.update(delta)
 	var room := hat.rect()
-	var scarf_room := scarf.rect()
-	if scarf_room.has_area():
-		room = room.merge(scarf_room) if room.has_area() else scarf_room
+	for worn: SlimeHat in [scarf, ears]:
+		var r := worn.rect()
+		if r.has_area():
+			room = room.merge(r) if room.has_area() else r
 	var arm_shape: Array = arm.call() if arm.is_valid() else []
 	if arm_shape.is_empty():
 		arm_shape = [PackedVector2Array(), PackedFloat32Array()]
@@ -751,6 +763,20 @@ func _on_form_changed(cube: bool) -> void:
 		feelings.surprise = 1.0
 	else:
 		feelings.happy = 1.2
+	transformed.emit(body.rect.get_center(), maxf(body.rect.size.x, body.rect.size.y) * 0.5)
+
+
+## It turned into a cat (a kitty fruit), or back.
+func _on_cat_changed(cat: bool) -> void:
+	ears.wear_design(CatEars.new() if cat else null)
+	body.soft.squeeze(4.0 if cat else -3.0)
+	body.soft.wobble(5.0)
+	if cat:
+		feelings.happy = 1.4
+		if not is_asleep():
+			say("Meow!", 2.0)
+	else:
+		feelings.surprise = 0.8
 	transformed.emit(body.rect.get_center(), maxf(body.rect.size.x, body.rect.size.y) * 0.5)
 
 

@@ -13,6 +13,9 @@ const MOUTH := Color(0.45, 0.14, 0.24)
 const TONGUE := Color(1.0, 0.5, 0.6)
 const BLUSH := Color(1.0, 0.42, 0.58, 0.45)
 const BLUSH_FACES: PackedStringArray = ["happy", "chew", "wheee", "content", "sing", "puff", "blow", "melt", "yum"]
+const NOSE := Color(1.0, 0.5, 0.62)
+## As a cat, these faces keep their own mouth; the rest get a cat's "ω".
+const CAT_KEEPS: PackedStringArray = ["happy", "wheee", "yum", "chew", "surprised", "yawn", "sleep", "sing", "blow", "sad", "dizzy", "melt"]
 
 var _s: Slime
 
@@ -77,6 +80,9 @@ func draw_face(ci: CanvasItem, k: float) -> void:
 		var col := Color(BLUSH, 0.6) if kind == "puff" else BLUSH
 		for side: float in [-1.0, 1.0]:
 			ci.draw_colored_polygon(Shapes.ellipse(_fp(side * 0.6, 0.4), 5.2 * k * big, 2.8 * k * big, 0.0, 16), col)
+	var cat := _s.form.is_cat()
+	if cat:
+		_draw_whiskers(ci, k)
 
 	match kind:
 		"happy", "chew", "wheee", "content", "sing", "yum":
@@ -120,6 +126,11 @@ func draw_face(ci: CanvasItem, k: float) -> void:
 				ci.draw_line(le + Vector2(-4.5, -9.0) * k, le + Vector2(3.5, -11.5) * k, INK, 1.8 * k, true)
 				ci.draw_line(re + Vector2(4.5, -9.0) * k, re + Vector2(-3.5, -11.5) * k, INK, 1.8 * k, true)
 
+	if cat:
+		_draw_nose(ci, m + Vector2(0.0, -4.6 * k), k)
+		if not kind in CAT_KEEPS:
+			_draw_cat_mouth(ci, m, k)
+			return
 	match kind:
 		"happy", "wheee":
 			_draw_open_mouth(ci, m, 5.0 * k)
@@ -198,6 +209,18 @@ func _draw_pixel_face(ci: CanvasItem, k: float) -> void:
 			px.call(e, -1.0, -tall * 0.5, 2.0, tall, INK)
 			px.call(e, 0.0, -tall * 0.5, 1.0, 1.0, Color(1, 1, 1, 0.95))
 
+	if _s.form.is_cat():
+		for side: float in [-1.0, 1.0]:
+			for i in 2:
+				px.call(m, 2.5 if side > 0.0 else -4.5, -1.5 + i * 1.5, 2.0, 0.5, Color(INK, 0.75))
+		px.call(m, -0.5, -1.5, 1.0, 0.5, NOSE)
+		if not kind in CAT_KEEPS:  # "w"
+			px.call(m, -1.5, -0.5, 0.5, 0.5, INK)
+			px.call(m, -1.0, 0.0, 0.5, 0.5, INK)
+			px.call(m, -0.5, -0.5, 1.0, 0.5, INK)
+			px.call(m, 0.5, 0.0, 0.5, 0.5, INK)
+			px.call(m, 1.0, -0.5, 0.5, 0.5, INK)
+			return
 	match kind:
 		"happy", "wheee", "sing", "yum":
 			px.call(m, -1.0, -0.5, 2.0, 1.5, MOUTH)
@@ -218,6 +241,36 @@ func _draw_pixel_face(ci: CanvasItem, k: float) -> void:
 			px.call(m, -1.5, -0.5, 0.5, 0.5, INK)
 			px.call(m, -1.0, 0.0, 2.0, 0.5, INK)
 			px.call(m, 1.0, -0.5, 0.5, 0.5, INK)
+
+
+## A cat's whiskers: three a side, fanning out from its cheeks past the
+## edges of its face, swaying a little.
+func _draw_whiskers(ci: CanvasItem, k: float) -> void:
+	var col := Color(INK, 0.75)
+	for side: float in [-1.0, 1.0]:
+		for i in 3:
+			var fan := (i - 1.0) * 0.07
+			var sway := sin(_s.time * 1.7 + i * 1.3 + side) * 0.012
+			var from := _fp(side * 0.5, 0.37 - (i - 1.0) * 0.025)
+			var mid := _fp(side * 0.8, 0.385 - fan * 0.8 + sway)
+			var to := _fp(side * 1.08, 0.37 - fan * 1.9 + sway * 2.0)
+			ci.draw_polyline(PackedVector2Array([from, mid, to]), col, 1.3 * k, true)
+
+
+## A little pink nose, a rounded triangle pointing down.
+func _draw_nose(ci: CanvasItem, c: Vector2, k: float) -> void:
+	var tri := PackedVector2Array([c + Vector2(-2.3, -1.0) * k, c + Vector2(2.3, -1.0) * k, c + Vector2(0.0, 1.4) * k])
+	ci.draw_colored_polygon(tri, NOSE)
+	tri.append(tri[0])
+	ci.draw_polyline(tri, Color(INK, 0.6), 0.9 * k, true)
+
+
+## A cat's mouth: "ω", hanging from its nose.
+func _draw_cat_mouth(ci: CanvasItem, m: Vector2, k: float) -> void:
+	var top := m + Vector2(0.0, -3.0 * k)
+	ci.draw_line(top, top + Vector2(0.0, 1.6 * k), INK, 1.8 * k, true)
+	for side: float in [-1.0, 1.0]:
+		ci.draw_arc(top + Vector2(side * 2.5 * k, 0.9 * k), 2.5 * k, 0.15, PI - 0.15, 10, INK, 1.8 * k, true)
 
 
 func _draw_eye(ci: CanvasItem, c: Vector2, scale: float, open: float, k: float) -> void:
