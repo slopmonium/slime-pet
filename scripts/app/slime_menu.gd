@@ -1118,7 +1118,7 @@ func _draw_stats(o: Vector2, it: Item, accent: Color, a: float) -> void:
 		draw_circle(cc + Vector2(-1.5, -1.5) * u, 1.4 * u, Color(1, 1, 1, 0.7 * a))
 	var values := [_slime.needs.happiness, _slime.needs.fullness, _slime.needs.energy]
 	var cols := [Color(1.0, 0.45, 0.62), Color(1.0, 0.62, 0.3), Color(0.45, 0.7, 1.0)]
-	var names := ["Happiness", "Hunger", "Energy"]
+	var names := ["Happiness", "Food", "Energy"]
 	var w3 := (r.size.x - 24.0 * u - 2.0 * 12.0 * u) / 3.0
 	var cy := r.end.y - 17.0 * u
 	for i in 3:
