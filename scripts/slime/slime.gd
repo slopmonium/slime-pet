@@ -107,6 +107,9 @@ var appetite: SlimeAppetite
 var view: SlimeView
 ## What it's called (slime_names.gd). The roster keeps it with its save.
 var pet_name := ""
+## The slime it's visiting, or null at home. A visitor sticks near its host
+## and doesn't get toys out (they're its host's).
+var host: Slime = null
 var hat: SlimeHat
 ## The scarf it's wearing (with any hat), if any, and every scarf it has
 ## knitted (Scarf patterns, oldest first).
