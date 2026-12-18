@@ -70,6 +70,7 @@ const POP_TIME := 0.3
 const CLOSE_TIME := 0.12
 const CLICK_TIME := 0.11  # A clicked button springs back for this long before it acts.
 const STATS_H := 68.0  # The stats panel on the first page.
+const BYE_WAIT := 2.0  # Seconds before Goodbye can be pressed.
 const REMEMBER := 60.0  # Seconds closed before it forgets its page.
 # The Play page.
 const FAVORITES := 4  # Big buttons for its favorite games.
@@ -150,10 +151,13 @@ var _naming := false
 var _naming_id := ""  # Which slime's.
 var _name_input := LineEdit.new()
 # The Slimes page: the slime picked in the list (its buttons are below it),
-# whether you're being asked to confirm a goodbye, and which rows have their
-# pictures drawn (from, and what they showed).
+# whether you're being asked to confirm an adoption or a goodbye (and how long
+# the goodbye question has been up), and which rows have their pictures drawn
+# (from, and what they showed).
 var _picked := ""
+var _confirm_adopt := false
 var _confirm_bye := false
+var _confirm_t := 0.0
 var _preview_from := -1
 var _preview_key := ""
 
@@ -227,6 +231,8 @@ func open(screens: int) -> void:
 	_hover = null
 	_pressed = null
 	_drag = Drag.NONE
+	_confirm_adopt = false
+	_confirm_bye = false
 	visible = true
 	_relayout(true)
 
@@ -285,6 +291,8 @@ func tick(delta: float, pointer: Vector2) -> void:
 		_place_rows()
 		if _page == Page.SLIMES:
 			_show_slimes()
+			if _confirm_bye:
+				_count_down(delta)
 	var k := 1.0 - exp(-16.0 * delta)
 	_shown = Rect2(_shown.position.lerp(_box.position, k), _shown.size.lerp(_box.size, k))
 	_blink -= delta
@@ -409,6 +417,8 @@ func _go(page: Page) -> void:
 	_finish_naming(true)
 	_page = page
 	_last_page = page
+	_confirm_adopt = false
+	_confirm_bye = false
 	_clear_search()
 	_swap = 0.0
 	_pressed = null
@@ -444,10 +454,16 @@ func _do(it: Item, part: int) -> void:
 			if _picked != it.arg:
 				_picked = it.arg
 				_confirm_bye = false
+				_confirm_adopt = false
 		&"adopt":
+			_confirm_adopt = true
+			_confirm_bye = false
+		&"adopt_no":
+			_confirm_adopt = false
+		&"adopt_yes":
+			_confirm_adopt = false
 			adopt_chosen.emit()
 			_picked = roster.active_id
-			_confirm_bye = false
 			_relayout(false)
 			_scroll_to = _max_scroll()  # It's at the end.
 			used.emit()
@@ -459,6 +475,8 @@ func _do(it: Item, part: int) -> void:
 			return
 		&"bye":
 			_confirm_bye = true
+			_confirm_adopt = false
+			_confirm_t = 0.0
 		&"bye_no":
 			_confirm_bye = false
 		&"bye_yes":
@@ -570,15 +588,21 @@ func _build() -> Array[Item]:
 			var adopt := _item(Kind.CHIP, &"adopt", null, "adopt", "Adopt a slime")
 			adopt.hint = "A new friend, out at once" if not roster.is_full() else "You have %d: that's the most" % SlimeRoster.MAX
 			adopt.off = roster.is_full()
+			adopt.on = _confirm_adopt  # Lit while it asks.
 			out.append(adopt)
 			for rec in roster.slimes:
 				var row := _item(Kind.ROW, &"slime", rec["id"], "", rec["name"])
 				row.on = rec["id"] == roster.active_id
 				out.append(row)
 			var who: String = roster.find(_picked)["name"]
-			if _confirm_bye:
+			if _confirm_adopt and not roster.is_full():
+				out.append(_item(Kind.CHIP, &"adopt_no", null, "back", "Not now"))
+				out.append(_item(Kind.CHIP, &"adopt_yes", null, "adopt", "Adopt"))
+			elif _confirm_bye:
 				out.append(_item(Kind.CHIP, &"bye_no", null, "back", "Keep %s" % who))
-				out.append(_item(Kind.CHIP, &"bye_yes", null, "bye", "Goodbye"))
+				var yes := _item(Kind.CHIP, &"bye_yes", null, "bye", "Goodbye")
+				_wait_label(yes)
+				out.append(yes)
 			else:
 				var out_now := _picked == roster.active_id
 				var bring := _item(Kind.CHIP, &"bring_out", null, "bring_out", "It's out" if out_now else "Bring out", &"hat")
@@ -1094,7 +1118,7 @@ func _draw_stats(o: Vector2, it: Item, accent: Color, a: float) -> void:
 		draw_circle(cc + Vector2(-1.5, -1.5) * u, 1.4 * u, Color(1, 1, 1, 0.7 * a))
 	var values := [_slime.needs.happiness, _slime.needs.fullness, _slime.needs.energy]
 	var cols := [Color(1.0, 0.45, 0.62), Color(1.0, 0.62, 0.3), Color(0.45, 0.7, 1.0)]
-	var names := ["Happy", "Full", "Energy"]
+	var names := ["Happiness", "Hunger", "Energy"]
 	var w3 := (r.size.x - 24.0 * u - 2.0 * 12.0 * u) / 3.0
 	var cy := r.end.y - 17.0 * u
 	for i in 3:
@@ -1135,7 +1159,7 @@ func _draw_chip(o: Vector2, it: Item, accent: Color, a: float) -> void:
 	var u := _u
 	var p := _palette
 	var hot := it == _hover and not it.off
-	var lit := hot or (it.on and it.kind == Kind.HAT)
+	var lit := hot or (it.on and (it.kind == Kind.HAT or it.act == &"adopt"))
 	var r := Rect2(o + it.rect.position + _lift(it), it.rect.size)
 	var bg := (Color.WHITE if not p.dark else p.paper.lightened(0.08))
 	var line := p.rule
@@ -1801,7 +1825,7 @@ func _measure_slimes(x: float, y: float) -> Vector2:
 	_scroll_to = clampi(_scroll_to, 0, _max_scroll())
 	_scroll = clampf(_scroll, 0.0, float(_max_scroll()))
 	y = _list_view.end.y + 12.0 * u
-	if _confirm_bye:
+	if _asking():
 		y += 24.0 * u  # The question.
 	if not chips.is_empty():
 		var cw := (inner - (chips.size() - 1) * 8.0 * u) / chips.size()
@@ -1830,6 +1854,27 @@ func _preview_spot(it: Item) -> Rect2:
 
 ## Pictures of the slimes in view (and the next one): drawn afresh when
 ## which ones, or how they look, changes; otherwise just moved as it scrolls.
+## Whether the Slimes page is asking a yes-or-no question.
+func _asking() -> bool:
+	return _confirm_bye or (_confirm_adopt and roster != null and not roster.is_full())
+
+
+## The goodbye button stays off for BYE_WAIT seconds after the question
+## comes up, counting down on its label, so a slime can't be let go by a
+## double click.
+func _wait_label(it: Item) -> void:
+	var left := ceili(BYE_WAIT - _confirm_t)
+	it.off = left > 0
+	it.label = "Goodbye (%d)" % left if left > 0 else "Goodbye"
+
+
+func _count_down(delta: float) -> void:
+	_confirm_t += delta
+	for it in _items:
+		if it.act == &"bye_yes":
+			_wait_label(it)
+
+
 func _show_slimes() -> void:
 	if roster == null:
 		return
@@ -1938,6 +1983,11 @@ func _draw_slimes_extras(o: Vector2, accent: Color, a: float) -> void:
 		if view.has_point(m):
 			draw_arc(m + Vector2(0, -er * 0.9), er * 0.9, 0.5, PI - 0.5, 8, ink, maxf(1.0, er * 0.35), true)
 	_draw_bar(o, accent, a)
-	if _confirm_bye:
+	var ask := ""
+	if _confirm_adopt and not roster.is_full():
+		ask = "Adopt a new slime? It comes out at once."
+	elif _confirm_bye:
 		var who: String = roster.find(_picked)["name"] if not roster.find(_picked).is_empty() else ""
-		draw_string(UiFont.weight(UiFont.LABEL), o + Vector2(_list_view.position.x, _list_view.end.y + 30.0 * u), "Say goodbye to %s for good?" % who, HORIZONTAL_ALIGNMENT_CENTER, _list_view.size.x, int(14.0 * u), Color(p.ink, a))
+		ask = "Say goodbye to %s for good?" % who
+	if ask != "":
+		draw_string(UiFont.weight(UiFont.LABEL), o + Vector2(_list_view.position.x, _list_view.end.y + 30.0 * u), ask, HORIZONTAL_ALIGNMENT_CENTER, _list_view.size.x, int(14.0 * u), Color(p.ink, a))
