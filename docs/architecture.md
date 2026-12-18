@@ -76,6 +76,12 @@ Godot can't draw outside its own window, so the trick is to make the window the 
 - **Rain on toys:** a raindrop stops on the first toy whose `rain_shape()` it falls into (its solids, or the plane's whole wingspan, or a block) and calls its `rained_on()`: a paper plane soaks it up (`wet`: heavier, more drag, less lift, so it slows and sinks, then dries over 6 seconds), a balloon is patted down, a snowball melts a little, and a butterfly flutters out from under the cloud. Rain that reaches the floor washes chalk doodles away (`rain_on_floor()`), and a ball or slimeling landing in a puddle splashes it (`Toybox.splash()`).
 - **Wind:** a flying kite blows on the toys around it. `Kite.wind_at()` gives the breeze anywhere (its strength and direction, weakest at the floor and full strength a kite string's length up), and every frame the toybox adds up all the flying kites' breezes at each toy into `Toy.air`. A paper plane works out its lift and drag from its speed through the air (`vel - air`), so a tailwind carries it along (and, as it's slower through the air, it sinks sooner); a balloon's drag eases it toward the air's speed, so it drifts downwind, and a breeze wakes one resting on the floor.
 
+## Saving and several slimes
+
+You can have several slimes (up to `SlimeRoster.MAX`, 6), one of them out on the desktop at a time. `scripts/app/slime_roster.gd` keeps a record of each: a random id that never changes, its name, its snapshot (`Slime.snapshot()`: stats, color, hat and scarves, treasure, favorite games and skills) and when it was last out. The `Slime` node on screen is always the active one; `main.gd` writes its snapshot back into its record (`keep_active()`) before every save.
+
+`scripts/app/save_store.gd` writes it all to `user://slime_buddy.cfg`: a `[roster]` section (the active id, the order, where along the screen the slime is, when it was saved), one `[slime.<id>]` section per slime, and the shared `[settings]`. A save from before there could be several slimes has a single `[pet]` section instead; it loads as your first slime, unnamed, and is written back in the new form at the next save. Slimes that aren't out are paused: only the active one's needs catch up on the time since the last save (`Slime.time_away()`).
+
 ## Rendering and frame rate
 
 The renderer is *Compatibility* (OpenGL), which is the most reliable for transparent windows and the lightest on your GPU. The frame rate is at most 60, lower while all is calm (`scripts/app/frame_pacer.gd`, see [Graphics quality](guide.md#graphics-quality)), and the project doesn't stop your screen from sleeping.
@@ -95,7 +101,8 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `hand.gd` | The mouse (and touch): pokes, drags, petting, bubble pops, right-click or touch and hold; signals `touched` on every interaction |
 | `slime_menu.gd` | The right-click menu: the slime's thought bubble, with pages. Only emits signals (`feed_chosen`, `hat_chosen`, …) |
 | `menu_icons.gd` | The menu's icons, as SVG text, rendered and cached at each size |
-| `settings.gd`, `save_store.gd` | Size/screen/on-top/theme/quality/3D-extras settings, and saving/loading them with the pet |
+| `settings.gd`, `save_store.gd` | Size/screen/on-top/theme/quality/3D-extras settings, and saving/loading them with your slimes |
+| `slime_roster.gd` | Every slime you have (id, name, snapshot), and which one is out |
 | `frame_pacer.gd` | Sets the frame rate: full while anything is busy (it's given checks to ask), lower once all has been calm for a moment |
 | `slime_effects.gd` | Listens to the slime's signals (landed, ate, hummed…) and spawns particles. The slime never touches particles itself |
 | **`scripts/slime/`** | **The slime** |

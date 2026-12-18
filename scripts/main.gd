@@ -23,12 +23,15 @@ extends Node2D
 ##   app/frame_pacer.gd       fewer frames while all is calm (util/render_quality.gd)
 ##   app/slime_effects.gd     the slime's signals -> particles
 ##   app/settings.gd, save_store.gd   choices, and saving between runs
+##   app/slime_roster.gd      every slime you have, and which one is out
 
 ## Set to a Vector2 to fake the cursor position (for testing); null = real cursor.
 var cursor_override: Variant = null
 
 var settings := Settings.new()
 var store := SaveStore.new()
+## Every slime you have; `slime` is the active one's (slime_roster.gd).
+var roster := SlimeRoster.new()
 var appearance := Appearance.new(settings)
 var desktop: DesktopWindow
 var click_through: ClickThrough  # Not in a browser.
@@ -399,7 +402,8 @@ func _next_screen() -> void:
 
 func _save() -> void:
 	_save_t = 0.0
-	store.save(settings, slime.snapshot(), slime.position.x / maxf(desktop.world.size.x, 1.0))
+	roster.keep_active(slime.snapshot())
+	store.save(settings, roster, slime.position.x / maxf(desktop.world.size.x, 1.0))
 
 
 ## Loads the save file. Returns where along the screen the slime was (0-1).
@@ -407,7 +411,10 @@ func _load() -> float:
 	var saved := store.load_into(settings)
 	if saved.is_empty():
 		_first_run = true
+		roster = SlimeRoster.new()
+		roster.add(slime.snapshot())
 		return randf_range(0.55, 0.85)
-	slime.restore(saved["pet"])
+	roster = saved["roster"]
+	slime.restore(roster.active()["pet"])
 	slime.time_away(saved["away"])
 	return clampf(saved["x"], 0.05, 0.95)
