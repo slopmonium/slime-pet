@@ -370,6 +370,86 @@ func _open_menu(_at: Vector2) -> void:
 	slime.interacted()
 
 
+# ---------------------------------------------------------------- Your slimes
+
+
+## Brings out your slime `id` in place of this one, in a poof, where this one
+## stood. This one's snapshot goes back into its record; the other comes out
+## just as it was saved (slimes that aren't out are paused, so no time has
+## passed for it). Whatever was going on (a cube or cat form, snacks in its
+## belly, what it was saying or doing) goes with the old one, and so do its
+## slimelings; the toys stay. Returns false if `id` isn't one of yours, or is
+## already out.
+func switch_to(id: String) -> bool:
+	if id == roster.active_id or roster.find(id).is_empty():
+		return false
+	hand.let_go(slime)
+	_poof(slime.body_color())
+	for kid: Toy in toybox.all("slimeling"):
+		fx.puff(kid.position, slime.body_color().lightened(0.5), 5, 6.0)
+		(kid as Slimeling).leave_now()
+	roster.keep_active(slime.snapshot())
+	roster.set_active(id)
+	var rec := roster.active()
+	slime.become(rec["pet"], rec["name"])
+	_poof(slime.body_color())
+	slime.feelings.happy = 1.5
+	slime.say("Hi, it's me, %s!" % slime.pet_name, 3.0)
+	_save()
+	return true
+
+
+## Adopts a new slime (a random color, a name none of yours has) and brings
+## it out. Returns its id, or "" if you already have SlimeRoster.MAX.
+func adopt() -> String:
+	if roster.is_full():
+		return ""
+	var pet := SlimeNeeds.new().to_dict()
+	var colors := range(Slime.RAINBOW)
+	if colors.size() > 1:
+		colors.erase(slime.color_index)
+	pet["color"] = colors.pick_random()
+	var rec := roster.add(pet, SlimeNames.pick(_slime_names()))
+	switch_to(rec["id"])
+	slime.say("Hi, I'm %s!\nNice to meet you!" % slime.pet_name, 5.0)
+	return rec["id"]
+
+
+## Says goodbye to your slime `id` for good. You always keep one: returns
+## false for the last one. If it's the one out, the next one comes out first.
+func let_go(id: String) -> bool:
+	if roster.size() <= 1 or roster.find(id).is_empty():
+		return false
+	if id == roster.active_id:
+		var ids := roster.ids()
+		var i := ids.find(id)
+		switch_to(ids[i + 1] if i + 1 < ids.size() else ids[i - 1])
+	roster.remove(id)
+	_save()
+	return true
+
+
+func _slime_names() -> PackedStringArray:
+	var out := PackedStringArray()
+	for rec in roster.slimes:
+		out.append(rec["name"])
+	return out
+
+
+## A poof round the slime (hiding a swap): a cloud in `color`, and a ring of
+## sparkles.
+func _poof(color: Color) -> void:
+	var r := slime.body.rect
+	var c := r.get_center()
+	var radius := maxf(r.size.x, r.size.y) * 0.5
+	for i in 10:
+		var p := c + Vector2.from_angle(i * TAU / 10.0) * radius * Vector2(0.55, 0.4)
+		fx.puff(p, color.lightened(0.55 + 0.1 * (i % 3)), 2, 0.3 * radius / maxf(fx.ui, 0.01))
+	fx.puff(c, Color(1, 1, 1, 0.9), 6, 0.4 * radius / maxf(fx.ui, 0.01))
+	for i in 12:
+		fx.sparkles(c + Vector2.from_angle(i * TAU / 12.0) * radius * 0.9, 1, Color(1.0, 1.0, 1.0))
+
+
 ## A new name for the slime, typed in the menu.
 func _rename(new_name: String) -> void:
 	slime.rename(new_name)

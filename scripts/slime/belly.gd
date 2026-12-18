@@ -16,6 +16,11 @@ func add(kind: int, from: Vector2, rot: float) -> void:
 	items.append({"kind": kind, "t": 0.0, "from": from, "rot": rot})
 
 
+func clear() -> void:
+	items.clear()
+	bubbles.clear()
+
+
 func tick(delta: float) -> void:
 	for b in items:
 		b.t += delta

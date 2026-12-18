@@ -10,6 +10,13 @@ var thought := ""
 var thought_time := 0.0  # Seconds left on the thought bubble.
 
 
+func clear() -> void:
+	text = ""
+	say_time = 0.0
+	thought = ""
+	thought_time = 0.0
+
+
 func say(what: String, duration: float) -> void:
 	text = what
 	say_time = duration
