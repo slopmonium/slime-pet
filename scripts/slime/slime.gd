@@ -105,6 +105,8 @@ var brain: SlimeBrain
 var gaze: SlimeGaze
 var appetite: SlimeAppetite
 var view: SlimeView
+## What it's called (slime_names.gd). The roster keeps it with its save.
+var pet_name := ""
 var hat: SlimeHat
 ## The scarf it's wearing (with any hat), if any, and every scarf it has
 ## knitted (Scarf patterns, oldest first).
@@ -500,6 +502,18 @@ func poke() -> void:
 	brain.poked()
 
 
+## You gave it the name `new_name`: it's delighted.
+func rename(new_name: String) -> void:
+	pet_name = new_name
+	if brain.state == SlimeBrain.State.SLEEP:
+		return
+	feelings.happy = 1.6
+	body.soft.squeeze(3.0)
+	body.soft.wobble(3.0)
+	say(["I'm %s!", "%s! I love it!", "Call me %s!"].pick_random() % new_name, 2.5)
+	felt_love.emit(head(), 2)
+
+
 ## Rubbed.
 func pet() -> void:
 	if brain.state == SlimeBrain.State.HELD:
@@ -642,6 +656,35 @@ func mood() -> String:
 
 func expression() -> String:
 	return SlimeMood.expression(self)
+
+
+## Turns into another of your slimes (`d`, its snapshot, called `new_name`)
+## where this one stands: everything for the moment (its shape, what's in its
+## belly, what it's saying, feeling and doing) goes, and the other's stats,
+## looks and size come in at once. (The app hides the swap in a poof.)
+func become(d: Dictionary, new_name: String) -> void:
+	brain.play_queued = ""
+	brain.toy_offered = ""
+	brain.nap_queued = false
+	brain.target_food = null
+	brain.end_activity()  # Its toys are left where they are.
+	form.reset()
+	ears.wear_design(null)
+	belly.clear()
+	speech.clear()
+	feelings.reset()
+	_no_t = 0.0
+	menu_mood = &""
+	restore(d)
+	pet_name = new_name
+	attention.interacted()
+	body.cube = 0.0
+	# Small, standing where this one stood: it swells to its own size (the
+	# body eases to it, body.grow()) as the poof clears.
+	var at := body.place(Vector2(body.feet.x, world.end.y), base_px * growth() * 0.45)
+	brain.placed(at.y < world.end.y - 1.0)
+	_read_body()
+	body.soft.wobble(5.0)
 
 
 ## What gets saved between runs.

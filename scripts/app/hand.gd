@@ -220,6 +220,12 @@ func _update_drag(delta: float) -> void:
 	dragging.drag_to(position, velocity, delta)
 
 
+## Lets go of `obj` if it's what you're holding (it's being swapped out).
+func let_go(obj: Object) -> void:
+	if dragging == obj:
+		_end_drag()
+
+
 func _end_drag() -> void:
 	if is_instance_valid(dragging):
 		dragging.release(velocity)

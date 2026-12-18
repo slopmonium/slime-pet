@@ -23,12 +23,20 @@ extends Node2D
 ##   app/frame_pacer.gd       fewer frames while all is calm (util/render_quality.gd)
 ##   app/slime_effects.gd     the slime's signals -> particles
 ##   app/settings.gd, save_store.gd   choices, and saving between runs
+##   app/slime_roster.gd      every slime you have, and which one is out
 
 ## Set to a Vector2 to fake the cursor position (for testing); null = real cursor.
 var cursor_override: Variant = null
 
 var settings := Settings.new()
+## Seconds between saves while it runs, in case it doesn't get to save on
+## the way out (a crash, the power going). It also saves when you quit, when
+## the window loses focus and after changes in the menu.
+const SAVE_EVERY := 120.0
+
 var store := SaveStore.new()
+## Every slime you have; `slime` is the active one's (slime_roster.gd).
+var roster := SlimeRoster.new()
 var appearance := Appearance.new(settings)
 var desktop: DesktopWindow
 var click_through: ClickThrough  # Not in a browser.
@@ -43,7 +51,11 @@ var effects: SlimeEffects
 var pacer: FramePacer
 
 var _save_t := 0.0
+## In the browser, what the page calls when it's hidden or closed (kept, so
+## the browser can keep calling it).
+var _on_page_hidden: JavaScriptObject
 var _first_run := false
+var _just_named := false  # An older save's slime, just given its name.
 
 
 func _ready() -> void:
@@ -97,6 +109,7 @@ func _ready() -> void:
 
 	desktop.world_changed.connect(_apply_world)
 	var x_frac := _load()
+	menu.roster = roster
 	appearance.refresh()
 	appearance.changed.connect(_apply_look)
 	_apply_look()
@@ -107,11 +120,15 @@ func _ready() -> void:
 	slime.place(Vector2(desktop.world.size.x * x_frac, desktop.world.end.y))
 	if _first_run:
 		if DisplayServer.is_touchscreen_available():
-			slime.say("Hi! Drag me, tap me,\ntouch and hold for snacks!", 8.0)
+			slime.say("Hi, I'm %s!\nDrag me, tap me,\ntouch and hold for snacks!" % slime.pet_name, 8.0)
 		else:
-			slime.say("Hi! Drag me, pet me,\nright-click me for snacks!", 8.0)
+			slime.say("Hi, I'm %s!\nDrag me, pet me,\nright-click me for snacks!" % slime.pet_name, 8.0)
+	elif _just_named:
+		slime.say("Guess what? I have a name now:\nI'm %s!\n(You can change it in the menu.)" % slime.pet_name, 8.0)
 
-	if not OS.has_feature("web"):
+	if OS.has_feature("web"):
+		_save_when_page_hidden()
+	else:
 		# While something's dragged, or the menu's open, the whole window
 		# takes the mouse.
 		click_through = ClickThrough.new(get_window(), [slime, pantry, toybox, fx], func() -> bool: return hand.is_dragging() or menu.is_busy())
@@ -139,7 +156,7 @@ func _process(delta: float) -> void:
 	if menu.is_busy():
 		slime.brain.delay_next(1.0)  # It waits to see what you pick.
 	_save_t += delta
-	if _save_t > 30.0:
+	if _save_t > SAVE_EVERY:
 		_save()
 	desktop.poll(delta)
 	appearance.poll(delta)
@@ -330,6 +347,10 @@ func _connect_menu() -> void:
 	menu.next_screen_chosen.connect(_next_screen)
 	menu.quit_chosen.connect(quit)
 	menu.used.connect(_on_menu_used)
+	menu.name_chosen.connect(_rename)
+	menu.switch_chosen.connect(switch_to)
+	menu.adopt_chosen.connect(func() -> void: adopt())
+	menu.bye_chosen.connect(let_go)
 	menu.hover_changed.connect(slime.menu_hover)
 	menu.back_chosen.connect(slime.shake_head)
 
@@ -351,6 +372,98 @@ func _carry_tip() -> void:
 func _open_menu(_at: Vector2) -> void:
 	menu.open(desktop.screen_count())
 	slime.interacted()
+
+
+# ---------------------------------------------------------------- Your slimes
+
+
+## Brings out your slime `id` in place of this one, in a poof, where this one
+## stood. This one's snapshot goes back into its record; the other comes out
+## just as it was saved (slimes that aren't out are paused, so no time has
+## passed for it). Whatever was going on (a cube or cat form, snacks in its
+## belly, what it was saying or doing) goes with the old one, and so do its
+## slimelings; the toys stay. Returns false if `id` isn't one of yours, or is
+## already out.
+func switch_to(id: String) -> bool:
+	if id == roster.active_id or roster.find(id).is_empty():
+		return false
+	hand.let_go(slime)
+	_poof(slime.body_color())
+	for kid: Toy in toybox.all("slimeling"):
+		fx.puff(kid.position, slime.body_color().lightened(0.5), 5, 6.0)
+		(kid as Slimeling).leave_now()
+	roster.keep_active(slime.snapshot())
+	roster.set_active(id)
+	var rec := roster.active()
+	slime.become(rec["pet"], rec["name"])
+	_poof(slime.body_color())
+	slime.feelings.happy = 1.5
+	slime.say("Hi, it's me, %s!" % slime.pet_name, 3.0)
+	_save()
+	return true
+
+
+## Adopts a new slime (a random color, a name none of yours has) and brings
+## it out. Returns its id, or "" if you already have SlimeRoster.MAX.
+func adopt() -> String:
+	if roster.is_full():
+		return ""
+	var pet := SlimeNeeds.new().to_dict()
+	var colors := range(Slime.RAINBOW)
+	if colors.size() > 1:
+		colors.erase(slime.color_index)
+	pet["color"] = colors.pick_random()
+	var rec := roster.add(pet, SlimeNames.pick(_slime_names()))
+	switch_to(rec["id"])
+	slime.say("Hi, I'm %s!\nNice to meet you!" % slime.pet_name, 5.0)
+	return rec["id"]
+
+
+## Says goodbye to your slime `id` for good. You always keep one: returns
+## false for the last one. If it's the one out, the next one comes out first.
+func let_go(id: String) -> bool:
+	if roster.size() <= 1 or roster.find(id).is_empty():
+		return false
+	if id == roster.active_id:
+		var ids := roster.ids()
+		var i := ids.find(id)
+		switch_to(ids[i + 1] if i + 1 < ids.size() else ids[i - 1])
+	roster.remove(id)
+	_save()
+	return true
+
+
+func _slime_names() -> PackedStringArray:
+	var out := PackedStringArray()
+	for rec in roster.slimes:
+		out.append(rec["name"])
+	return out
+
+
+## A poof round the slime (hiding a swap): a cloud in `color`, and a ring of
+## sparkles.
+func _poof(color: Color) -> void:
+	var r := slime.body.rect
+	var c := r.get_center()
+	var radius := maxf(r.size.x, r.size.y) * 0.5
+	for i in 10:
+		var p := c + Vector2.from_angle(i * TAU / 10.0) * radius * Vector2(0.55, 0.4)
+		fx.puff(p, color.lightened(0.55 + 0.1 * (i % 3)), 2, 0.3 * radius / maxf(fx.ui, 0.01))
+	fx.puff(c, Color(1, 1, 1, 0.9), 6, 0.4 * radius / maxf(fx.ui, 0.01))
+	for i in 12:
+		fx.sparkles(c + Vector2.from_angle(i * TAU / 12.0) * radius * 0.9, 1, Color(1.0, 1.0, 1.0))
+
+
+## A new name for your slime `id`, typed in the menu.
+func _rename(id: String, new_name: String) -> void:
+	var rec := roster.find(id)
+	if rec.is_empty():
+		return
+	if id == roster.active_id:
+		slime.rename(new_name)
+	rec["name"] = new_name
+	roster.mark(id)
+	_save()
 
 
 func _on_menu_used() -> void:
@@ -399,7 +512,46 @@ func _next_screen() -> void:
 
 func _save() -> void:
 	_save_t = 0.0
-	store.save(settings, slime.snapshot(), slime.position.x / maxf(desktop.world.size.x, 1.0))
+	roster.keep_active(slime.snapshot())
+	store.save(settings, roster, slime.position.x / maxf(desktop.world.size.x, 1.0))
+
+
+## In the browser: saves when the page is hidden or goes away (closing the
+## tab or the browser, with the mouse or the keyboard, and switching away on
+## a phone, after which the browser may close it without warning). It has to
+## save right then, in the browser's event. Godot keeps user:// in memory and
+## copies it into the browser's storage (IndexedDB) a little later, which a
+## page that's closing doesn't live to finish; so the files just written are
+## also kept in localStorage, which is written at once, and put back at the
+## next start if they're newer (SaveStore.stash(), unstash()).
+func _save_when_page_hidden() -> void:
+	_on_page_hidden = JavaScriptBridge.create_callback(func(args: Array) -> void:
+		# On the way out, "pagehide" comes first, while the page still counts
+		# as visible.
+		var leaving: bool = args.size() > 0 and args[0].type == "pagehide"
+		if leaving or JavaScriptBridge.get_interface("document").visibilityState == "hidden":
+			_save()
+			store.stash()
+			JavaScriptBridge.force_fs_sync())
+	JavaScriptBridge.get_interface("document").addEventListener("visibilitychange", _on_page_hidden)
+	JavaScriptBridge.get_interface("window").addEventListener("pagehide", _on_page_hidden)
+
+
+## Names every slime that hasn't got one (saves from before names). Returns
+## whether the active one just got its name.
+func _name_slimes() -> bool:
+	var taken := PackedStringArray()
+	for rec in roster.slimes:
+		if rec["name"] != "":
+			taken.append(rec["name"])
+	var named_active := false
+	for rec in roster.slimes:
+		if rec["name"] == "":
+			rec["name"] = SlimeNames.pick(taken)
+			taken.append(rec["name"])
+			roster.mark(rec["id"])
+			named_active = named_active or rec["id"] == roster.active_id
+	return named_active
 
 
 ## Loads the save file. Returns where along the screen the slime was (0-1).
@@ -407,7 +559,13 @@ func _load() -> float:
 	var saved := store.load_into(settings)
 	if saved.is_empty():
 		_first_run = true
+		roster = SlimeRoster.new()
+		roster.add(slime.snapshot(), SlimeNames.pick(PackedStringArray()))
+		slime.pet_name = roster.active()["name"]
 		return randf_range(0.55, 0.85)
-	slime.restore(saved["pet"])
+	roster = saved["roster"]
+	_just_named = _name_slimes()
+	slime.restore(roster.active()["pet"])
+	slime.pet_name = roster.active()["name"]
 	slime.time_away(saved["away"])
 	return clampf(saved["x"], 0.05, 0.95)

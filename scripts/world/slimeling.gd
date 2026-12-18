@@ -136,6 +136,14 @@ func send_away() -> void:
 	_going_home = true
 
 
+## Gone at once (its slime was swapped for another: only the slime that's
+## out has its slimelings out).
+func leave_now() -> void:
+	_end_game()
+	carrier = Callable()
+	queue_free()
+
+
 func is_busy() -> bool:
 	return true
 

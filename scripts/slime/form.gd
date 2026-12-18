@@ -40,6 +40,12 @@ func become_cat() -> void:
 		cat_changed.emit(true)
 
 
+## Back to its own shape at once, without a word (swapped for another slime).
+func reset() -> void:
+	cube_left = 0.0
+	cat_left = 0.0
+
+
 func tick(delta: float) -> void:
 	if cube_left > 0.0:
 		cube_left -= delta

@@ -44,6 +44,20 @@ func tick(delta: float) -> void:
 		_blink_t = 0.3 if randf() < 0.15 else randf_range(2.0, 6.0)
 
 
+## All feelings gone (swapped for another slime).
+func reset() -> void:
+	happy = 0.0
+	surprise = 0.0
+	dizzy = 0.0
+	chew = 0.0
+	yawn = 0.0
+	hyper = 0.0
+	notice = 0.0
+	press = 0.0
+	wet = 0.0
+	_hearts_after_chew = 0
+
+
 ## Starts chewing; `hearts` float up when it swallows.
 func start_chewing(hearts: int) -> void:
 	chew = 1.5
