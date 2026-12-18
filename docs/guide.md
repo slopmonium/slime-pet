@@ -24,7 +24,9 @@ Everything your slime can do, and how to look after it. For the short version, s
 
 Right-click the slime and its menu pops up over its head as a thought bubble, shaped like a slime itself, with a faint face in its top that blinks and looks at your cursor. It shows one page at a time, with big buttons:
 
-- **What shall we do?** Its stats at the top (its mood, how happy, full and lively it is, and the treasure you've found), then *Feed ▸*, *Play ▸*, *Clean up*, *Nap* (*Wake up* while it's asleep), *Style ▸* and *Settings ▸*. *Clean up* puts every toy away (they fade out) and stops whatever the slime is playing. To pet it, rub it with the cursor.
+- **What shall we do?** Its stats at the top (its name and mood, how happy, full and lively it is, and the treasure you've found), then *Feed ▸*, *Play ▸*, *Clean up*, *Nap* (*Wake up* while it's asleep), *Style ▸* and *Settings ▸*. *Clean up* puts every toy away (they fade out) and stops whatever the slime is playing. To pet it, rub it with the cursor.
+
+  **Its name:** every slime gets a random cute name (never one another of your slimes has), and tells you it when you first meet. To rename it, tap its name (the line with the pencil): type a new one, up to 16 letters, then press Enter, tap the tick or tap anywhere else. Escape keeps the old name. It's delighted with its new name and says it. On a phone, tapping the name brings up the keyboard.
 - **Snack time!** Every snack, with what it does.
 - **Let's play…** A search box, then its four favorite games as big buttons (the ones it's fondest of, then the ones it's best at) with *Surprise me!* to pick one at random, then every game A–Z in a short list that scrolls (drag it with a finger or the mouse, or drag its scroll bar; the mouse wheel and arrow keys work too). Just start typing to search: the list shows the games whose names match, Enter plays the highlighted one, the arrow keys move the highlight, and Backspace or Escape undo your search (the × clears it). The stars it has earned at a game with practice show beside it, and as dots under a favorite.
 - **Looking good!** Its colors, hats and (once it has knitted some) scarves. Click one and it puts it on straight away, so you can try a few before closing the menu.
@@ -158,7 +160,7 @@ Everything works as on the desktop, except:
 
 - **On a phone or tablet:** drag, throw and tap work the same. **Touch and hold** (anywhere) and let go for the menu. There's no hovering on a touchscreen, so pet it with *Pet* from the menu.
 - No *Always on top*, *Move to next screen* or *Quit* (close the tab), and no click-through.
-- Its stats (and your treasure) are saved in the browser (IndexedDB), when you switch away from the tab and every 30 seconds.
+- Your slimes are saved in the browser (IndexedDB): when you switch away from the tab or close it, and every 2 minutes.
 - The UI's light/dark mode is read when the page loads. The page's wallpaper switches straight away, but the slime's bubbles and menu only catch up on a reload (or pick *Theme* in the menu).
 
 ## Platform notes
@@ -174,7 +176,7 @@ The save file lives in Godot's user folder:
 - macOS: `~/Library/Application Support/Godot/app_userdata/Slime Buddy/`
 - Linux: `~/.local/share/godot/app_userdata/Slime Buddy/`
 
-Delete it to start over with a brand-new slime.
+Your slimes are in `slime_buddy.cfg` and the `slimes` folder next to it. Delete both to start over with a brand-new slime.
 
 ## Known limitations
 

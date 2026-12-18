@@ -88,7 +88,9 @@ You can have several slimes (up to `SlimeRoster.MAX`, 100), one of them out on t
 - **Safe writes:** saving turns on Godot's save-and-swap (`OS.set_use_file_access_save_and_swap()`), so each file is written whole to a temporary file next to it and then renamed over the old one (`rename()` on Linux, macOS and the web, `ReplaceFileW()` on Windows). A crash in the middle of a save leaves the last good copy; the half-written temporary file (`x.cfg-AbC123`, or `x.cfg123.tmp` on Windows) is deleted at the next save.
 - **In the browser:** Godot keeps `user://` in memory and copies it into the browser's storage (IndexedDB) a moment after each save. The page listens for being hidden or going away (`visibilitychange`, `pagehide`, through JavaScriptBridge callbacks, which is why the web template is built with `javascript_eval`), saves right then and asks for that copy (`JavaScriptBridge.force_fs_sync()`). A page that's closing doesn't live long enough for the copy to finish, so the files that save wrote are also kept in `localStorage`, which is written at once (`SaveStore.stash()`), and put back at the next start if they're from a later save than what's in storage (`unstash()`, by the main file's `last_seen`). So closing the tab or the browser, from the mouse or the keyboard, keeps everything.
 - **Recovery:** if the main file is missing or broken, the slimes are found again from their own files, with the one out most recently out again. A broken slime file loses only that slime.
-- **Older saves:** a single `[pet]` section (from when there was just the one slime) loads as your first slime, unnamed; `[slime.<id>]` sections in the main file (an early form of this) load too. Both are written back in the new form at the next save.
+- **Names** (`scripts/slime/slime_names.gd`): a new slime gets a random name from `SlimeNames.POOL` (over 300) that none of your slimes has, or one with a number after it once they're all taken (`pick()`). Typed names go through `clean()` (control characters dropped, spaces squeezed, at most `SlimeNames.MAX`, 16, letters). The name is in the slime's record and its file, and `Slime.pet_name` holds the active one's for the menu. After loading, `main.gd` names any slime that hasn't got one (`_name_slimes()`).
+- **Renaming:** tap the name in the menu's stats. The menu draws the field itself, but the typing goes into a hidden `LineEdit` (`_name_input`: unseen, but visible, so it can take the keyboard): it gets the phone's on-screen keyboard in a browser, pasting, and caret keys for free, and it eats the keys, so Backspace doesn't go back a page. In a browser on a touchscreen the keyboard only comes up because the Web export preset has `html/experimental_virtual_keyboard` on: Godot then types through a hidden `<input>` given the name and its selection (so the field's text is selected *before* it takes focus, `select_all_on_focus`). Without it a phone gets Godot's IME box, which its keyboard can't type into. It only changes anything on touchscreens. Enter, the tick, a tap anywhere else, changing page or closing the menu keep the name; Escape (caught in the menu's `_input()` before the field sees it) puts the old one back. The menu emits `name_chosen`; `main.gd` tells the slime (`Slime.rename()`, which reacts), updates the record and saves.
+- **Older saves:** a single `[pet]` section (from when there was just the one slime) loads as your first slime, and gets a name; `[slime.<id>]` sections in the main file (an early form of this) load too. Both are written back in the new form at the next save.
 
 ## Rendering and frame rate
 
@@ -107,7 +109,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `click_through.gd` | Collects shapes from everything clickable and updates the OS click-through polygon each frame |
 | `passthrough.gd` | Merges those shapes into the single click-through polygon |
 | `hand.gd` | The mouse (and touch): pokes, drags, petting, bubble pops, right-click or touch and hold; signals `touched` on every interaction |
-| `slime_menu.gd` | The right-click menu: the slime's thought bubble, with pages. Only emits signals (`feed_chosen`, `hat_chosen`, …) |
+| `slime_menu.gd` | The right-click menu: the slime's thought bubble, with pages. Only emits signals (`feed_chosen`, `hat_chosen`, `name_chosen`, …) |
 | `menu_icons.gd` | The menu's icons, as SVG text, rendered and cached at each size |
 | `settings.gd`, `save_store.gd` | Size/screen/on-top/theme/quality/3D-extras settings, and saving/loading them with your slimes |
 | `slime_roster.gd` | Every slime you have (id, name, snapshot), and which one is out |
@@ -115,6 +117,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `slime_effects.gd` | Listens to the slime's signals (landed, ate, hummed…) and spawns particles. The slime never touches particles itself |
 | **`scripts/slime/`** | **The slime** |
 | `slime.gd` | `Slime`: a facade. Owns the parts below, runs them in order each frame, and is the only thing the outside world talks to |
+| `slime_names.gd` | `SlimeNames`: the pool of names, picking a new one, tidying a typed one |
 | `body.gd` | Position, bounds, landing/wall contacts, squash and lean goals; drives the soft body |
 | `soft_body.gd` | The jelly physics (shape-matching soft body) |
 | `slime_shape.gd`, `slime_view.gd` | The rest shape and mesh, and the cube it can turn into; drawing the mesh and outline (on a 3D stage), the shadow and the face/belly texture |

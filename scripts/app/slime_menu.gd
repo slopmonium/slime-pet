@@ -42,6 +42,7 @@ signal next_screen_chosen
 signal quit_chosen
 signal back_chosen  # Back to the first page (the slime shakes its head).
 signal used  # After any choice but Quit.
+signal name_chosen(new_name: String)  # Typed a new name for it (cleaned, not empty).
 ## You're pointing at something: what ("snack", "game", "nap", "clean",
 ## "color", "hat", or "" for nothing in particular) and where.
 signal hover_changed(what: StringName, at: Vector2)
@@ -65,7 +66,7 @@ const MARGIN := 8.0  # Kept clear round it, on screen.
 const POP_TIME := 0.3
 const CLOSE_TIME := 0.12
 const CLICK_TIME := 0.11  # A clicked button springs back for this long before it acts.
-const STATS_H := 64.0  # The stats panel on the first page.
+const STATS_H := 68.0  # The stats panel on the first page.
 const REMEMBER := 60.0  # Seconds closed before it forgets its page.
 # The Play page.
 const FAVORITES := 4  # Big buttons for its favorite games.
@@ -135,6 +136,11 @@ var _drag := Drag.NONE
 var _drag_y := 0.0
 var _drag_from := 0.0
 var _drag_vel := 0.0
+# Renaming it (tap its name in the stats): the text is typed into a hidden
+# LineEdit, so a phone's keyboard comes up and pasting works; the menu draws
+# the field itself.
+var _naming := false
+var _name_input := LineEdit.new()
 
 
 ## A button, or a row of them, on a page.
@@ -168,6 +174,18 @@ func _init(slime: Slime, settings: Settings) -> void:
 	_hats.append_array(HatCatalog.all())
 	_showcase.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(_showcase)
+	var n := _name_input
+	n.max_length = SlimeNames.MAX
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	n.self_modulate = Color(1, 1, 1, 0)  # Unseen, but it must be visible to take keys.
+	n.context_menu_enabled = false
+	n.shortcut_keys_enabled = true
+	n.size = Vector2(1, 1)
+	n.text_submitted.connect(func(_t: String) -> void: _finish_naming(true))
+	n.editing_toggled.connect(func(on: bool) -> void:
+		if not on and _naming:
+			_finish_naming(true))  # It lost the keyboard some other way.
+	add_child(n)
 
 
 ## Restyles it for a palette and UI scale.
@@ -182,6 +200,7 @@ func style(palette: UiPalette, ui_scale: float) -> void:
 ## less than a minute, else on the first.
 func open(screens: int) -> void:
 	_screens = screens
+	_finish_naming(false)
 	_page = _last_page if _closed_for < REMEMBER else Page.MAIN
 	_clear_search()
 	_closing = false
@@ -198,6 +217,7 @@ func open(screens: int) -> void:
 
 
 func close() -> void:
+	_finish_naming(true)
 	if visible and not _closing:
 		_closing = true
 		_pressed = null
@@ -265,6 +285,11 @@ func handle(event: InputEvent) -> bool:
 	if mb:
 		if _closing:
 			return true
+		if _naming and mb.pressed and _name_ok_rect().has_point(mb.position - _box.position):
+			_finish_naming(true)
+			return true
+		if _naming and mb.pressed and not _name_rect().has_point(mb.position - _box.position):
+			_finish_naming(true)  # Done: then the press does what it would have.
 		if _page == Page.PLAY and mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 			_scroll_by(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 			return true
@@ -331,6 +356,8 @@ func handle(event: InputEvent) -> bool:
 			_drag_vel = lerpf(_drag_vel, (_scroll - was) / dt, 0.5)
 			return true
 	var key := event as InputEventKey
+	if key and _naming:
+		return true  # The name field has the keyboard.
 	if key and key.pressed and _page == Page.PLAY and not _closing and _type(key):
 		return true
 	if key and key.pressed and not key.echo:
@@ -343,6 +370,15 @@ func handle(event: InputEvent) -> bool:
 	return event is InputEventScreenTouch or event is InputEventScreenDrag
 
 
+## While you're typing its name, Escape puts the old name back (before the
+## name field sees it).
+func _input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if _naming and key and key.pressed and key.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_finish_naming(false)
+
+
 ## The areas that catch the mouse (while it's open the whole window does).
 func collect_regions(out: Array[PackedVector2Array]) -> void:
 	if visible:
@@ -353,6 +389,7 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 
 
 func _go(page: Page) -> void:
+	_finish_naming(true)
 	_page = page
 	_last_page = page
 	_clear_search()
@@ -383,6 +420,9 @@ func _do(it: Item, part: int) -> void:
 			var games: Array = SlimeActivityCatalog.GAMES.keys()
 			play_chosen.emit(games.pick_random())
 			close()
+		&"name":
+			_start_naming()
+			return
 		&"search":
 			if part == 0:
 				_clear_search()
@@ -429,7 +469,7 @@ func _build() -> Array[Item]:
 		out.append(_item(Kind.BACK, &"back", null, "back", ""))
 	match _page:
 		Page.MAIN:
-			out.append(_item(Kind.STATS, &"", null, "", ""))
+			out.append(_item(Kind.STATS, &"name", null, "", ""))
 			out.append(_more("apple", "Feed", Page.FEED, &"snack"))
 			out.append(_more("ball", "Play", Page.PLAY, &"game"))
 			out.append(_item(Kind.CHIP, &"clean_up", null, "clean", "Clean up", &"clean"))
@@ -716,6 +756,8 @@ func _item_at(p: Vector2) -> Array:
 	var q := p - _box.position
 	for it in _items:
 		if it.kind == Kind.STATS:
+			if _name_rect().has_point(q):
+				return [it, 0]
 			continue
 		if it.kind == Kind.ROW and (not _list_view.has_point(q) or _row_alpha(it) < 0.6):
 			continue
@@ -905,7 +947,7 @@ func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
 		_item_xf(it)
 		match it.kind:
 			Kind.STATS:
-				_draw_stats(o, it, a)
+				_draw_stats(o, it, accent, a)
 			Kind.CHIP:
 				_draw_chip(o, it, accent, a)
 				_draw_chip_text(o, it, a)
@@ -945,18 +987,20 @@ func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
 		_contents_xf()
 
 
-## Its stats, on the first page: its mood (and the treasure you've found),
-## then how happy, full and lively it is, as three bars.
-func _draw_stats(o: Vector2, it: Item, a: float) -> void:
+## Its stats, on the first page: its name and mood (and the treasure you've
+## found), then how happy, full and lively it is, as three bars.
+func _draw_stats(o: Vector2, it: Item, accent: Color, a: float) -> void:
 	var u := _u
 	var p := _palette
 	var r := Rect2(o + it.rect.position, it.rect.size)
 	_rounded(r, 14.0 * u, Color(p.track, p.track.a * 0.6 * a))
 	var ink := Color(p.ink, a)
 	var font := UiFont.weight(UiFont.LABEL)
-	var fs := int(15.0 * u)
 	var x := r.position.x + 12.0 * u
-	draw_string(font, Vector2(x, r.position.y + 23.0 * u), _slime.mood(), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 80.0 * u, fs, ink)
+	if _naming:
+		_draw_name_field(o, accent, a)
+	else:
+		_draw_name(o, it, accent, a)
 	var right := r.end.x - 12.0 * u
 	if _slime.treasure > 0:
 		var worth := str(_slime.treasure)
@@ -1140,6 +1184,136 @@ func _rounded(r: Rect2, radius: float, fill: Color, line := Color.TRANSPARENT, w
 	_box_style.set_border_width_all(int(round(width)) if line.a > 0.0 else 0)
 	_box_style.anti_aliasing = true
 	_box_style.draw(get_canvas_item(), r)
+
+
+# ---------------------------------------------------------------- Its name
+
+
+## Where its name is, in the stats (local to the body): tap it to rename it.
+## Empty if the stats aren't showing.
+func _name_rect() -> Rect2:
+	for it in _items:
+		if it.kind == Kind.STATS:
+			var r := it.rect
+			return Rect2(r.position.x + 5.0 * _u, r.position.y + 4.0 * _u, r.size.x - 10.0 * _u - _treasure_w(), 26.0 * _u)
+	return Rect2()
+
+
+## How much of the stats' top line the treasure you've found takes.
+func _treasure_w() -> float:
+	if _slime.treasure <= 0:
+		return 0.0
+	var w := UiFont.weight(UiFont.LABEL).get_string_size(str(_slime.treasure), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13.0 * _u)).x
+	return w + 24.0 * _u
+
+
+func _start_naming() -> void:
+	if _naming or _page != Page.MAIN or _closing:
+		return
+	_naming = true
+	var n := _name_input
+	n.text = _slime.pet_name
+	n.position = _box.position + _name_rect().position  # Where a phone keeps it in view.
+	# Selected before the field takes the keyboard, so a phone's keyboard
+	# (in a browser, a hidden text box given the name and the selection)
+	# types over it too.
+	n.select_all_on_focus = true
+	n.grab_focus()
+	n.edit()
+
+
+## Stops typing its name: keeping what you typed (if it's a name, and new)
+## or putting the old one back.
+func _finish_naming(keep: bool) -> void:
+	if not _naming:
+		return
+	_naming = false
+	var n := _name_input
+	var typed := SlimeNames.clean(n.text)
+	n.unedit()
+	n.release_focus()
+	if keep and typed != "" and typed != _slime.pet_name:
+		name_chosen.emit(typed)
+
+
+## Its name (and a pencil: tap to rename it), then its mood.
+func _draw_name(o: Vector2, it: Item, accent: Color, a: float) -> void:
+	var u := _u
+	var p := _palette
+	var nr := Rect2(o + _name_rect().position, _name_rect().size)
+	if it == _hover and _hover_part == 0:
+		_rounded(nr, nr.size.y * 0.5, Color(accent, 0.18 * a))
+	var ink := Color(p.ink, a)
+	var muted := Color(p.ink, a * 0.55)
+	var base_y := nr.position.y + 18.5 * u
+	var x := nr.position.x + 7.0 * u
+	var nf := UiFont.weight(UiFont.TITLE)
+	var ns := int(16.0 * u)
+	var shown := _slime.pet_name
+	draw_string(nf, Vector2(x, base_y), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, ns, ink)
+	x += nf.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, ns).x + 6.0 * u
+	# A little pencil, leaning.
+	var c := Vector2(x + 5.0 * u, base_y - 5.5 * u)
+	var d := Vector2(1, -1).normalized()
+	draw_line(c - d * 3.0 * u, c + d * 5.5 * u, muted, 3.2 * u, true)
+	var side := d.orthogonal() * 1.6 * u
+	var tip := c - d * 3.0 * u
+	draw_colored_polygon(PackedVector2Array([tip + side, tip - side, tip - d * 3.2 * u]), muted)
+	x += 18.0 * u
+	# Its mood, as much as fits.
+	var mf := UiFont.weight(UiFont.LABEL)
+	var ms := int(13.5 * u)
+	var room := nr.end.x - 6.0 * u - x
+	var mood := _fit(mf, _slime.mood(), ms, room)
+	if mood != "":
+		draw_string(mf, Vector2(x, base_y - 0.5 * u), mood, HORIZONTAL_ALIGNMENT_LEFT, -1, ms, muted)
+
+
+## The name field while you type: the text (what's selected highlighted), a
+## blinking caret, and a tick to save it.
+func _draw_name_field(o: Vector2, accent: Color, a: float) -> void:
+	var u := _u
+	var p := _palette
+	var nr := Rect2(o + _name_rect().position, _name_rect().size)
+	var line := accent if not p.dark else accent.lightened(0.1)
+	_rounded(nr, nr.size.y * 0.5, Color(Color.WHITE if not p.dark else p.paper.lightened(0.08), a), Color(line, a), 2.5 * u)
+	var n := _name_input
+	var font := UiFont.weight(UiFont.TITLE)
+	var fs := int(16.0 * u)
+	var base := Vector2(nr.position.x + 12.0 * u, nr.get_center().y + font.get_ascent(fs) * 0.36)
+	var text := n.text
+	if text == "":
+		draw_string(UiFont.weight(UiFont.LABEL), base, "Type a name…", HORIZONTAL_ALIGNMENT_LEFT, -1, int(14.5 * u), Color(p.ink, a * 0.45))
+	if n.has_selection():
+		var x0 := base.x + font.get_string_size(text.left(n.get_selection_from_column()), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var x1 := base.x + font.get_string_size(text.left(n.get_selection_to_column()), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		_rounded(Rect2(x0 - 1.0 * u, nr.get_center().y - 9.5 * u, x1 - x0 + 2.0 * u, 19.0 * u), 4.0 * u, Color(accent, 0.3 * a))
+	draw_string(font, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(p.ink, a))
+	if fmod(_time, 1.0) < 0.6:
+		var cx := base.x + font.get_string_size(text.left(n.caret_column), HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 1.0 * u
+		draw_line(Vector2(cx, nr.get_center().y - 8.5 * u), Vector2(cx, nr.get_center().y + 8.5 * u), Color(p.ink, a), 2.0 * u)
+	# The tick (tap it, press Enter or tap anywhere else to keep the name).
+	var tc := o + _name_ok_rect().get_center()
+	draw_circle(tc, 9.5 * u, Color(line, a))
+	var tk := PackedVector2Array([tc + Vector2(-4.2, 0.2) * u, tc + Vector2(-1.2, 3.2) * u, tc + Vector2(4.4, -3.2) * u])
+	draw_polyline(tk, Color(1, 1, 1, a), 2.4 * u, true)
+
+
+## The name field's tick, local to the body.
+func _name_ok_rect() -> Rect2:
+	var nr := _name_rect()
+	return Rect2(nr.end.x - nr.size.y, nr.position.y, nr.size.y, nr.size.y)
+
+
+## `text` cut short (with "…") to fit `width` pixels.
+static func _fit(font: Font, text: String, size: int, width: float) -> String:
+	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= width:
+		return text
+	for n in range(text.length() - 1, 0, -1):
+		var short := text.left(n).strip_edges() + "…"
+		if font.get_string_size(short, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= width:
+			return short
+	return ""
 
 
 # ---------------------------------------------------------------- The Play page

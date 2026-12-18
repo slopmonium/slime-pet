@@ -55,6 +55,7 @@ var _save_t := 0.0
 ## the browser can keep calling it).
 var _on_page_hidden: JavaScriptObject
 var _first_run := false
+var _just_named := false  # An older save's slime, just given its name.
 
 
 func _ready() -> void:
@@ -118,9 +119,11 @@ func _ready() -> void:
 	slime.place(Vector2(desktop.world.size.x * x_frac, desktop.world.end.y))
 	if _first_run:
 		if DisplayServer.is_touchscreen_available():
-			slime.say("Hi! Drag me, tap me,\ntouch and hold for snacks!", 8.0)
+			slime.say("Hi, I'm %s!\nDrag me, tap me,\ntouch and hold for snacks!" % slime.pet_name, 8.0)
 		else:
-			slime.say("Hi! Drag me, pet me,\nright-click me for snacks!", 8.0)
+			slime.say("Hi, I'm %s!\nDrag me, pet me,\nright-click me for snacks!" % slime.pet_name, 8.0)
+	elif _just_named:
+		slime.say("Guess what? I have a name now:\nI'm %s!\n(You can change it in the menu.)" % slime.pet_name, 8.0)
 
 	if OS.has_feature("web"):
 		_save_when_page_hidden()
@@ -343,6 +346,7 @@ func _connect_menu() -> void:
 	menu.next_screen_chosen.connect(_next_screen)
 	menu.quit_chosen.connect(quit)
 	menu.used.connect(_on_menu_used)
+	menu.name_chosen.connect(_rename)
 	menu.hover_changed.connect(slime.menu_hover)
 	menu.back_chosen.connect(slime.shake_head)
 
@@ -364,6 +368,14 @@ func _carry_tip() -> void:
 func _open_menu(_at: Vector2) -> void:
 	menu.open(desktop.screen_count())
 	slime.interacted()
+
+
+## A new name for the slime, typed in the menu.
+func _rename(new_name: String) -> void:
+	slime.rename(new_name)
+	roster.active()["name"] = new_name
+	roster.mark(roster.active_id)
+	_save()
 
 
 func _on_menu_used() -> void:
@@ -437,15 +449,35 @@ func _save_when_page_hidden() -> void:
 	JavaScriptBridge.get_interface("window").addEventListener("pagehide", _on_page_hidden)
 
 
+## Names every slime that hasn't got one (saves from before names). Returns
+## whether the active one just got its name.
+func _name_slimes() -> bool:
+	var taken := PackedStringArray()
+	for rec in roster.slimes:
+		if rec["name"] != "":
+			taken.append(rec["name"])
+	var named_active := false
+	for rec in roster.slimes:
+		if rec["name"] == "":
+			rec["name"] = SlimeNames.pick(taken)
+			taken.append(rec["name"])
+			roster.mark(rec["id"])
+			named_active = named_active or rec["id"] == roster.active_id
+	return named_active
+
+
 ## Loads the save file. Returns where along the screen the slime was (0-1).
 func _load() -> float:
 	var saved := store.load_into(settings)
 	if saved.is_empty():
 		_first_run = true
 		roster = SlimeRoster.new()
-		roster.add(slime.snapshot())
+		roster.add(slime.snapshot(), SlimeNames.pick(PackedStringArray()))
+		slime.pet_name = roster.active()["name"]
 		return randf_range(0.55, 0.85)
 	roster = saved["roster"]
+	_just_named = _name_slimes()
 	slime.restore(roster.active()["pet"])
+	slime.pet_name = roster.active()["name"]
 	slime.time_away(saved["away"])
 	return clampf(saved["x"], 0.05, 0.95)

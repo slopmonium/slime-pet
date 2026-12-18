@@ -105,6 +105,8 @@ var brain: SlimeBrain
 var gaze: SlimeGaze
 var appetite: SlimeAppetite
 var view: SlimeView
+## What it's called (slime_names.gd). The roster keeps it with its save.
+var pet_name := ""
 var hat: SlimeHat
 ## The scarf it's wearing (with any hat), if any, and every scarf it has
 ## knitted (Scarf patterns, oldest first).
@@ -498,6 +500,18 @@ func poke() -> void:
 	body.soft.squeeze(4.0)
 	felt_love.emit(head(), 1)
 	brain.poked()
+
+
+## You gave it the name `new_name`: it's delighted.
+func rename(new_name: String) -> void:
+	pet_name = new_name
+	if brain.state == SlimeBrain.State.SLEEP:
+		return
+	feelings.happy = 1.6
+	body.soft.squeeze(3.0)
+	body.soft.wobble(3.0)
+	say(["I'm %s!", "%s! I love it!", "Call me %s!"].pick_random() % new_name, 2.5)
+	felt_love.emit(head(), 2)
 
 
 ## Rubbed.
