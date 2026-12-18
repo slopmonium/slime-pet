@@ -1,7 +1,9 @@
 class_name Hand
 extends RefCounted
 ## The user's hand: follows the mouse and turns what it does into actions on
-## the slime, its toys, its snacks and its bubbles.
+## the slimes, their toys, snacks and bubbles. Everything below works on
+## whichever slime is under the cursor (the top one, if two overlap); what
+## isn't about one slime goes to the active one.
 ##
 ##   click a bubble                 pops it
 ##   click treasure                 collects it
@@ -20,7 +22,7 @@ extends RefCounted
 ## petting by rubbing (Pet is in the menu) and no stats card.
 
 signal drag_started
-signal touched  # Anything above: the user is playing with the slime.
+signal touched(slime: Slime)  # Anything above: the user is playing with `slime`.
 signal menu_requested(at: Vector2)
 signal carry_started  # A sticky toy (the chalk) is riding on the cursor now.
 
@@ -35,18 +37,21 @@ const CARRY_IDLE := 30.0  # Seconds the cursor can rest before what rides on it 
 
 var position := Vector2.ZERO
 var velocity := Vector2.ZERO
-var dragging: Variant = null  # The slime, a toy or a Food while the mouse holds it.
+var dragging: Variant = null  # A slime, a toy or a Food while the mouse holds it.
 var carrying := false  # `dragging` is a sticky toy riding on the cursor.
 var ui_scale := 1.0
 
-var _slime: Slime
+## The slimes out on the screen, the active one first (the app's list: it
+## changes as they come and go).
+var _slimes: Array[Slime]
+var _pressed: Slime = null  # The slime the button went down on.
+var _rubbed: Slime = null  # The slime the cursor last rubbed.
 var _pantry: Pantry
 var _toys: Toybox
 var _fx: Fx
 var _read_cursor: Callable
 var _prev := Vector2.ZERO
 var _press_pos := Vector2.ZERO
-var _press_on_slime := false
 var _rub := 0.0
 var _hover_t := 0.0
 var _touch := false  # The last input came from a touchscreen.
@@ -60,9 +65,10 @@ var _swing := Vector2.ZERO  # Which way it was going.
 var _still := 0.0  # Seconds the cursor has rested while carrying.
 
 
+## `slimes`: the app's list of the slimes out, the active one first.
 ## `read_cursor` returns the cursor position in window coordinates.
-func _init(slime: Slime, pantry: Pantry, toys: Toybox, fx: Fx, read_cursor: Callable) -> void:
-	_slime = slime
+func _init(slimes: Array[Slime], pantry: Pantry, toys: Toybox, fx: Fx, read_cursor: Callable) -> void:
+	_slimes = slimes
 	_pantry = pantry
 	_toys = toys
 	_fx = fx
@@ -89,6 +95,29 @@ func is_holding(obj: Object) -> bool:
 	return dragging == obj
 
 
+## The slime being carried about, or null.
+func held_slime() -> Slime:
+	return dragging as Slime if dragging is Slime else null
+
+
+## The top slime at `p`, or null. A slime that came out later is drawn on top.
+func slime_at(p: Vector2) -> Slime:
+	for i in range(_slimes.size() - 1, -1, -1):
+		var s := _slimes[i]
+		if is_instance_valid(s) and not s.is_queued_for_deletion() and s.hit(p):
+			return s
+	return null
+
+
+## The active slime.
+func _active() -> Slime:
+	return _slimes[0]
+
+
+func _touched(s: Slime = null) -> void:
+	touched.emit(s if s != null else _active())
+
+
 ## The window moved by `-offset`: keeps tracking without a jump.
 func shift(offset: Vector2) -> void:
 	position += offset
@@ -105,7 +134,8 @@ func sense(delta: float) -> void:
 		_prev = AWAY
 	var v := (position - _prev) / maxf(delta, 0.001)
 	velocity = velocity.lerp(v, clampf(delta * 20.0, 0.0, 1.0))
-	_slime.cursor = position
+	for s in _slimes:
+		s.cursor = position
 
 
 func handle(event: InputEvent) -> void:
@@ -143,8 +173,8 @@ func handle(event: InputEvent) -> void:
 	if mm and mm.position.distance_to(_press_pos) > DRAG_START * ui_scale:
 		_hold_from = -1  # Moved: not a touch and hold.
 		_menu_on_lift = false
-		if _press_on_slime and dragging == null:
-			_begin_drag(_slime, _press_pos)
+		if _pressed != null and dragging == null:
+			_begin_drag(_pressed, _press_pos)
 
 
 ## Moves whatever is held, and pets the slime when the cursor rubs it.
@@ -157,24 +187,25 @@ func update(delta: float) -> void:
 
 func _on_press(p: Vector2) -> void:
 	_press_pos = p
-	_press_on_slime = false
+	_pressed = null
 	_hold_from = Time.get_ticks_msec() if _touch else -1
 	if _fx.pop_at(p):
-		touched.emit()
+		_touched()
 		return
 	var toy := _toys.toy_at(p, 6.0 * ui_scale)
 	var f := _pantry.food_at(p, 6.0 * ui_scale)
+	var s := slime_at(p) if toy == null and f == null else null
 	if toy and not toy.grabbable:
-		touched.emit()
+		_touched()
 		toy.tap(p)
 	elif toy:
 		_begin_drag(toy, p)
 	elif f:
 		_begin_drag(f, p)
-	elif _slime.hit(p):
-		touched.emit()
-		_press_on_slime = true
-		_slime.press(p)
+	elif s != null:
+		_touched(s)
+		_pressed = s
+		s.press(p)
 
 
 func _on_release(p: Vector2) -> void:
@@ -185,16 +216,16 @@ func _on_release(p: Vector2) -> void:
 		return
 	if dragging != null:
 		_end_drag()
-	elif _press_on_slime and _slime.hit(p):
-		_slime.poke()
-	_press_on_slime = false
+	elif _pressed != null and is_instance_valid(_pressed) and _pressed.hit(p):
+		_pressed.poke()
+	_pressed = null
 
 
 func _begin_drag(obj: Node2D, at: Vector2) -> void:
 	_hold_from = -1
-	touched.emit()
+	_touched(obj as Slime)
 	dragging = obj
-	_press_on_slime = false
+	_pressed = null
 	obj.grab(at)
 	drag_started.emit()
 	if obj is Toy and obj.sticky:
@@ -213,10 +244,10 @@ func _update_drag(delta: float) -> void:
 	if dragging == null:
 		return
 	if not is_instance_valid(dragging) or dragging.is_queued_for_deletion():
-		dragging = null  # The snack got eaten out of your hand (or the toy faded).
+		dragging = null  # The snack got eaten out of your hand (or the toy faded, or the slime went).
 		carrying = false
 		return
-	touched.emit()
+	_touched(dragging as Slime)
 	dragging.drag_to(position, velocity, delta)
 
 
@@ -237,7 +268,7 @@ func _end_drag() -> void:
 ## Something rides on the cursor: the left button works it (pen()), the right
 ## one puts it down (and opens no menu).
 func _carry_button(mb: InputEventMouseButton) -> void:
-	touched.emit()
+	_touched()
 	if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed != _pen:
 		_pen = mb.pressed
 		dragging.pen(_pen, mb.position)
@@ -264,24 +295,29 @@ func _update_carry(delta: float) -> void:
 			_swing = dir
 	while not _turns.is_empty() and _clock - _turns[0] > SHAKE_TIME:
 		_turns.pop_front()
-	var off_screen := not _slime.world.grow(2.0).has_point(position)
+	var off_screen := not _active().world.grow(2.0).has_point(position)
 	if _turns.size() >= SHAKE_TURNS or _still > CARRY_IDLE or off_screen:
 		_end_drag()
 
 
 func _update_hover(delta: float) -> void:
-	var over := dragging == null and _slime.hit(position)
-	_slime.hovered = over
-	if over:
+	var over := slime_at(position) if dragging == null else null
+	if over != null and over != _rubbed:
+		if _rubbed != null:
+			_rub = 0.0  # Rubbing one slime doesn't count toward petting another.
+		_rubbed = over
+	for s in _slimes:
+		s.hovered = s == over
+	if over != null:
 		_hover_t += delta
 		if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
 			if position != _prev:
-				touched.emit()
-				_slime.stroke(position, velocity)  # The jelly ripples under the cursor.
+				_touched(over)
+				over.stroke(position, velocity)  # The jelly ripples under the cursor.
 			_rub += position.distance_to(_prev)  # Rub the slime to pet it.
 			if _rub > RUB_PER_PET * ui_scale:
 				_rub = 0.0
-				_slime.pet()
+				over.pet()
 	else:
 		_hover_t = 0.0
 		_rub = maxf(0.0, _rub - delta * 300.0)
@@ -295,7 +331,8 @@ func _update_hold() -> void:
 		return
 	if Time.get_ticks_msec() - _hold_from >= LONG_PRESS * 1000.0:
 		_hold_from = -1
-		_press_on_slime = false
+		var s := _pressed if _pressed != null and is_instance_valid(_pressed) else _active()
+		_pressed = null
 		_menu_on_lift = true
-		touched.emit()
-		_slime.jiggle()
+		_touched(s)
+		s.jiggle()

@@ -80,18 +80,25 @@ func tick(delta: float) -> void:
 	_puddle_layer.queue_redraw()
 
 
+## Whether a raindrop at `p` is on one of the slimes' `bodies`.
+static func _on_a_slime(bodies: Array, p: Vector2) -> bool:
+	var moved := [p]
+	for info: Array in bodies:
+		if push_out_of(info[0], p, 0.0, moved) != Vector2.ZERO:
+			return true
+	return false
+
+
 func _fall(delta: float) -> void:
-	var info := slime_body()
-	var box: Rect2 = info[0]
+	var bodies := slime_bodies()
 	var floor_y := world.end.y - 1.0
 	var toys := get_parent() as Toybox
 	var keep := PackedVector2Array()
 	for p in _drops:
 		p += Vector2(vel.x * 0.15, DROP_SPEED * ui) * delta
-		var moved := [p]
 		var on: Toy = toys.rain_hit(p, self) if toys != null else null
-		if push_out_of(box, p, 0.0, moved) != Vector2.ZERO:
-			_splash(p, 2, 120.0)  # Pitter-patter on the slime.
+		if _on_a_slime(bodies, p):
+			_splash(p, 2, 120.0)  # Pitter-patter on a slime.
 			if _rain_sent > 0.15:
 				_rain_sent = 0.0
 				happened.emit(&"rain", p, 1.0)

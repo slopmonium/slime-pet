@@ -24,13 +24,24 @@ func _init(window: Window, sources: Array[Object], is_dragging: Callable) -> voi
 	RenderingServer.frame_pre_draw.connect(update)
 
 
+## Something more to catch the mouse (a slime coming out).
+func add_source(source: Object) -> void:
+	if source not in _sources:
+		_sources.append(source)
+
+
+func remove_source(source: Object) -> void:
+	_sources.erase(source)
+
+
 func update() -> void:
 	if _is_dragging.call():
 		take_whole_window()
 		return
 	var regions: Array[PackedVector2Array] = []
 	for source in _sources:
-		source.collect_regions(regions)
+		if is_instance_valid(source):
+			source.collect_regions(regions)
 	var poly := Passthrough.combine(regions)
 	if poly.size() < 3:
 		# An empty polygon would make the whole window catch the mouse.

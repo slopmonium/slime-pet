@@ -70,8 +70,7 @@ func tick(delta: float) -> void:
 	_squash = move_toward(_squash, 0.0, delta * 3.0)
 	_move_string(delta)
 	if _rest:
-		var moved := [position]
-		if push_out_of(slime_body()[0], position, reach(), moved) == Vector2.ZERO and absf(air.x) < 120.0 * ui:
+		if not touches_a_slime(position, reach()) and absf(air.x) < 120.0 * ui:
 			return
 		_rest = false  # Nudged, or blown along by a stiff breeze.
 	var r := RADIUS * ui
@@ -103,24 +102,24 @@ func tick(delta: float) -> void:
 		vel.x = -vel.x * 0.5
 
 
-## Bumped into the slime: batted back up (from above), or just pushed aside.
+## Bumped into a slime: batted back up (from above), or just pushed aside.
 func _meet_slime() -> void:
-	var info := slime_body()
-	var moved := [position]
-	var n := push_out_of(info[0], position, reach(), moved)
-	if n == Vector2.ZERO:
-		return
-	position = moved[0]
-	var body_vel: Vector2 = info[1]
-	var into := -(vel - body_vel).dot(n)
-	if n.y < -0.35 and _age - _last_bat > 0.3:
-		# Off its head: boing!
-		vel = n * BAT * ui + body_vel * 0.3
-		vel.y = minf(vel.y, -BAT * 0.6 * ui)
-		_squash = 0.25
-		_bat()
-	elif into > 0.0:
-		vel += n * into * 1.2
+	for info: Array in slime_bodies():
+		var moved := [position]
+		var n := push_out_of(info[0], position, reach(), moved)
+		if n == Vector2.ZERO:
+			continue
+		position = moved[0]
+		var body_vel: Vector2 = info[1]
+		var into := -(vel - body_vel).dot(n)
+		if n.y < -0.35 and _age - _last_bat > 0.3:
+			# Off its head: boing!
+			vel = n * BAT * ui + body_vel * 0.3
+			vel.y = minf(vel.y, -BAT * 0.6 * ui)
+			_squash = 0.25
+			_bat()
+		elif into > 0.0:
+			vel += n * into * 1.2
 
 
 # ---------------------------------------------------------------- Other toys

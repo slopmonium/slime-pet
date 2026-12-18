@@ -38,7 +38,7 @@ var _n := 0  # Blocks: the first _n boxes of the world.
 var _floor: BoxWorld.Box
 var _left: BoxWorld.Box
 var _right: BoxWorld.Box
-var _slime: BoxWorld.Box
+var _slimes := {}  # Each slime's body in the physics (BoxWorld.Box), by its key.
 var _shape: Array[int] = []
 var _paint: Array[Color] = []
 var _letter: Array[String] = []
@@ -66,11 +66,6 @@ func _init() -> void:
 	_floor = BoxWorld.Box.new(Vector2.ONE)
 	_left = BoxWorld.Box.new(Vector2.ONE)
 	_right = BoxWorld.Box.new(Vector2.ONE)
-	_slime = BoxWorld.Box.new(Vector2.ONE)
-	_slime.driven = true
-	_slime.round = true
-	_slime.ii = 0.0
-	_slime.friction = 0.4
 	_w.iterations = 10
 
 
@@ -328,29 +323,40 @@ func _move_by_hand_of_slime(i: int, delta: float) -> void:
 			_rock(randf_range(0.6, 1.0) * (-1.0 if randf() < 0.5 else 1.0))
 
 
-## The slime's body, an ellipse in the physics that shoves the blocks about.
+## Each slime's body, an ellipse in the physics that shoves the blocks
+## about. A slime that has gone is left out.
 func _follow_slime() -> void:
-	var info := slime_body()
-	var box: Rect2 = info[0]
-	_slime.active = box.has_area()
-	if not _slime.active:
-		return
-	if _slime not in _w.boxes:
-		_w.boxes.append(_slime)
-	_slime.p = box.get_center()
-	_slime.h = Vector2(box.size.x * 0.47, box.size.y * 0.5)
-	_slime.im = 1.0 / (0.002 * PI * _slime.h.x * _slime.h.y)  # Some twenty blocks' worth.
-	_slime.v = info[1]
-	_slime.w = 0.0
+	for b: BoxWorld.Box in _slimes.values():
+		b.active = false
+	for info: Array in slime_bodies():
+		var box: Rect2 = info[0]
+		if not box.has_area():
+			continue
+		var b: BoxWorld.Box = _slimes.get(info[2])
+		if b == null:
+			b = BoxWorld.Box.new(Vector2.ONE)
+			b.driven = true
+			b.round = true
+			b.ii = 0.0
+			b.friction = 0.4
+			_slimes[info[2]] = b
+			_w.boxes.append(b)
+		b.active = true
+		b.p = box.get_center()
+		b.h = Vector2(box.size.x * 0.47, box.size.y * 0.5)
+		b.im = 1.0 / (0.002 * PI * b.h.x * b.h.y)  # Some twenty blocks' worth.
+		b.v = info[1]
+		b.w = 0.0
 
 
 func _touching_slime() -> bool:
-	if not _slime.active:
-		return false
-	var r := _slime.aabb().grow(2.0)
-	for i in _n:
-		if _mode[i] == Mode.FREE and _w.boxes[i].aabb().intersects(r):
-			return true
+	for s: BoxWorld.Box in _slimes.values():
+		if not s.active:
+			continue
+		var r := s.aabb().grow(2.0)
+		for i in _n:
+			if _mode[i] == Mode.FREE and _w.boxes[i].aabb().intersects(r):
+				return true
 	return false
 
 

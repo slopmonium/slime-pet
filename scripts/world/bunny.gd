@@ -95,17 +95,17 @@ func _hop(has_hat: bool) -> void:
 
 
 func _bounce_off_slime() -> void:
-	var info := slime_body()
-	var moved := [position]
-	var n := push_out_of(info[0], position, reach(), moved)
-	if n == Vector2.ZERO:
-		return
-	position = moved[0]
-	var rel := vel - (info[1] as Vector2)
-	var into := rel.dot(n)
-	if into < 0.0:
-		vel -= n * into * 1.5
-		_face = signf(n.x) if n.x != 0.0 else _face
+	for info: Array in slime_bodies():
+		var moved := [position]
+		var n := push_out_of(info[0], position, reach(), moved)
+		if n == Vector2.ZERO:
+			continue
+		position = moved[0]
+		var rel := vel - (info[1] as Vector2)
+		var into := rel.dot(n)
+		if into < 0.0:
+			vel -= n * into * 1.5
+			_face = signf(n.x) if n.x != 0.0 else _face
 
 
 func grab(at: Vector2) -> void:

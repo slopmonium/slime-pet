@@ -42,6 +42,7 @@ class Leaf:
 	var level := 0
 	var ox := 0.0  # Where it lies across its bin (pixels).
 	var stick := Vector2.ZERO  # Where it sits on the slime (a share of its size).
+	var on := 0  # Which slime it sits on (its key, Toy.obstacles).
 	var timer := 0.0  # Seconds before it slides off the slime; before it falls.
 	var waiting := false  # Not out yet (a shower comes down bit by bit).
 
@@ -273,11 +274,10 @@ func tick(delta: float) -> void:
 		_cursor_vel = _cursor_vel.lerp((c - _cursor_prev) / delta, 0.5)
 	_cursor_prev = c
 	var swish := _cursor_vel.length() > KICK_SPEED * ui
-	var body := slime_body()
-	var rect: Rect2 = body[0]
-	var bvel: Vector2 = body[1]
+	var bodies := slime_bodies()
 	var floor_y := world.end.y
-	_rake(rect, bvel)
+	for body: Array in bodies:
+		_rake(body[0], body[1])
 	for l in leaves:
 		if l.waiting:
 			l.timer -= delta
@@ -285,9 +285,9 @@ func tick(delta: float) -> void:
 			continue
 		match l.state:
 			State.AIR:
-				_fly(l, delta, rect, bvel, floor_y)
+				_fly(l, delta, bodies, floor_y)
 			State.ON_SLIME:
-				_ride(l, delta, rect, bvel)
+				_ride(l, delta, _body_of(bodies, l.on))
 			State.REST:
 				if _kites:
 					_blown_off(l, delta)
@@ -314,7 +314,16 @@ func _wind(p: Vector2) -> Vector2:
 	return w
 
 
-func _fly(l: Leaf, delta: float, rect: Rect2, bvel: Vector2, floor_y: float) -> void:
+## The body in `bodies` of the slime with `key` ([Rect2(), ZERO, key] if it
+## isn't out any more).
+static func _body_of(bodies: Array, key: int) -> Array:
+	for body: Array in bodies:
+		if body[2] == key:
+			return body
+	return [Rect2(), Vector2.ZERO, key]
+
+
+func _fly(l: Leaf, delta: float, bodies: Array, floor_y: float) -> void:
 	l.phase += delta * randf_range(2.6, 3.4)
 	var want := Vector2(_wind(l.p).x + sin(l.phase) * FLUTTER * ui, FALL * ui * (1.0 + 0.25 * cos(l.phase * 2.0)))
 	l.v = l.v.lerp(want, 1.0 - exp(-DRAG * delta))
@@ -326,13 +335,18 @@ func _fly(l: Leaf, delta: float, rect: Rect2, bvel: Vector2, floor_y: float) -> 
 	l.p.x = clampf(l.p.x, world.position.x + 4.0 * ui, world.end.x - 4.0 * ui)
 	if l.p.y < world.position.y - 60.0 * ui:
 		l.v.y = maxf(l.v.y, 0.0)
-	# Onto the slime?
-	if rect.has_area():
+	# Onto a slime?
+	for body: Array in bodies:
+		var rect: Rect2 = body[0]
+		var bvel: Vector2 = body[1]
+		if not rect.has_area():
+			continue
 		var out := [l.p]
 		var n := push_out_of(rect, l.p, 2.0 * ui, out)
 		if n != Vector2.ZERO:
 			if n.y < -0.55 and bvel.length() < 160.0 * ui and l.v.y > 0.0 and randf() < 0.6 and _on_slime() < MAX_ON_SLIME:
 				l.state = State.ON_SLIME
+				l.on = body[2]
 				l.stick = (out[0] - rect.get_center()) / (rect.size * 0.5)
 				l.timer = randf_range(2.0, 6.0)
 				return
@@ -356,8 +370,11 @@ func _land(l: Leaf, b: int) -> void:
 	l.rot = wrapf(l.rot, -PI, PI)
 
 
-## Sitting on the slime's head: along for the ride, until it slides off.
-func _ride(l: Leaf, delta: float, rect: Rect2, bvel: Vector2) -> void:
+## Sitting on a slime's head (`body`): along for the ride, until it slides
+## off.
+func _ride(l: Leaf, delta: float, body: Array) -> void:
+	var rect: Rect2 = body[0]
+	var bvel: Vector2 = body[1]
 	l.timer -= delta
 	if not rect.has_area() or l.timer <= 0.0 or bvel.length() > 420.0 * ui:
 		l.state = State.AIR

@@ -66,13 +66,19 @@ func tick(delta: float) -> void:
 	position.x = clampf(position.x, world.position.x + hw, world.end.x - hw)
 
 
-## Its ring, side on (a row of balls along it), runs into the slime: pushes
+## Its ring, side on (a row of balls along it), runs into a slime: pushes
 ## it out along the deepest overlap, at most MAX_SHOVE a second, carrying it
 ## along; coming up underneath it fast enough, the mat boings it.
 func _bump_slime(delta: float) -> void:
-	var body := slime_body()
+	if gone:
+		return
+	for body: Array in slime_bodies():
+		_bump_body(body, delta)
+
+
+func _bump_body(body: Array, delta: float) -> void:
 	var box: Rect2 = body[0]
-	if not box.has_area() or gone:
+	if not box.has_area():
 		return
 	var r := RING * ui
 	var reach := half_width() + 11.0 * ui - r
