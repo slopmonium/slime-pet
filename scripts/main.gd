@@ -164,9 +164,13 @@ func _process(delta: float) -> void:
 	_follow_slime_across_screens()
 	hand.update(delta)
 	menu.tick(delta, hand.position)
-	slime.show_bubbles = not menu.is_busy()  # The menu's where they'd be.
-	if menu.is_busy():
-		slime.brain.delay_next(1.0)  # It waits to see what you pick.
+	# The menu's where its bubbles would be; it waits to see what you pick.
+	var card := menu.is_visitor_card()
+	for s in slimes:
+		var asked := menu.is_busy() and (s == slime) != card and (s == slime or s.host != null)
+		s.show_bubbles = not asked
+		if asked:
+			s.brain.delay_next(1.0)
 	_save_t += delta
 	if _save_t > SAVE_EVERY:
 		_save()
@@ -412,6 +416,8 @@ func _connect_menu() -> void:
 	menu.switch_chosen.connect(switch_to)
 	menu.adopt_chosen.connect(func() -> void: adopt())
 	menu.bye_chosen.connect(let_go)
+	menu.invite_chosen.connect(func(id: String) -> void: invite(id))
+	menu.send_home_chosen.connect(func(id: String) -> void: send_home(slime_out(id)))
 	menu.hover_changed.connect(slime.menu_hover)
 	menu.back_chosen.connect(slime.shake_head)
 
@@ -419,7 +425,8 @@ func _connect_menu() -> void:
 ## "Clean up" from the menu: the slime stops what it's doing and every toy
 ## goes away.
 func _clean_up() -> void:
-	slime.stop_playing()
+	for s in slimes:
+		s.stop_playing()
 	toybox.put_all_away()
 
 
@@ -430,9 +437,12 @@ func _carry_tip() -> void:
 		slime.say("Hold the button to draw!\nRight-click or shake\nto put it down.", 6.0)
 
 
-func _open_menu(_at: Vector2) -> void:
-	menu.open(desktop.screen_count())
-	slime.interacted()
+## Right-click (or touch and hold): the menu; on the visitor, its card.
+func _open_menu(at: Vector2) -> void:
+	var guest := visitor()
+	var on_guest := guest != null and hand.slime_at(at) == guest
+	menu.open(desktop.screen_count(), on_guest)
+	(guest if on_guest else slime).interacted()
 
 
 # ---------------------------------------------------------------- Your slimes
@@ -451,6 +461,10 @@ func switch_to(id: String) -> bool:
 	var beside := slime_out(id)
 	if beside != null:
 		remove_slime(beside)  # Out beside it: it goes in first.
+	var guest := visitor()
+	if guest != null:
+		_poof(guest.body_color(), guest)
+		remove_slime(guest)  # The visit's over: it goes home first.
 	hand.let_go(slime)
 	_poof(slime.body_color())
 	for kid: Toy in toybox.all("slimeling"):
@@ -548,10 +562,76 @@ func remove_slime(s: Slime) -> bool:
 	slimes.erase(s)
 	_ids.erase(s)
 	_effects.erase(s)
+	s.host = null
+	_tell_menu()
 	if click_through != null:
 		click_through.remove_source(s)
 	s.queue_free()
 	return true
+
+
+## Invites your slime `id` over to visit the active one: it pops in at the
+## far side of the screen and hops over to say hi. It stays, eating and
+## playing (its own stats and skills, saved to its own record), until you
+## send it home (send_home()); one visitor at a time, so one already here
+## goes home first. Visits only start this way: never on their own. Returns
+## the visitor, or null if `id` is the active one or isn't one of yours.
+func invite(id: String) -> Slime:
+	if id == roster.active_id or roster.find(id).is_empty():
+		return null
+	var guest := visitor()
+	if guest != null:
+		if _ids[guest] == id:
+			return guest  # Here already.
+		send_home(guest)
+	var w := desktop.world
+	var side := -1.0 if slime.position.x > w.get_center().x else 1.0  # Away from its host.
+	var edge := w.position.x if side < 0.0 else w.end.x
+	guest = add_slime(id, Vector2(edge, w.end.y))
+	if guest == null:
+		return null
+	guest.host = slime
+	_poof(guest.body_color().lightened(0.3), guest)
+	guest.feelings.happy = 1.5
+	guest.interacted()
+	guest.brain.chain_dir = -side
+	guest.brain.hop_chain = 3
+	guest.brain.hop(-side, 0.85)
+	guest.say("Hi %s! It's me, %s!" % [slime.pet_name, guest.pet_name], 3.5)
+	slime.feelings.happy = 1.5
+	slime.interacted()
+	slime.say("%s! You came!" % guest.pet_name, 3.0)
+	_tell_menu()
+	_save()
+	return guest
+
+
+## Sends the visitor home in a poof (its record keeps what it gained). Returns
+## false if `s` isn't visiting.
+func send_home(s: Slime) -> bool:
+	if s == null or s.host == null or s not in slimes:
+		return false
+	var who := s.pet_name
+	_poof(s.body_color(), s)
+	remove_slime(s)
+	slime.say("Bye, %s!\nCome back soon!" % who, 3.0)
+	_save()
+	return true
+
+
+## The slime visiting the active one, or null.
+func visitor() -> Slime:
+	for s: Slime in _ids:
+		if s.host != null:
+			return s
+	return null
+
+
+## Lets the menu know who's visiting.
+func _tell_menu() -> void:
+	var guest := visitor()
+	menu.guest = guest
+	menu.guest_id = _ids[guest] if guest != null else ""
 
 
 ## Your slime `id` if it's out beside the active one, else null.
@@ -585,6 +665,8 @@ func _rename(id: String, new_name: String) -> void:
 		return
 	if id == roster.active_id:
 		slime.rename(new_name)
+	elif slime_out(id) != null:
+		slime_out(id).rename(new_name)
 	rec["name"] = new_name
 	roster.mark(id)
 	_save()

@@ -46,14 +46,16 @@ signal name_chosen(id: String, new_name: String)  # Typed a new name for your sl
 signal switch_chosen(id: String)  # Bring out your slime `id` instead.
 signal adopt_chosen  # Adopt a new slime (it comes out).
 signal bye_chosen(id: String)  # Say goodbye to your slime `id` for good.
+signal invite_chosen(id: String)  # Invite your slime `id` over to visit.
+signal send_home_chosen(id: String)  # The visitor, your slime `id`, goes home.
 ## You're pointing at something: what ("snack", "game", "nap", "clean",
 ## "color", "hat", or "" for nothing in particular) and where.
 signal hover_changed(what: StringName, at: Vector2)
 
-enum Page { MAIN, FEED, PLAY, STYLE, SETTINGS, SLIMES }
+enum Page { MAIN, FEED, PLAY, STYLE, SETTINGS, SLIMES, VISITOR }
 enum Kind { CHIP, SWATCH, HAT, SEGMENTS, TOGGLE, BACK, STATS, SEARCH, FAV, ROW }
 
-const TITLES := ["What shall we do?", "Snack time!", "Let's play…", "Looking good!", "Settings", "Your slimes"]
+const TITLES := ["What shall we do?", "Snack time!", "Let's play…", "Looking good!", "Settings", "Your slimes", "%s is visiting"]
 const FOOD_HINTS: PackedStringArray = ["Filling", "Filling, and happy", "Sugar rush!", "A new color", "Turns it into a cube", "Turns it into a cat"]
 const FOOD_ICONS: PackedStringArray = ["apple", "cookie", "candy", "berry", "sugar", "kitty"]
 const THEME_NAMES: PackedStringArray = ["Auto", "Light", "Dark"]
@@ -86,6 +88,9 @@ const SLIME_ROWS := 4  # and how many show at once (it scrolls).
 var desktop := true
 ## Your slimes, for the Slimes page (the app sets it).
 var roster: SlimeRoster
+## The slime visiting, and its roster id (main.gd keeps these up to date).
+var guest: Slime = null
+var guest_id := ""
 
 var _slime: Slime
 var _settings: Settings
@@ -216,11 +221,14 @@ func style(palette: UiPalette, ui_scale: float) -> void:
 
 
 ## Opens it over the slime: on the page you were on last if it's been closed
-## less than a minute, else on the first.
-func open(screens: int) -> void:
+## less than a minute, else on the first. `visitor`: the visitor's card
+## instead, over the visitor (its stats, and Send home).
+func open(screens: int, visitor := false) -> void:
 	_screens = screens
 	_finish_naming(false)
 	_page = _last_page if _closed_for < REMEMBER else Page.MAIN
+	if visitor and guest != null:
+		_page = Page.VISITOR
 	_clear_search()
 	_closing = false
 	_pending = null
@@ -235,6 +243,16 @@ func open(screens: int) -> void:
 	_confirm_bye = false
 	visible = true
 	_relayout(true)
+
+
+## The slime this page is about: the visitor on its card, else yours.
+func _who() -> Slime:
+	return guest if _page == Page.VISITOR and guest != null else _slime
+
+
+## Whether it's open on the visitor's card.
+func is_visitor_card() -> bool:
+	return visible and _page == Page.VISITOR
 
 
 func close() -> void:
@@ -279,6 +297,9 @@ func tick(delta: float, pointer: Vector2) -> void:
 			_showcase.render_target_update_mode = SubViewport.UPDATE_DISABLED
 			return
 	else:
+		if _page == Page.VISITOR and guest == null:
+			close()  # It went home.
+			return
 		_pop = minf(1.0, _pop + delta / POP_TIME)
 		var under := _item_at(pointer)
 		_set_hover(under[0], under[1])
@@ -470,6 +491,15 @@ func _do(it: Item, part: int) -> void:
 			return
 		&"bring_out":
 			switch_chosen.emit(_picked)
+		&"invite":
+			invite_chosen.emit(_picked)
+		&"send_home":
+			send_home_chosen.emit(it.arg)
+			if _page == Page.VISITOR:
+				close()
+		&"guest_out":
+			switch_chosen.emit(it.arg)
+			close()
 		&"rename_row":
 			_start_naming(_picked)
 			return
@@ -526,7 +556,7 @@ func _do(it: Item, part: int) -> void:
 
 func _build() -> Array[Item]:
 	var out: Array[Item] = []
-	if _page != Page.MAIN:
+	if _page != Page.MAIN and _page != Page.VISITOR:
 		out.append(_item(Kind.BACK, &"back", null, "back", ""))
 	match _page:
 		Page.MAIN:
@@ -539,6 +569,10 @@ func _build() -> Array[Item]:
 			out.append(_more("hat", "Style", Page.STYLE, &"hat"))
 			out.append(_more("slimes", "Slimes", Page.SLIMES))
 			out.append(_more("settings", "Settings", Page.SETTINGS))
+		Page.VISITOR:
+			out.append(_item(Kind.STATS, &"name", null, "", ""))
+			out.append(_item(Kind.CHIP, &"guest_out", guest_id, "bring_out", "Bring out", &"hat"))
+			out.append(_item(Kind.CHIP, &"send_home", guest_id, "home", "Send home"))
 		Page.FEED:
 			for i in Food.NAMES.size():
 				var it := _item(Kind.CHIP, &"feed", i, FOOD_ICONS[i], Food.NAMES[i], &"snack")
@@ -608,6 +642,12 @@ func _build() -> Array[Item]:
 				var bring := _item(Kind.CHIP, &"bring_out", null, "bring_out", "It's out" if out_now else "Bring out", &"hat")
 				bring.off = out_now
 				out.append(bring)
+				if _picked == guest_id:
+					out.append(_item(Kind.CHIP, &"send_home", guest_id, "home", "Send home"))
+				else:
+					var visit := _item(Kind.CHIP, &"invite", null, "visit", "Invite over")
+					visit.off = out_now
+					out.append(visit)
 				out.append(_item(Kind.CHIP, &"rename_row", null, "rename", "Rename"))
 				var bye := _item(Kind.CHIP, &"bye", null, "bye", "Say bye")
 				bye.off = roster.size() <= 1
@@ -707,8 +747,8 @@ func _measure() -> Vector2:
 			var m := _measure_slimes(x, y)
 			inner = m.x
 			y = m.y
-		Page.MAIN, Page.FEED:
-			var tall := 48.0 if _page == Page.MAIN else 50.0
+		Page.MAIN, Page.FEED, Page.VISITOR:
+			var tall := 50.0 if _page == Page.FEED else 48.0
 			var col := 0.0
 			var stats: Item = null
 			for it in list:
@@ -813,18 +853,18 @@ func _chip_width(it: Item) -> float:
 
 
 func _icon_size() -> float:
-	return (30.0 if _page == Page.MAIN else (32.0 if _page == Page.FEED else 24.0)) * _u
+	return (30.0 if _page == Page.MAIN or _page == Page.VISITOR else (32.0 if _page == Page.FEED else 24.0)) * _u
 
 
 func _label_size() -> int:
-	return int((16.0 if _page == Page.MAIN else (15.0 if _page == Page.FEED else 14.0)) * _u)
+	return int((16.0 if _page == Page.MAIN or _page == Page.VISITOR else (15.0 if _page == Page.FEED else 14.0)) * _u)
 
 
 ## Puts the bubble over the slime's head, leaning to the side with more
 ## room, and keeps it on screen. A new page keeps its bottom where it was.
 func _place(size: Vector2, fresh: bool) -> void:
 	var world := _slime.world
-	var head := _slime.top()
+	var head := _who().top()
 	var m := MARGIN * _u
 	if fresh:
 		_side = 1.0 if world.end.x - head.x > head.x - world.position.x else -1.0
@@ -924,9 +964,9 @@ func _draw() -> void:
 		return
 	var u := _u
 	var p := _palette
-	var accent := _slime.body_color()
+	var accent := _who().body_color()
 	var edge := p.edge(accent)
-	var head := _slime.top()
+	var head := _who().top()
 	var b := _shown
 	# Pops out of the trailing bubbles, with a little overshoot.
 	var t := clampf(_pop, 0.0, 1.0)
@@ -969,6 +1009,10 @@ func _draw() -> void:
 	_contents_xf()
 	_draw_contents(Vector2.ZERO, accent, edge, fade)
 	draw_set_transform(Vector2.ZERO)
+
+
+func _title() -> String:
+	return TITLES[_page] % _who().pet_name if _page == Page.VISITOR else TITLES[_page]
 
 
 ## Draws in the contents' own coordinates (the body's top left at 0, 0).
@@ -1027,7 +1071,7 @@ func _draw_contents(o: Vector2, accent: Color, edge: Color, a: float) -> void:
 			title_x = o.x + r.end.x + 10.0 * u
 	var tf := UiFont.weight(UiFont.TITLE)
 	var ts := int(17.0 * u)
-	draw_string(tf, Vector2(title_x, o.y + (PAD * 0.75 + HEADER * 0.5) * u + tf.get_ascent(ts) * 0.36), TITLES[_page], HORIZONTAL_ALIGNMENT_LEFT, -1, ts, ink)
+	draw_string(tf, Vector2(title_x, o.y + (PAD * 0.75 + HEADER * 0.5) * u + tf.get_ascent(ts) * 0.36), _title(), HORIZONTAL_ALIGNMENT_LEFT, -1, ts, ink)
 	if _page == Page.STYLE:
 		var sf := UiFont.weight(UiFont.LABEL)
 		var ss := int(12.0 * u)
@@ -1106,8 +1150,9 @@ func _draw_stats(o: Vector2, it: Item, accent: Color, a: float) -> void:
 	else:
 		_draw_name(o, it, accent, a)
 	var right := r.end.x - 12.0 * u
-	if _slime.treasure > 0:
-		var worth := str(_slime.treasure)
+	var who := _who()
+	if who.treasure > 0:
+		var worth := str(who.treasure)
 		var sf := int(13.0 * u)
 		var w := font.get_string_size(worth, HORIZONTAL_ALIGNMENT_LEFT, -1, sf).x
 		draw_string(font, Vector2(right - w, r.position.y + 22.0 * u), worth, HORIZONTAL_ALIGNMENT_LEFT, -1, sf, Color(ink, a * 0.8))
@@ -1116,7 +1161,7 @@ func _draw_stats(o: Vector2, it: Item, accent: Color, a: float) -> void:
 		draw_circle(cc, 6.0 * u, Color(0.85, 0.6, 0.1, a))
 		draw_circle(cc, 4.6 * u, Color(1.0, 0.82, 0.3, a))
 		draw_circle(cc + Vector2(-1.5, -1.5) * u, 1.4 * u, Color(1, 1, 1, 0.7 * a))
-	var values := [_slime.needs.happiness, _slime.needs.fullness, _slime.needs.energy]
+	var values := [who.needs.happiness, who.needs.fullness, who.needs.energy]
 	var cols := [Color(1.0, 0.45, 0.62), Color(1.0, 0.62, 0.3), Color(0.45, 0.7, 1.0)]
 	var names := ["Happiness", "Food", "Energy"]
 	var w3 := (r.size.x - 24.0 * u - 2.0 * 12.0 * u) / 3.0
@@ -1313,17 +1358,19 @@ func _name_rect() -> Rect2:
 
 ## How much of the stats' top line the treasure you've found takes.
 func _treasure_w() -> float:
-	if _slime.treasure <= 0:
+	if _who().treasure <= 0:
 		return 0.0
-	var w := UiFont.weight(UiFont.LABEL).get_string_size(str(_slime.treasure), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13.0 * _u)).x
+	var w := UiFont.weight(UiFont.LABEL).get_string_size(str(_who().treasure), HORIZONTAL_ALIGNMENT_LEFT, -1, int(13.0 * _u)).x
 	return w + 24.0 * _u
 
 
 ## Starts renaming your slime `id` (the one that's out, for "").
 func _start_naming(id := "") -> void:
-	if _naming or _closing or (_page != Page.MAIN and _page != Page.SLIMES):
+	if _naming or _closing or (_page != Page.MAIN and _page != Page.SLIMES and _page != Page.VISITOR):
 		return
-	if id == "" or _page == Page.MAIN:
+	if _page == Page.VISITOR:
+		id = guest_id
+	elif id == "" or _page == Page.MAIN:
 		id = roster.active_id if roster != null else ""
 	_naming = true
 	_naming_id = id
@@ -1374,7 +1421,7 @@ func _draw_name(o: Vector2, it: Item, accent: Color, a: float) -> void:
 	var x := nr.position.x + 7.0 * u
 	var nf := UiFont.weight(UiFont.TITLE)
 	var ns := int(16.0 * u)
-	var shown := _slime.pet_name
+	var shown := _who().pet_name
 	draw_string(nf, Vector2(x, base_y), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, ns, ink)
 	x += nf.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, ns).x + 6.0 * u
 	# A little pencil, leaning.
@@ -1389,7 +1436,7 @@ func _draw_name(o: Vector2, it: Item, accent: Color, a: float) -> void:
 	var mf := UiFont.weight(UiFont.LABEL)
 	var ms := int(13.5 * u)
 	var room := nr.end.x - 6.0 * u - x
-	var mood := _fit(mf, _slime.mood(), ms, room)
+	var mood := _fit(mf, _who().mood(), ms, room)
 	if mood != "":
 		draw_string(mf, Vector2(x, base_y - 0.5 * u), mood, HORIZONTAL_ALIGNMENT_LEFT, -1, ms, muted)
 
@@ -1806,10 +1853,11 @@ func _measure_slimes(x: float, y: float) -> Vector2:
 			else:
 				chips.append(it)
 	var inner := 330.0 * u
+	var cols := 2 if chips.size() == 4 else chips.size()
 	var need := 0.0
 	for it in chips:
-		need += _chip_width(it)
-	inner = maxf(inner, need + (chips.size() - 1) * 8.0 * u)
+		need = maxf(need, _chip_width(it))
+	inner = maxf(inner, need * cols + (cols - 1) * 8.0 * u)
 	if adopt != null:
 		inner = maxf(inner, _chip_width(adopt))
 		adopt.rect = Rect2(x, y, inner, 46.0 * u)
@@ -1828,10 +1876,11 @@ func _measure_slimes(x: float, y: float) -> Vector2:
 	if _asking():
 		y += 24.0 * u  # The question.
 	if not chips.is_empty():
-		var cw := (inner - (chips.size() - 1) * 8.0 * u) / chips.size()
+		# One row of them, or two rows of two.
+		var cw := (inner - (cols - 1) * 8.0 * u) / cols
 		for i in chips.size():
-			chips[i].rect = Rect2(x + i * (cw + 8.0 * u), y, cw, 40.0 * u)
-		y += 40.0 * u
+			chips[i].rect = Rect2(x + (i % cols) * (cw + 8.0 * u), y + (i / cols) * 48.0 * u, cw, 40.0 * u)
+		y += ceili(chips.size() / float(cols)) * 48.0 * u - 8.0 * u
 	return Vector2(inner, y)
 
 
@@ -1840,6 +1889,8 @@ func _measure_slimes(x: float, y: float) -> Vector2:
 func _pet_of(rec: Dictionary) -> Dictionary:
 	if rec["id"] == roster.active_id:
 		return _slime.snapshot()
+	if rec["id"] == guest_id and guest != null:
+		return guest.snapshot()
 	return rec["pet"]
 
 
@@ -1921,13 +1972,15 @@ func _draw_slime_row(o: Vector2, it: Item, accent: Color, fade: float) -> void:
 		var ns := int(15.0 * u)
 		var shown := _fit(nf, it.label, ns, r.end.x - x - 80.0 * u)
 		draw_string(nf, Vector2(x, r.position.y + 21.0 * u), shown, HORIZONTAL_ALIGNMENT_LEFT, -1, ns, Color(p.ink, fade))
-		if it.on:
+		var badge := "OUT NOW" if it.on else ("VISITING" if it.arg == guest_id else "")
+		if badge != "":
 			var bf := UiFont.weight(UiFont.SMALL)
 			var bs := int(9.5 * u)
 			var bx := x + nf.get_string_size(shown, HORIZONTAL_ALIGNMENT_LEFT, -1, ns).x + 8.0 * u
-			var bw := bf.get_string_size("OUT NOW", HORIZONTAL_ALIGNMENT_LEFT, -1, bs).x + 12.0 * u
-			_rounded(Rect2(bx, r.position.y + 9.0 * u, bw, 15.0 * u), 7.5 * u, Color(accent, 0.9 * fade))
-			draw_string(bf, Vector2(bx + 6.0 * u, r.position.y + 20.0 * u), "OUT NOW", HORIZONTAL_ALIGNMENT_LEFT, -1, bs, Color(1, 1, 1, fade))
+			var bw := bf.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, bs).x + 12.0 * u
+			var bc := accent if it.on else _preview_color(int(_pet_of(roster.find(it.arg)).get("color", 0))).darkened(0.25)
+			_rounded(Rect2(bx, r.position.y + 9.0 * u, bw, 15.0 * u), 7.5 * u, Color(bc, 0.9 * fade))
+			draw_string(bf, Vector2(bx + 6.0 * u, r.position.y + 20.0 * u), badge, HORIZONTAL_ALIGNMENT_LEFT, -1, bs, Color(1, 1, 1, fade))
 	var pet := _pet_of(roster.find(it.arg))
 	var values := [float(pet.get("happiness", 0.0)), float(pet.get("fullness", 0.0)), float(pet.get("energy", 0.0))]
 	var cols := [Color(1.0, 0.45, 0.62), Color(1.0, 0.62, 0.3), Color(0.45, 0.7, 1.0)]

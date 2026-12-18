@@ -63,6 +63,11 @@ func _decide() -> void:
 		s.body.soft.squeeze(2.5)
 		brain.think_t = randf_range(1.0, 2.5)
 		return
+	if r < 0.32 and s.host != null and absf(s.host.position.x - feet.x) > 200.0 * px:
+		brain.chain_dir = signf(s.host.position.x - feet.x)  # Back over to its host.
+		brain.hop_chain = 1
+		brain.hop(brain.chain_dir, 0.7)
+		return
 	if r < 0.32 and needs.happiness > 40.0 and absf(s.cursor.x - feet.x) < 500.0 * s.ui and absf(s.cursor.x - feet.x) > 80.0 * px:
 		brain.chain_dir = signf(s.cursor.x - feet.x)  # Come say hi to the cursor.
 		brain.hop_chain = 1
