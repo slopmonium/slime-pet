@@ -114,6 +114,7 @@ The renderer is *Compatibility* (OpenGL), which is the most reliable for transpa
 | `hand.gd` | The mouse (and touch): pokes, drags, petting, bubble pops, right-click or touch and hold, on whichever slime is under the cursor; signals `touched(slime)` on every interaction |
 | `slime_menu.gd` | The right-click menu: the slime's thought bubble, with pages (and the visitor's card). Only emits signals (`feed_chosen`, `hat_chosen`, `name_chosen`, …) |
 | `menu_icons.gd` | The menu's icons, as SVG text, rendered and cached at each size |
+| `web_keys.gd` | A phone's keyboard in the web version: the menu tells the page (`slimeKeys` in `web/shell.html`) where you can type, and the page's own unseen text box takes the focus during the tap, which is when a phone's browser allows its keyboard to come up |
 | `settings.gd`, `save_store.gd` | Size/screen/on-top/theme/quality/3D-extras settings, and saving/loading them with your slimes |
 | `slime_roster.gd` | Every slime you have (id, name, snapshot), and which one is out |
 | `frame_pacer.gd` | Sets the frame rate: full while anything is busy (it's given checks to ask), lower once all has been calm for a moment |

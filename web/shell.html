@@ -124,6 +124,14 @@ body {
 	touch-action: none;
 }
 #canvas:focus { outline: none; }
+/* The unseen text box that brings up a phone's keyboard (at 16px, so the
+   page doesn't zoom in on it). */
+#keys {
+	position: fixed; left: 0; top: 0; width: 1px; height: 1px;
+	margin: 0; padding: 0; border: 0; outline: none;
+	opacity: 0; background: transparent; color: transparent; caret-color: transparent;
+	font-size: 16px; pointer-events: none;
+}
 
 /* The taskbar. */
 #taskbar {
@@ -318,6 +326,143 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 	fitCanvas();
 	new ResizeObserver(fitCanvas).observe(canvas);
 	window.addEventListener('resize', fitCanvas);  // Zooming changes the density only.
+
+	// Typing on a phone (the slime's name, the game search). A phone's
+	// browser brings its keyboard up only for a text box given the focus
+	// during the tap itself, and the game hears of a tap a frame later, too
+	// late. So here's a real text box, unseen: the game says where its
+	// places to type are (aim), a tap on one focuses the box there and then
+	// (the keyboard comes up, and the page scrolls that place into view), and
+	// the game types into it (begin) and hears what's typed (listen). A touch
+	// anywhere else puts the keyboard away. See scripts/app/web_keys.gd.
+	if ('ontouchstart' in window || navigator.maxTouchPoints > 0) {
+		const box = document.createElement('input');
+		box.id = 'keys';
+		box.type = 'text';
+		box.autocomplete = 'off';
+		box.spellcheck = false;
+		box.setAttribute('autocorrect', 'off');
+		box.setAttribute('aria-label', 'Type here');
+		document.body.appendChild(box);
+		let spots = [];  // [left, top, width, height, kind], in page pixels.
+		let typing = false;  // The game is typing into it.
+		let quiet = false;  // Blurring it ourselves.
+		let hear = null;
+		let touch = null;
+		let wait = 0;
+		const tell = (what) => {
+			if (hear) {
+				const end = box.value.length;
+				hear(what, box.value, box.selectionStart ?? end, box.selectionEnd ?? end);
+			}
+		};
+		const focused = () => document.activeElement === box;
+		const spotAt = (x, y) => spots.find((s) => x >= s[0] && x < s[0] + s[2] && y >= s[1] && y < s[1] + s[3]);
+		const blur = () => {
+			quiet = true;
+			box.blur();
+			quiet = false;
+		};
+		const stop = (told) => {
+			clearTimeout(wait);
+			const was = typing;
+			typing = false;
+			if (focused()) {
+				blur();
+			}
+			if (was && told) {
+				tell('closed');
+			}
+		};
+		box.addEventListener('input', () => typing && tell('changed'));
+		document.addEventListener('selectionchange', () => typing && focused() && tell('changed'));
+		box.addEventListener('keydown', (e) => {
+			if (e.key === 'Enter' || e.key === 'Escape') {
+				e.preventDefault();
+				tell(e.key === 'Enter' ? 'enter' : 'escape');
+			}
+		});
+		box.addEventListener('blur', () => {
+			if (!quiet && typing) {
+				typing = false;  // The keyboard's Done, or the page went away.
+				tell('closed');
+			}
+		});
+		window.addEventListener('touchstart', (e) => {
+			const t = e.changedTouches[0];
+			touch = e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null;
+			if (focused() && !spotAt(t.clientX, t.clientY)) {
+				stop(true);  // Somewhere else: put the keyboard away.
+			}
+		}, true);
+		window.addEventListener('touchend', (e) => {
+			const t = e.changedTouches[0];
+			const from = touch;
+			touch = null;
+			const spot = spotAt(t.clientX, t.clientY);
+			if (!from || e.touches.length > 0 || !spot || Math.hypot(t.clientX - from.x, t.clientY - from.y) > 12) {
+				return;
+			}
+			box.style.left = spot[0] + 'px';
+			box.style.top = spot[1] + 'px';
+			box.style.width = spot[2] + 'px';
+			box.style.height = spot[3] + 'px';
+			box.enterKeyHint = spot[4] === 'search' ? 'search' : 'done';
+			box.autocapitalize = spot[4] === 'search' ? 'none' : 'words';
+			// Already focused but its keyboard put away (Android's back
+			// button does that): focus it afresh to bring it back.
+			const vv = window.visualViewport;
+			if (focused() && (!vv || vv.height > window.innerHeight * 0.85)) {
+				blur();
+			}
+			box.focus();
+			if (!typing) {
+				// The game starts typing a moment later; if it doesn't
+				// (the tap didn't press anything), the keyboard goes again.
+				box.value = '';
+				clearTimeout(wait);
+				wait = setTimeout(() => typing || blur(), 800);
+			}
+		}, true);
+		// While the box has the keyboard, the game's canvas doesn't take the
+		// focus from it (Godot focuses it on every touch).
+		canvas.focus = function (options) {
+			if (!focused()) {
+				HTMLElement.prototype.focus.call(canvas, options);
+			}
+		};
+		window.slimeKeys = {
+			listen(callback) {
+				hear = callback;
+			},
+			// The places to type: "left,top,width,height,..." in the canvas's
+			// pixels, and "kind,..." (name or search).
+			aim(rects, kinds) {
+				const n = rects ? rects.split(',').map(Number) : [];
+				const k = kinds ? kinds.split(',') : [];
+				const r = canvas.getBoundingClientRect();
+				const sx = r.width / canvas.width;
+				const sy = r.height / canvas.height;
+				spots = [];
+				for (let i = 0; i + 3 < n.length; i += 4) {
+					spots.push([r.left + n[i] * sx, r.top + n[i + 1] * sy, n[i + 2] * sx, n[i + 3] * sy, k[i / 4]]);
+				}
+			},
+			begin(text, from, to, longest) {
+				clearTimeout(wait);
+				typing = true;
+				box.maxLength = longest;
+				box.value = text;
+				if (!focused()) {
+					box.focus();  // Not from a tap: some browsers bring the keyboard up anyway.
+				}
+				box.setSelectionRange(from, to);
+			},
+			end() {
+				stop(false);
+			},
+		};
+	}
 
 	// Loading and starting the game.
 	const status = document.getElementById('status');
