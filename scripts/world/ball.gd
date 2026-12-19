@@ -104,6 +104,9 @@ func _bounce_off_body() -> void:
 		if n == Vector2.ZERO:
 			continue
 		hits[info[2]] = true
+		if _boxed_in(info[0], moved[0]):
+			_squirt_out(info[0], body_vel, not _prev_hits.has(info[2]))
+			continue
 		position = moved[0]
 		var rel := vel - body_vel
 		var into := rel.dot(n)
@@ -116,6 +119,49 @@ func _bounce_off_body() -> void:
 				_bounce_squash(-n, -into)
 				hit_body.emit(position - n * r, -into)
 	_prev_hits = hits
+
+
+## Whether pushing it out of the slime's body (`box`) to `p` goes through a
+## wall or the floor so far that, kept inside them (as _move() keeps it), it'd
+## still be deep inside the body. A little way in is fine: it slides out.
+func _boxed_in(box: Rect2, p: Vector2) -> bool:
+	var r := radius
+	var kept := p.clamp(world.position + Vector2(r, r), world.end - Vector2(r, r))
+	if kept == p:
+		return false
+	var d := (kept - box.get_center()) / (box.size * 0.5 + Vector2(r, r))
+	return d.length() < 0.9
+
+
+## Pinned between a slime and a wall or the floor: the jelly squeezes it out
+## the nearest way that's open (over the top, or out to the side), quickly
+## but not all at once, so it pops out instead of staying stuck inside.
+func _squirt_out(box: Rect2, body_vel: Vector2, first: bool) -> void:
+	var r := radius
+	var lo := world.position + Vector2(r, r)
+	var hi := world.end - Vector2(r, r)
+	var c := box.get_center()
+	var rx := box.size.x * 0.5 + r
+	var ry := box.size.y * 0.5 + r
+	var p := position.clamp(lo, hi)
+	# Where it could come out: straight up, or level out either side.
+	var u := clampf((p.x - c.x) / rx, -1.0, 1.0)
+	var w := clampf((p.y - c.y) / ry, -1.0, 1.0)
+	var exits := [Vector2(p.x, c.y - ry * sqrt(1.0 - u * u))]
+	for side in [-1.0, 1.0]:
+		var e := Vector2(c.x + side * rx * sqrt(1.0 - w * w), p.y)
+		if e.x >= lo.x and e.x <= hi.x:
+			exits.append(e)
+	var best: Vector2 = exits[0]
+	for e: Vector2 in exits:
+		if e.distance_squared_to(p) < best.distance_squared_to(p):
+			best = e
+	var dir := (best - p).normalized() if best != p else Vector2.UP
+	var speed := maxf(vel.dot(dir), 560.0 * sqrt(ui))
+	vel = dir * speed + Vector2(body_vel.x * 0.5, minf(body_vel.y, 0.0))
+	position = p  # Its new speed carries it out over the next few frames.
+	if first:
+		_bounce_squash(-dir, speed)
 
 
 func _bounce_squash(dir: Vector2, speed := 600.0) -> void:

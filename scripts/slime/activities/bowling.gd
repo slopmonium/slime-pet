@@ -80,13 +80,16 @@ func update(_delta: float) -> bool:
 				return true
 			var dx := _ball.position.x - body.feet.x
 			var reach := body.rect.size.x * 0.5 + _ball.radius + 10.0 * body.px
-			if absf(dx) < reach and _ball.vel.length() < 260.0 and _ball.position.y > body.rect.position.y:
+			var r := _ball.radius
+			var walled := minf(_ball.position.x - s.world.position.x, s.world.end.x - _ball.position.x) < r * 2.0
+			var settled := _ball.vel.length() < 260.0 or walled  # Against a wall, it's not going anywhere.
+			if absf(dx) < reach and settled and _ball.position.y > body.rect.position.y:
 				# Up it goes, onto its head.
 				_ball.carrier = func() -> Vector2: return s.hold_point() + Vector2(0.0, -_ball.radius + 3.0 * s.body.px)
 				body.soft.squeeze(2.0)
 				_go(Step.CARRY)
 			else:
-				_move_to(_ball.position.x - signf(dx) * reach * 0.5)
+				_move_to(_clear_of_wall(_ball.position.x - signf(dx) * reach * 0.5, _ball.position.x, r))
 		Step.CARRY:
 			brain.face_hint = "happy"
 			_look_at(_pins.position)
