@@ -1,0 +1,51 @@
+# Runs the tests in tests/ (several slimes: the roster, names, swapping,
+# the Slimes page, visits, playing together, click-through) with the
+# official Godot editor, headless. See tests/run.sh.
+#
+# Same rules as build.yml: GitHub-owned actions pinned to a commit SHA, and
+# the Godot editor checked against the hash pinned in build/versions.env.
+
+name: Tests
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore:
+      - "**.md"
+      - docs/**
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  tests:
+    name: Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get Godot editor
+        run: |
+          godot=$(bash build/get-godot-editor.sh "$RUNNER_TEMP/godot")
+          echo "GODOT=$godot" >> "$GITHUB_ENV"
+
+      - name: Import the project
+        run: |
+          "$GODOT" --headless --path . --import
+
+      - name: Run the tests
+        run: tests/run.sh

@@ -60,6 +60,22 @@ static func chamfer_rect(r: Rect2, k: float) -> PackedVector2Array:
 	])
 
 
+## A rect with each corner cut off by its own amount: `k` is [top left,
+## top right, bottom right, bottom left], each along both edges.
+static func chamfer_corners(r: Rect2, k: PackedFloat32Array) -> PackedVector2Array:
+	var a := r.position
+	var b := r.end
+	var most := minf(r.size.x, r.size.y) * 0.5
+	var tl := clampf(k[0], 0.0, most)
+	var tr := clampf(k[1], 0.0, most)
+	var br := clampf(k[2], 0.0, most)
+	var bl := clampf(k[3], 0.0, most)
+	return PackedVector2Array([
+		Vector2(a.x + tl, a.y), Vector2(b.x - tr, a.y), Vector2(b.x, a.y + tr), Vector2(b.x, b.y - br),
+		Vector2(b.x - br, b.y), Vector2(a.x + bl, b.y), Vector2(a.x, b.y - bl), Vector2(a.x, a.y + tl),
+	])
+
+
 ## Grows a rect outward to a grid, so tiny movements don't change it.
 static func snap_rect(r: Rect2, q: float) -> Rect2:
 	var a := (r.position / q).floor() * q

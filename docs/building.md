@@ -19,6 +19,16 @@ macOS builds are switched off in CI for now, because GitHub's hosted macOS runne
 
 `export_presets.cfg` points each platform at a custom export template in `build/templates/` (see below). To export with Godot's standard templates instead, install them (**Editor ▸ Manage Export Templates ▸ Download and Install**), then in **Project ▸ Export** clear the preset's **Custom Template ▸ Release** field and click **Export Project** (untick **Export With Debug**).
 
+## Tests
+
+`tests/` has a test for each part of having several slimes: the roster and saving it (`roster`), names (`names`), switching slimes (`swap`, and `swap_games`: switching in the middle of every game), the Slimes page (`slimes_page`), two slimes out at once (`two_slimes`), visits (`visits`), playing together (`play_together`), and the click-through polygon covering everything drawn (`click_regions`). Each runs the game headless, prints `ok` and `FAIL` lines and `FAILS=<count>`, starts from a fresh save and puts yours back after. Run them all, or some by name, with the Godot editor:
+
+```
+GODOT=/path/to/godot tests/run.sh [name ...]
+```
+
+They seed the random numbers (with 1, or `TEST_SEED`), so a run is the same every time; to try other seeds, `TEST_SEED=7 tests/run.sh play_together`. `tests/.gdignore` keeps them out of exports and out of the build profile's class detection. They run on every push and pull request ([`.github/workflows/tests.yml`](../.github/workflows/tests.yml)).
+
 ## How the builds are made small
 
 A normal Godot export template contains the whole engine: Vulkan, physics, navigation, audio, video, XR, networking and hundreds of node types. The pet uses very little of that, so CI compiles its own templates from Godot's source with everything else left out:

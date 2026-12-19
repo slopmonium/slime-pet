@@ -750,12 +750,35 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 	# A rounded box around the body, snapped to a grid so the region doesn't
 	# change every frame while the slime just sits there breathing.
 	var r := Shapes.snap_rect(body.rect.grow(6.0 * body.px), 8.0)
-	out.append(Shapes.chamfer_rect(r, minf(r.size.x, r.size.y) * 0.3))
+	out.append(Shapes.chamfer_corners(r, _corner_cuts(r)))
 	hat.collect_regions(out)
 	scarf.collect_regions(out)
 	ears.collect_regions(out)
 	for ur in _overlay.ui_rects:
 		out.append(Shapes.rect(Shapes.snap_rect(Rect2(ur.position + position, ur.size), 4.0)))
+
+
+## How much of each corner of `r` (round the body) its click region can cut
+## off: up to 30% of its shorter side, but never so much that the body's
+## outline (where it leans or bulges into a corner) is cut too. On Windows
+## the region also clips what's drawn. Snapped down to 8 pixels, so it
+## doesn't change every frame.
+func _corner_cuts(r: Rect2) -> PackedFloat32Array:
+	var most := minf(r.size.x, r.size.y) * 0.3
+	var cuts := PackedFloat32Array([most, most, most, most])
+	var room := 6.0 * body.px * 1.5  # From the outline to the cut, across it.
+	for p in body.hull:
+		var dl := p.x - r.position.x
+		var dr := r.end.x - p.x
+		var dt := p.y - r.position.y
+		var db := r.end.y - p.y
+		cuts[0] = minf(cuts[0], dl + dt - room)
+		cuts[1] = minf(cuts[1], dr + dt - room)
+		cuts[2] = minf(cuts[2], dr + db - room)
+		cuts[3] = minf(cuts[3], dl + db - room)
+	for i in 4:
+		cuts[i] = maxf(0.0, floorf(cuts[i] / 8.0) * 8.0)
+	return cuts
 
 
 # ---------------------------------------------------------------- Each frame

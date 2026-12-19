@@ -165,7 +165,7 @@ Every release also goes up on GitHub Pages: https://slopmonium.github.io/slime-p
 
 Everything works as on the desktop, except:
 
-- **On a phone or tablet:** drag, throw and tap work the same. **Touch and hold** (anywhere) and let go for the menu. There's no hovering on a touchscreen, so pet it with *Pet* from the menu.
+- **On a phone or tablet:** drag, throw and tap work the same. **Touch and hold** (anywhere) and let go for the menu. There's no hovering on a touchscreen, so you can't pet it by rubbing (a finger on the slime picks it up). Tap its name or the game search in the menu for the keyboard.
 - No *Always on top*, *Move to next screen* or *Quit* (close the tab), and no click-through.
 - Your slimes are saved in the browser (IndexedDB): when you switch away from the tab or close it, and every 2 minutes.
 - The UI's light/dark mode is read when the page loads. The page's wallpaper switches straight away, but the slime's bubbles and menu only catch up on a reload (or pick *Theme* in the menu).

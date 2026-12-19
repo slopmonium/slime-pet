@@ -19,7 +19,7 @@ extends RefCounted
 ## you drag it), and touching and
 ## holding still (anywhere) asks for the menu when the finger lifts (so the
 ## lift doesn't pick an item). There's no hovering, so no
-## petting by rubbing (Pet is in the menu) and no stats card.
+## petting by rubbing and no stats card.
 
 signal drag_started
 signal touched(slime: Slime)  # Anything above: the user is playing with `slime`.
