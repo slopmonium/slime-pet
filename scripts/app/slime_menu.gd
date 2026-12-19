@@ -155,6 +155,11 @@ var _drag_vel := 0.0
 var _naming := false
 var _naming_id := ""  # Which slime's.
 var _name_input := LineEdit.new()
+# In a phone's browser: the page's text box, which brings the phone's keyboard
+# up for the name and the search (null anywhere else), and whether you're
+# typing a search with it.
+var _keys := WebKeys.make()
+var _keys_search := false
 # The Slimes page: the slime picked in the list (its buttons are below it),
 # whether you're being asked to confirm an adoption or a goodbye (and how long
 # the goodbye question has been up), and which rows have their pictures drawn
@@ -210,6 +215,12 @@ func _init(slime: Slime, settings: Settings) -> void:
 		if not on and _naming:
 			_finish_naming(true))  # It lost the keyboard some other way.
 	add_child(n)
+	if _keys != null:
+		n.virtual_keyboard_enabled = false  # The page's own box brings it up.
+		_keys.changed.connect(_keys_changed)
+		_keys.submitted.connect(_keys_submitted)
+		_keys.cancelled.connect(_keys_cancelled)
+		_keys.closed.connect(_keys_closed)
 
 
 ## Restyles it for a palette and UI scale.
@@ -226,6 +237,7 @@ func style(palette: UiPalette, ui_scale: float) -> void:
 func open(screens: int, visitor := false) -> void:
 	_screens = screens
 	_finish_naming(false)
+	_stop_search_keys()
 	_page = _last_page if _closed_for < REMEMBER else Page.MAIN
 	if visitor and guest != null:
 		_page = Page.VISITOR
@@ -257,6 +269,7 @@ func is_visitor_card() -> bool:
 
 func close() -> void:
 	_finish_naming(true)
+	_stop_search_keys()
 	if visible and not _closing:
 		_closing = true
 		_pressed = null
@@ -277,6 +290,7 @@ func is_busy() -> bool:
 func tick(delta: float, pointer: Vector2) -> void:
 	if not visible:
 		_closed_for += delta
+		_aim_keys()
 		return
 	_time += delta
 	_pointer = pointer
@@ -319,6 +333,7 @@ func tick(delta: float, pointer: Vector2) -> void:
 	_blink -= delta
 	if _blink < -0.13:
 		_blink = randf_range(2.5, 6.0)
+	_aim_keys()
 	queue_redraw()
 
 
@@ -436,6 +451,7 @@ func collect_regions(out: Array[PackedVector2Array]) -> void:
 
 func _go(page: Page) -> void:
 	_finish_naming(true)
+	_stop_search_keys()
 	_page = page
 	_last_page = page
 	_confirm_adopt = false
@@ -518,6 +534,9 @@ func _do(it: Item, part: int) -> void:
 			if part == 0:
 				_clear_search()
 				_relayout(false)
+			elif _keys != null and not _keys_search:
+				_keys_search = true  # Tapped it on a phone: type with its keyboard.
+				_keys.start(_query, _query.length(), _query.length(), SEARCH_MAX)
 			return
 		&"clean_up":
 			clean_up_chosen.emit()
@@ -1383,6 +1402,8 @@ func _start_naming(id := "") -> void:
 	n.select_all_on_focus = true
 	n.grab_focus()
 	n.edit()
+	if _keys != null:
+		_keys.start(n.text, 0, n.text.length(), n.max_length)
 
 
 ## Stops typing its name: keeping what you typed (if it's a name, and new)
@@ -1395,6 +1416,8 @@ func _finish_naming(keep: bool) -> void:
 	var typed := SlimeNames.clean(n.text)
 	n.unedit()
 	n.release_focus()
+	if _keys != null:
+		_keys.stop()
 	if keep and typed != "" and typed != _name_of(_naming_id):
 		name_chosen.emit(_naming_id, typed)
 		if is_open():
@@ -1510,14 +1533,8 @@ func _type(key: InputEventKey) -> bool:
 			_relayout(false)
 			return true
 		KEY_ENTER, KEY_KP_ENTER:
-			var rows := _rows()
-			if searching and not rows.is_empty() and _pending == null:
-				var it := rows[clampi(_sel, 0, rows.size() - 1)]
-				_bounce = it
-				_bounce_t = 0.0
-				_pending = it
-				_pending_part = -1
-				_pending_t = CLICK_TIME
+			if searching:
+				_play_highlighted()
 			return true
 		KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT:
 			var step := {KEY_UP: -3, KEY_DOWN: 3, KEY_LEFT: -1, KEY_RIGHT: 1}[key.keycode] as int
@@ -1535,6 +1552,18 @@ func _type(key: InputEventKey) -> bool:
 	_query += ch
 	_after_type()
 	return true
+
+
+## Plays the game highlighted in the search's results.
+func _play_highlighted() -> void:
+	var rows := _rows()
+	if not rows.is_empty() and _pending == null:
+		var it := rows[clampi(_sel, 0, rows.size() - 1)]
+		_bounce = it
+		_bounce_t = 0.0
+		_pending = it
+		_pending_part = -1
+		_pending_t = CLICK_TIME
 
 
 func _after_type() -> void:
@@ -1723,7 +1752,7 @@ func _draw_search(o: Vector2, it: Item, accent: Color, a: float) -> void:
 	var p := _palette
 	var r := Rect2(o + it.rect.position, it.rect.size)
 	var typed := _query != ""
-	var line := (accent if not p.dark else accent.lightened(0.1)) if typed else p.rule
+	var line := (accent if not p.dark else accent.lightened(0.1)) if typed or _keys_search else p.rule
 	_rounded(r, r.size.y * 0.5, Color(Color.WHITE if not p.dark else p.paper.lightened(0.08), a), Color(line, a), 2.5 * u)
 	var muted := Color(p.ink, a * 0.5)
 	var c := Vector2(r.position.x + 19.0 * u, r.get_center().y - 1.5 * u)
@@ -1734,6 +1763,8 @@ func _draw_search(o: Vector2, it: Item, accent: Color, a: float) -> void:
 	var base := Vector2(r.position.x + 36.0 * u, r.get_center().y + font.get_ascent(fs) * 0.36)
 	if not typed:
 		draw_string(font, base, "Find a game…", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, muted)
+		if _keys_search and fmod(_time, 1.0) < 0.6:  # Typing with a phone's keyboard.
+			draw_line(Vector2(base.x - 2.0 * u, r.get_center().y - 8.0 * u), Vector2(base.x - 2.0 * u, r.get_center().y + 8.0 * u), Color(p.ink, a), 2.0 * u)
 		return
 	draw_string(font, base, _query, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(p.ink, a))
 	if fmod(_time, 1.0) < 0.6:
@@ -2044,3 +2075,82 @@ func _draw_slimes_extras(o: Vector2, accent: Color, a: float) -> void:
 		ask = "Say goodbye to %s for good?" % who
 	if ask != "":
 		draw_string(UiFont.weight(UiFont.LABEL), o + Vector2(_list_view.position.x, _list_view.end.y + 30.0 * u), ask, HORIZONTAL_ALIGNMENT_CENTER, _list_view.size.x, int(14.0 * u), Color(p.ink, a))
+
+
+# ---------------------------------------------------------------- A phone's keyboard (web)
+
+
+## Tells the page where a tap brings a phone's keyboard up: the name (in the
+## stats, or the one being typed, but not its tick), Rename on the Slimes
+## page, and the search box (but not its clear button).
+func _aim_keys() -> void:
+	if _keys == null:
+		return
+	var spots: Array[Rect2] = []
+	var kinds := PackedStringArray()
+	if visible and not _closing:
+		var o := _box.position
+		var nr := _name_rect()
+		if _naming:
+			nr.size.x -= nr.size.y
+		if nr.has_area() and (_page != Page.SLIMES or _naming):
+			spots.append(Rect2(o + nr.position, nr.size))
+			kinds.append("name")
+		for it in _items:
+			if it.act == &"rename_row" and not _naming:
+				spots.append(Rect2(o + it.rect.position, it.rect.size))
+				kinds.append("name")
+			elif it.kind == Kind.SEARCH:
+				var r := it.rect
+				if _query != "":
+					r.size.x -= _clear_rect(it).size.x
+				spots.append(Rect2(o + r.position, r.size))
+				kinds.append("search")
+	_keys.aim(spots, kinds)
+
+
+func _keys_changed(text: String, from: int, to: int) -> void:
+	if _naming:
+		var n := _name_input
+		n.text = text.left(n.max_length)
+		n.caret_column = mini(to, n.text.length())
+		if from != to:
+			n.select(from, to)
+		else:
+			n.deselect()
+	elif _keys_search:
+		var q := text.strip_edges(true, false).left(SEARCH_MAX)
+		if q != _query:
+			_query = q
+			_after_type()
+
+
+func _keys_submitted() -> void:
+	if _naming:
+		_finish_naming(true)
+	elif _keys_search:
+		_stop_search_keys()
+		if _query != "":
+			_play_highlighted()
+
+
+func _keys_cancelled() -> void:
+	if _naming:
+		_finish_naming(false)
+	elif _keys_search:
+		_stop_search_keys()
+		_clear_search()
+		_relayout(false)
+
+
+## The keyboard went away (you tapped somewhere else, or its Done).
+func _keys_closed() -> void:
+	if _naming:
+		_finish_naming(true)
+	_keys_search = false
+
+
+func _stop_search_keys() -> void:
+	if _keys_search:
+		_keys_search = false
+		_keys.stop()
