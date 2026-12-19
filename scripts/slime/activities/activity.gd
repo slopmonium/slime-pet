@@ -81,6 +81,18 @@ func _hop_toward(x: float) -> void:
 	_jump(Vector2(vx, -vy))
 
 
+## Where to head for a ball at `ball_x` (radius `r`), from `x` (where it'd
+## like to go): with the ball up against a wall it stops beside it on the open
+## side instead, rather than landing on it and pinning it there.
+func _clear_of_wall(x: float, ball_x: float, r: float) -> float:
+	var half := s.body.rect.size.x * 0.5
+	if ball_x - s.world.position.x < 2.0 * half + r:
+		return maxf(x, ball_x + half + r)
+	if s.world.end.x - ball_x < 2.0 * half + r:
+		return minf(x, ball_x - half - r)
+	return x
+
+
 ## Looks at `p` (screen pixels) this frame.
 func _look_at(p: Vector2) -> void:
 	var to := p - s.body.eyes()

@@ -75,7 +75,7 @@ func update(_delta: float) -> bool:
 	if absf(dx) < reach and low:
 		_kick(signf(dx) if dx != 0.0 else _side)
 	else:
-		_hop_toward(_ball.position.x)  # Hop after it.
+		_hop_toward(_clear_of_wall(_ball.position.x, _ball.position.x, _ball.radius))  # Hop after it.
 		_next = t + randf_range(0.15, 0.35)
 	return false
 
@@ -90,10 +90,14 @@ func _kick(dir: float) -> void:
 		return
 	var room := (s.world.end.x - _ball.position.x) if dir > 0.0 else (_ball.position.x - s.world.position.x)
 	var vx := randf_range(260.0, 560.0)
+	var vy := randf_range(380.0, 760.0)
 	if room < 120.0 * px:
-		dir = -dir  # Pinned against the wall: scoops it back over its head.
+		# Pinned against the wall: scoops it back up high over its head
+		# (lower, and it'd only bounce off its own body back into the corner).
+		dir = -dir
 		vx *= 0.5
-	_ball.kick(Vector2(dir * vx, -randf_range(380.0, 760.0)) * sqrt(px))
+		vy = randf_range(800.0, 950.0)
+	_ball.kick(Vector2(dir * vx, -vy) * sqrt(px))
 	s.body.lean_goal = dir * 0.3
 	s.body.soft.wobble(dir * -6.0)
 	s.body.soft.squeeze(3.0)
