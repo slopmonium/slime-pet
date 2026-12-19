@@ -110,6 +110,9 @@ var pet_name := ""
 ## The slime it's visiting, or null at home. A visitor sticks near its host
 ## and doesn't get toys out (they're its host's).
 var host: Slime = null
+## The slime it's out with on a visit (its visitor, or its host), or null.
+## They play together (friends.gd).
+var pal: Slime = null
 var hat: SlimeHat
 ## The scarf it's wearing (with any hat), if any, and every scarf it has
 ## knitted (Scarf patterns, oldest first).
@@ -276,6 +279,29 @@ func shoved(by: Vector2, vel: Vector2, at: Vector2) -> void:
 			brain.wake(true)
 	elif rel > 450.0:
 		feelings.surprise = maxf(feelings.surprise, 0.5)
+
+
+## Another slime ran into it (friends.gd): it's pushed `by` (screen pixels)
+## out of the way, its speed changes by `dv` (pixels/second), and it dents in
+## where they met (`at`), as hard as they met (`speed`).
+func nudged(by: Vector2, dv: Vector2, at: Vector2, speed: float) -> void:
+	if brain.state == SlimeBrain.State.HELD:
+		return
+	by.y = minf(by.y, maxf(body.bounds().end.y - body.rect.end.y, 0.0))
+	if by != Vector2.ZERO:
+		body.shift(by)
+	if dv != Vector2.ZERO:
+		var v := Vector3(dv.x, -dv.y, 0.0)
+		body.soft.add_velocity(v)
+		body.soft.com_vel += v
+	if speed > 120.0 * sqrt(body.px):
+		body.bump(at, speed)
+	_read_body()
+	if brain.state == SlimeBrain.State.SLEEP:
+		if speed > 700.0:
+			brain.wake(true)
+	elif speed > 650.0 and not brain.activity is HugActivity:
+		feelings.surprise = maxf(feelings.surprise, 0.4)
 
 
 ## You picked up or threw one of its toys: it wants to play.

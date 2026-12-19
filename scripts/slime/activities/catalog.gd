@@ -60,8 +60,8 @@ func pick(last: String) -> SlimeActivity:
 			w[i] *= _s.favourites.weight(_all[i].name)  # More of the games you play with it.
 		if _all[i].name == last:
 			w[i] = 0.0
-		if _s.host != null and is_game(_all[i].name):
-			w[i] = 0.0  # A visitor doesn't get its host's toys out.
+		if _s.host != null and is_game(_all[i].name) and not (_all[i].name == "ball" and _s.toys.ball() != null):
+			w[i] = 0.0  # A visitor doesn't get its host's toys out (it plays with a ball that's out).
 	var total := 0.0
 	for x in w:
 		total += x

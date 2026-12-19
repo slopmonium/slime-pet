@@ -2,7 +2,8 @@ class_name PlayBallActivity
 extends SlimeActivity
 ## Plays with its ball: pops one out of its head if there isn't one out yet,
 ## then hops after it, bounces it off its head and kicks it about. While you
-## hold the ball it watches it, waiting for the throw.
+## hold the ball it watches it, waiting for the throw. Playing with its pal
+## (a visit, friends.gd), it passes the ball to it instead.
 
 var _dur := 0.0
 var _ball: Ball = null
@@ -33,6 +34,8 @@ func _begin() -> void:
 func update(_delta: float) -> bool:
 	var body := s.body
 	var px := body.px
+	if _ball == null and s.host != null:
+		return true  # A visitor doesn't get its host's toys out.
 	if _ball == null:
 		# Brings a ball out: a squeeze... and pop! out of the top of its head.
 		brain.face_hint = "focused"
@@ -62,6 +65,10 @@ func update(_delta: float) -> bool:
 		return body.grounded
 	if not body.grounded or t < _next:
 		return false
+	var pal := _pal()
+	if pal != null and not _my_side(pal):
+		_wait_for_pass(pal)
+		return false
 	var dx := _ball.position.x - body.feet.x
 	var reach := body.rect.size.x * 0.5 + _ball.radius + 14.0 * px
 	var low := _ball.position.y > body.rect.position.y
@@ -73,9 +80,14 @@ func update(_delta: float) -> bool:
 	return false
 
 
-## Boots the ball away from itself (back over its head if it's against a wall).
+## Boots the ball away from itself (back over its head if it's against a wall),
+## or to its pal if it's playing too.
 func _kick(dir: float) -> void:
 	var px := s.body.px
+	var pal := _pal()
+	if pal != null and absf(pal.position.x - _ball.position.x) > 140.0 * px:
+		_pass(pal)
+		return
 	var room := (s.world.end.x - _ball.position.x) if dir > 0.0 else (_ball.position.x - s.world.position.x)
 	var vx := randf_range(260.0, 560.0)
 	if room < 120.0 * px:
@@ -89,4 +101,57 @@ func _kick(dir: float) -> void:
 	_n += 1
 	if _n % 3 == 0:
 		s.felt_love.emit(s.head(), 1)
+	_next = t + randf_range(0.35, 0.6)
+
+
+## Its pal, if it's playing ball too (a visit, friends.gd): then they pass.
+func _pal() -> Slime:
+	var pal := s.pal
+	return pal if pal != null and pal.brain.activity_name() == "ball" else null
+
+
+## Whether the ball's on its half (nearer it than its pal).
+func _my_side(pal: Slime) -> bool:
+	var mid := (s.position.x + pal.position.x) * 0.5
+	return signf(_ball.position.x - mid) == signf(s.position.x - mid)
+
+
+## The ball's on its pal's side: it waits for the pass, bouncing on the
+## spot, a good passing distance from its pal (not too close, not too far).
+func _wait_for_pass(pal: Slime) -> void:
+	var body := s.body
+	brain.face_hint = "focused"
+	body.squash_goal = 0.9 + sin(t * 8.0) * 0.04
+	var w := body.rect.size.x
+	var gap := absf(pal.position.x - s.position.x)
+	var away := 1.0 if s.position.x >= pal.position.x else -1.0
+	var room := (s.world.end.x - body.rect.end.x) if away > 0.0 else (body.rect.position.x - s.world.position.x)
+	if gap < 2.8 * w and room > w:
+		_hop_toward(s.position.x + away * w)  # Back up a little.
+		_next = t + randf_range(0.5, 0.8)
+	elif gap > 6.0 * w:
+		_hop_toward(s.position.x - away * w)  # Closer.
+		_next = t + randf_range(0.5, 0.8)
+	else:
+		_next = t + 0.1
+
+
+## A lob that lands just in front of its pal, for it to kick back.
+func _pass(pal: Slime) -> void:
+	var px := s.body.px
+	var toward := signf(pal.position.x - _ball.position.x)
+	var land := pal.position.x - toward * (pal.body.rect.size.x * 0.5 + _ball.radius + 40.0 * px)
+	var vy := randf_range(560.0, 720.0) * sqrt(px)
+	var flight := 2.0 * vy / Ball.GRAVITY
+	var vx := clampf((land - _ball.position.x) / flight, -950.0 * sqrt(px), 950.0 * sqrt(px))
+	_ball.kick(Vector2(vx, -vy) - _ball.vel)  # Exactly this lob, whatever it was doing.
+	s.body.lean_goal = toward * 0.3
+	s.body.soft.wobble(toward * -6.0)
+	s.body.soft.squeeze(3.0)
+	s.feelings.happy = 1.0
+	_n += 1
+	if _n % 3 == 0:
+		s.felt_love.emit(s.head(), 1)
+	if _n % 4 == 1 and not s.speech.is_saying() and randf() < 0.6:
+		s.say(["To you!", "Catch!", "Your turn!", "Pass!"].pick_random(), 1.2)
 	_next = t + randf_range(0.35, 0.6)

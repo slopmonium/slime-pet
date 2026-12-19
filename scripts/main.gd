@@ -60,6 +60,7 @@ var fx: Fx
 var effects: SlimeEffects  # The active slime's.
 var _effects := {}  # The other slimes' (Slime -> SlimeEffects).
 var pacer: FramePacer
+var friends := SlimeFriends.new()  # What slimes out together do with each other.
 
 var _save_t := 0.0
 ## In the browser, what the page calls when it's hidden or closed (kept, so
@@ -163,6 +164,8 @@ func _process(delta: float) -> void:
 	hand.sense(delta)
 	_follow_slime_across_screens()
 	hand.update(delta)
+	if slimes.size() > 1:
+		friends.tick(delta, slimes)
 	menu.tick(delta, hand.position)
 	# The menu's where its bubbles would be; it waits to see what you pick.
 	var card := menu.is_visitor_card()
@@ -563,6 +566,9 @@ func remove_slime(s: Slime) -> bool:
 	_ids.erase(s)
 	_effects.erase(s)
 	s.host = null
+	if s.pal != null:
+		s.pal.pal = null
+		s.pal = null
 	_tell_menu()
 	if click_through != null:
 		click_through.remove_source(s)
@@ -591,6 +597,8 @@ func invite(id: String) -> Slime:
 	if guest == null:
 		return null
 	guest.host = slime
+	guest.pal = slime
+	slime.pal = guest
 	_poof(guest.body_color().lightened(0.3), guest)
 	guest.feelings.happy = 1.5
 	guest.interacted()
