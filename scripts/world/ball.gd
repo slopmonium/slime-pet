@@ -170,6 +170,15 @@ func release(mouse_vel: Vector2) -> void:
 # ---------------------------------------------------------------- Drawing
 
 
+## Round it, stretched as it is after a bounce (on Windows the region also
+## clips what's drawn).
+func collect_regions(out: Array[PackedVector2Array]) -> void:
+	if _fade <= 0.0:
+		return
+	var r := (reach() * 1.25 + 6.0 * ui) / (1.0 - _squash)
+	out.append(Shapes.ellipse((position / 2.0).round() * 2.0, r, r, 0.0, 14))
+
+
 func _draw() -> void:
 	var pop := minf(_age * 6.0, 1.0)
 	var size := radius * (0.3 + 0.7 * pop + sin(pop * PI) * 0.25)
