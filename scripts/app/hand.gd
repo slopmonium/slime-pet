@@ -120,8 +120,9 @@ func _touched(s: Slime = null) -> void:
 
 ## The window moved by `-offset`: keeps tracking without a jump.
 func shift(offset: Vector2) -> void:
-	position += offset
-	_prev += offset
+	if position != AWAY:  # A lifted finger stays parked.
+		position += offset
+		_prev += offset
 	_press_pos += offset
 
 
@@ -132,6 +133,11 @@ func sense(delta: float) -> void:
 	if _touch and not _finger and dragging == null:
 		position = AWAY  # Nothing under a lifted finger: no hovering.
 		_prev = AWAY
+	elif _prev == AWAY:
+		# A finger just came down: it starts where it touched, not with a
+		# fling from AWAY (which made every quick flick go down and right).
+		_prev = position
+		velocity = Vector2.ZERO
 	var v := (position - _prev) / maxf(delta, 0.001)
 	velocity = velocity.lerp(v, clampf(delta * 20.0, 0.0, 1.0))
 	for s in _slimes:

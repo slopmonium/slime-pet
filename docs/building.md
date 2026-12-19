@@ -21,7 +21,7 @@ macOS builds are switched off in CI for now, because GitHub's hosted macOS runne
 
 ## Tests
 
-`tests/` has a test for each part of having several slimes: the roster and saving it (`roster`), names (`names`), switching slimes (`swap`, and `swap_games`: switching in the middle of every game), the Slimes page (`slimes_page`), two slimes out at once (`two_slimes`), visits (`visits`), playing together (`play_together`), and the click-through polygon covering everything drawn (`click_regions`). `ball_corner` checks that the ball doesn't get stuck under the slime in a corner. Each runs the game headless, prints `ok` and `FAIL` lines and `FAILS=<count>`, starts from a fresh save and puts yours back after. Run them all, or some by name, with the Godot editor:
+`tests/` has a test for each part of having several slimes: the roster and saving it (`roster`), names (`names`), switching slimes (`swap`, and `swap_games`: switching in the middle of every game), the Slimes page (`slimes_page`), two slimes out at once (`two_slimes`), visits (`visits`), playing together (`play_together`), and the click-through polygon covering everything drawn (`click_regions`). `ball_corner` checks that the ball doesn't get stuck under the slime in a corner. `flick` checks that a flick on a touchscreen throws things the way you flicked. Each runs the game headless, prints `ok` and `FAIL` lines and `FAILS=<count>`, starts from a fresh save and puts yours back after. Run them all, or some by name, with the Godot editor:
 
 ```
 GODOT=/path/to/godot tests/run.sh [name ...]
