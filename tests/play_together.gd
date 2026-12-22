@@ -175,6 +175,21 @@ func overlap(a: Slime, b: Slime) -> float:
 	return (l.end.x - r.position.x) / minf(ra.size.x, rb.size.x)
 
 
+## How far apart their outlines are (pixels; < 0: how far they overlap).
+func outline_gap(a: Slime, b: Slime) -> float:
+	var best := -INF
+	for k in 48:
+		var way := Vector2.from_angle(TAU * k / 48.0)
+		var ma := -INF
+		for p in a.body.hull:
+			ma = maxf(ma, p.dot(way))
+		var mb := INF
+		for p in b.body.hull:
+			mb = minf(mb, p.dot(way))
+		best = maxf(best, mb - ma)
+	return best
+
+
 ## Puts both on the floor, `gap` window pixels apart (feet to feet), still.
 func set_apart(host: Slime, g: Slime, x: float, gap: float) -> void:
 	host.place(Vector2(x, main.desktop.world.end.y))
@@ -320,6 +335,53 @@ func _run() -> void:
 	host.release(Vector2.ZERO)
 	await frames(60)
 
+	# They squish against each other, and only where they really touch. A hop
+	# into the other's shoulder: nothing happens until their outlines meet
+	# (their bounding boxes meet well before that).
+	await set_apart(host, g, x0, 1.6 * host.body.rect.size.x)
+	main.friends._hug_cd = 9999.0
+	var size := 100.0 * host.body.px
+	g.launch(Vector2(-260.0, -520.0) * sqrt(g.body.px))
+	var air := 0.0  # The widest gap between their outlines when one shoved the other.
+	var touched := false
+	for i in 60:
+		var before := outline_gap(host, g)
+		var vx := g.body.soft.com_vel.x
+		await frames(1)
+		if not g.body.grounded and g.body.soft.com_vel.x - vx > 40.0:
+			air = maxf(air, before)
+			touched = true
+	check(touched and air < 0.12 * size, "a hop into its shoulder: they only push once they touch (%.1f px apart)" % air)
+	# A hard bump squashes them both, and they spring back.
+	await set_apart(host, g, x0, 2.4 * host.body.rect.size.x)
+	g.launch(Vector2(-900.0, -300.0) * sqrt(g.body.px))
+	var thin := [9.0, 9.0]
+	var deepest := 0.0
+	for i in 90:
+		await frames(1)
+		thin[0] = minf(thin[0], host.body.rect.size.x / size)
+		thin[1] = minf(thin[1], g.body.rect.size.x / size)
+		deepest = minf(deepest, outline_gap(host, g))
+	check(thin[0] < 0.85 and thin[1] < 0.85, "a hard bump squishes both (to %.2f and %.2f of their width)" % thin)
+	check(deepest > -0.08 * size, "without going into each other (%.1f px)" % deepest)
+	await frames(60)
+	check(host.body.rect.size.x > 0.93 * size and g.body.rect.size.x > 0.93 * size and g.position.x > host.position.x, "and they spring back, the same side of each other")
+	# Dropped on a much smaller one: squashed, but not flat.
+	await set_apart(host, g, x0, 900.0 * main.desktop.ui_scale)
+	var full := host.base_px
+	host.base_px *= 0.55
+	await frames(150)
+	var tall := host.body.rect.size.y
+	g.place(Vector2(host.position.x + 6.0, host.body.rect.position.y - 260.0 * main.desktop.ui_scale))
+	calm(g)
+	var flat := tall
+	for i in 90:
+		await frames(1)
+		flat = minf(flat, host.body.rect.size.y)
+	check(flat < 0.85 * tall and flat > 0.2 * tall, "a big one landing on a small one squashes it, not flat (%.2f of its height)" % (flat / tall))
+	host.base_px = full
+	await frames(150)
+
 	# Strolling together.
 	await set_apart(host, g, w.size.x * 0.3, 260.0 * main.desktop.ui_scale)
 	host.brain.think_t = 1.0
@@ -384,10 +446,15 @@ func _run() -> void:
 			await shot("3_ball.png", true)
 	check(crossings >= 2, "they pass the ball back and forth (%d passes in %d frames together)" % [crossings, both])
 
-	# Sent home, no more pal.
+	# Sent home while they're pressed together: no more pal, nothing pressing.
+	await set_apart(host, g, w.size.x * 0.4, 0.8 * host.body.rect.size.x)
+	g.place(Vector2(host.position.x + 0.8 * host.body.rect.size.x, w.end.y))
+	await frames(2)
+	check(not host.body.soft.surfaces.is_empty(), "side by side, they press on each other")
 	main.send_home(g)
 	await frames(4)
 	check(host.pal == null, "the visit's over: no pal")
+	check(host.body.soft.surfaces.is_empty() and host.body.squeezed == 0.0, "and nothing presses on it any more")
 	print("FAILS=%d" % fails)
 	_restore()
 	quit(1 if fails > 0 else 0)

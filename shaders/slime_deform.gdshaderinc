@@ -27,6 +27,7 @@ uniform mat3 body_basis = mat3(1.0); // Rotation * size (rest units -> pixels).
 uniform vec3 body_origin = vec3(0.0); // Centre of mass, world space.
 uniform float sigma = 20.0; // Blend radius, rest units.
 uniform vec4 bounds = vec4(-100000.0, 100000.0, -100000.0, 100000.0); // Left, right, floor, ceiling.
+uniform vec4 press = vec4(0.0); // What's pressing on it (another slime): the way out (x, y), how far that way it can be, and how round its edges come out (pixels).
 uniform float cube = 0.0; // How far it has turned into the cube.
 uniform mat3 cube_basis = mat3(1.0); // How the cube is turned.
 uniform float cube_half = 37.0; // Half its side, rest units.
@@ -129,6 +130,13 @@ void deform(vec3 p, vec3 n, out vec3 wp, out vec3 wn, out vec3 cp) {
 }
 
 vec3 keep_in_bounds(vec3 wp, float margin) {
+	if (press.xy != vec2(0.0)) {
+		// The same rounding as SoftBody.Surface.limit().
+		float past = dot(wp.xy, press.xy) - press.z;
+		float t = clamp(past + press.w, 0.0, 2.0 * press.w);
+		float kept = press.w > 0.0 ? min(past, press.w) - t * t / (4.0 * press.w) : min(past, 0.0);
+		wp.xy -= press.xy * (past - kept);
+	}
 	wp.x = clamp(wp.x, bounds.x - margin, bounds.y + margin);
 	wp.y = clamp(wp.y, bounds.z - margin, bounds.w + margin);
 	return wp;

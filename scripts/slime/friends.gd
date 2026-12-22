@@ -3,9 +3,12 @@ extends RefCounted
 ## What slimes out together do with each other (main.gd runs it while more
 ## than one is out):
 ##
-## * They bump instead of passing through each other: pushed apart, sharing
-##   their speed by size, dented where they meet. One landing on the other's
-##   head bounces off it. One you're holding pushes the other along.
+## * They squish against each other instead of passing through: where their
+##   outlines meet there's a flat surface between them, and each one's jelly
+##   presses against it like it does against the floor (SoftBody.Surface).
+##   The jelly springing back is what pushes them apart and bounces them.
+##   One on the other's head slides off it. One you're holding pushes the
+##   other along.
 ## * Pals (a slime and its visitor, Slime.pal) also play together:
 ##   - a hard bump becomes a squish hug (HugActivity);
 ##   - they greet each other with hearts when they meet, and again when
@@ -19,15 +22,26 @@ extends RefCounted
 const HUG_SPEED := 380.0
 const HUG_TIME := Vector2(2.6, 3.6)
 const HUG_REST := 10.0  # Seconds before they can hug again.
-## How much of the narrower one's width they sink into each other before
-## they push apart (jelly gives a little).
-const GIVE := 0.1
-const BOUNCE := 0.25  # Share of their closing speed they bounce apart with.
+## Meeting: how far the surface between them can tilt from the line between
+## their middles, and how many ways across that range it tries.
+const TILT := 0.5
+const TILTS := 10
+## While they touch, the surface turns no faster than this (radians/second),
+## so a hard bump squishes and springs back instead of riding up over the top.
+const TURN := 1.5
+## The thinnest one gets squashed, pinned against the floor or a wall (a
+## share of its size): past that, the other gives instead.
+const THIN := 0.45
+const SKIN := 1.0  # Rest units the drawn body reaches past its particles.
+## The one on top is nudged sideways this hard (pixels/second^2, at size 1),
+## so it slides off the other's head.
+const SLIDE_OFF := 900.0
 const GREET_NEAR := 2.4  # Body widths between them: close enough to say hi.
 const APART := 20.0  # Seconds apart before they greet again.
 const FAR := 3.5  # Body widths: farther than this counts as apart.
 const WANDER_EVERY := Vector2(14.0, 28.0)  # Seconds between strolls.
 
+var _facing := {}  # Pairs that touch: [id, id] -> the way the surface faces.
 var _a: Slime = null  # The pals this is about (their state resets if they change).
 var _b: Slime = null
 var _greeted := false
@@ -42,9 +56,10 @@ var _ball_t := 0.0
 
 
 func tick(delta: float, slimes: Array[Slime]) -> void:
+	_let_go(slimes)
 	for i in slimes.size():
 		for j in range(i + 1, slimes.size()):
-			_collide(slimes[i], slimes[j])
+			_meet(slimes[i], slimes[j], delta)
 	var a := slimes[0]
 	var b := a.pal
 	if b == null or b not in slimes:
@@ -66,56 +81,127 @@ func tick(delta: float, slimes: Array[Slime]) -> void:
 	_ball(a, b, delta)
 
 
+## One of them is leaving: nothing presses on them until the next tick().
+func part(slimes: Array[Slime]) -> void:
+	_let_go(slimes)
+	_facing.clear()
+
+
 # ---------------------------------------------------------------- Bumping
 
 
-func _collide(a: Slime, b: Slime) -> void:
-	var ra := a.body.rect
-	var rb := b.body.rect
-	if not ra.intersects(rb):
+func _let_go(slimes: Array[Slime]) -> void:
+	for s in slimes:
+		s.body.soft.surfaces.clear()
+		s.body.squeezed = 0.0
+
+
+## Puts the surface between two slimes that touch, or will this frame: where
+## the shapes they're trying to hold overlap, halfway in (the smaller one
+## gives more), moving with the two of them.
+func _meet(a: Slime, b: Slime, delta: float) -> void:
+	var va := _vel(a)
+	var vb := _vel(b)
+	var near := (va - vb).length() * delta + 2.0 * SKIN * (a.body.px + b.body.px)
+	var ha := Geometry2D.convex_hull(a.body.soft.screen_goals())
+	var hb := Geometry2D.convex_hull(b.body.soft.screen_goals())
+	var pair := [a.get_instance_id(), b.get_instance_id()]
+	if not _bounds(ha).grow(near).intersects(_bounds(hb)):
+		_facing.erase(pair)
 		return
-	var left := a if ra.get_center().x <= rb.get_center().x else b
-	var right := b if left == a else a
-	var rl := left.body.rect
-	var rr := right.body.rect
-	var vl := _vel(left)
-	var vr := _vel(right)
-	# One on top of the other (the bottom of one above the other's middle):
-	# the one above bounces off the other's head, and slides off sideways.
-	var top: Slime = null
-	if rl.end.y < rr.get_center().y:
-		top = left
-	elif rr.end.y < rl.get_center().y:
-		top = right
-	if top != null:
-		var under := right if top == left else left
-		var vt := _vel(top)
-		if vt.y > 60.0:
-			var side := signf(top.body.rect.get_center().x - under.body.rect.get_center().x)
-			if side == 0.0:
-				side = 1.0 if randf() < 0.5 else -1.0
-			var at := Vector2(top.position.x, top.body.rect.end.y)
-			top.nudged(Vector2.ZERO, Vector2(side * 160.0 * sqrt(top.body.px), -vt.y * 1.55), at, 0.0)
-			under.nudged(Vector2.ZERO, Vector2.ZERO, at, vt.y)
+	# Which way it faces (from a to b): where they overlap the least.
+	var along := b.body.rect.get_center() - a.body.rect.get_center()
+	if a.body.grounded and b.body.grounded:
+		along.y = 0.0  # Side by side on the floor.
+	if along.length_squared() < 1.0:
+		along = Vector2.RIGHT
+	var mid := along.angle()
+	var n := Vector2.RIGHT
+	var gap := -INF
+	for i in TILTS + 1:
+		var way := Vector2.from_angle(mid + TILT * (2.0 * i / TILTS - 1.0))
+		var g := -_reach(hb, -way) - _reach(ha, way)
+		if g > gap:
+			gap = g
+			n = way
+	if _facing.has(pair):
+		var was: Vector2 = _facing[pair]
+		n = was.rotated(clampf(was.angle_to(n), -TURN * delta, TURN * delta))
+		gap = -_reach(hb, -n) - _reach(ha, n)
+	gap -= SKIN * (a.body.px + b.body.px)
+	if gap > near:
+		_facing.erase(pair)
 		return
-	var pen := rl.end.x - rr.position.x - GIVE * minf(rl.size.x, rr.size.x)
-	if pen <= 0.0:
+	var ma := a.body.px * a.body.px
+	var mb := b.body.px * b.body.px
+	var give := b.body.px / (a.body.px + b.body.px)  # a's share of the overlap.
+	var at := _reach(ha, n) + SKIN * a.body.px + gap * give
+	var speed := (va * ma + vb * mb).dot(n) / (ma + mb)
+	var least := _thinnest(a, ha, n)
+	var most := -_thinnest(b, hb, -n)
+	if least > most:
+		at = (least + most) * 0.5
+		speed = 0.0
+	elif at < least:
+		at = least
+		speed = maxf(speed, 0.0)
+	elif at > most:
+		at = most
+		speed = minf(speed, 0.0)
+	_press(a, n, at - SKIN * a.body.px, speed, _reach(ha, n) - at)
+	_press(b, -n, -at - SKIN * b.body.px, -speed, _reach(hb, -n) + at)
+	if gap > 0.0:
+		_facing.erase(pair)
 		return
-	var ml := _mass(left)
-	var mr := _mass(right)
-	var at := Vector2((rl.end.x + rr.position.x) * 0.5, (maxf(rl.position.y, rr.position.y) + minf(rl.end.y, rr.end.y)) * 0.5)
-	var closing := vl.x - vr.x
-	var dvl := 0.0
-	var dvr := 0.0
+	_facing[pair] = n
+	var closing := (va - vb).dot(n)
 	if closing > 0.0:
-		var j := (1.0 + BOUNCE) * closing / (1.0 / ml + 1.0 / mr)
-		dvl = -j / ml
-		dvr = j / mr
-	left.nudged(Vector2(-pen * mr / (ml + mr), 0.0), Vector2(dvl, 0.0), at, closing)
-	right.nudged(Vector2(pen * ml / (ml + mr), 0.0), Vector2(dvr, 0.0), at, closing)
-	if left.pal == right and closing > HUG_SPEED * sqrt(minf(left.body.px, right.body.px)) and _hug_cd <= 0.0 \
-			and _can_hug(left) and _can_hug(right):
-		_hug(left, right)
+		a.bumped_into(closing)
+		b.bumped_into(closing)
+	if absf(n.y) > 0.6:
+		var top := a if n.y > 0.0 else b
+		var under := b if top == a else a
+		if not top.body.grounded:
+			var side := signf(top.position.x - under.position.x)
+			top.body.soft.add_velocity(Vector3((side if side != 0.0 else 1.0) * SLIDE_OFF * sqrt(top.body.px) * delta, 0.0, 0.0))
+	elif a.pal == b and closing > HUG_SPEED * sqrt(minf(a.body.px, b.body.px)) and _hug_cd <= 0.0 \
+			and _can_hug(a) and _can_hug(b):
+		_hug(a, b)
+
+
+func _press(s: Slime, n: Vector2, at: float, speed: float, depth: float) -> void:
+	var f := SoftBody.Surface.new()
+	f.normal = Vector3(n.x, -n.y, 0.0)
+	f.offset = at
+	f.speed = speed
+	f.depth = maxf(depth + SKIN * s.body.px, 0.0)
+	s.body.squeezed += f.depth / (2.0 * SlimeBody.HALF_W * s.body.px) * (absf(n.x) - absf(n.y))
+	s.body.soft.surfaces.append(f)
+
+
+## How near (along `n`) the surface can come to `s`, whose shape is `hull`:
+## it keeps THIN of its size, measured from the floor or wall behind it.
+func _thinnest(s: Slime, hull: PackedVector2Array, n: Vector2) -> float:
+	var room := s.body.bounds()
+	var back := INF
+	for p in hull:
+		back = minf(back, p.clamp(room.position, room.end).dot(n))
+	return back + THIN * (_reach(hull, n) + _reach(hull, -n))
+
+
+## How far `hull` reaches in direction `way`.
+static func _reach(hull: PackedVector2Array, way: Vector2) -> float:
+	var most := -INF
+	for p in hull:
+		most = maxf(most, p.dot(way))
+	return most
+
+
+static func _bounds(hull: PackedVector2Array) -> Rect2:
+	var r := Rect2(hull[0], Vector2.ZERO)
+	for p in hull:
+		r = r.expand(p)
+	return r
 
 
 ## Its speed, screen pixels/second (y down).
@@ -123,13 +209,6 @@ func _vel(s: Slime) -> Vector2:
 	var v := s.body.soft.com_vel
 	return Vector2(v.x, -v.y)
 
-
-## Its weight, for sharing a bump: by size. One you're holding doesn't
-## budge.
-func _mass(s: Slime) -> float:
-	if s.brain.state == SlimeBrain.State.HELD:
-		return 1.0e6
-	return s.body.px * s.body.px
 
 
 # ---------------------------------------------------------------- Hugs

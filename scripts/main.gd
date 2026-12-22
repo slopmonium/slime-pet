@@ -562,6 +562,7 @@ func remove_slime(s: Slime) -> bool:
 	hand.let_go(s)
 	s.stop_playing()  # Lets go of any toys.
 	roster.keep(_ids[s], s.snapshot())
+	friends.part(slimes)
 	slimes.erase(s)
 	_ids.erase(s)
 	_effects.erase(s)

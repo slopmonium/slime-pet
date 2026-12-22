@@ -27,6 +27,7 @@ const SKIN_RECT := Rect2(-56.0, -32.0, 112.0, 76.0)
 ## to about 6.5 of them past the soft body's particles, outline included.)
 const PAD := 10.0
 const MAX_OUTLINE := 5.0  # Pixels.
+const PRESS_ROUND := 6.0  # How round the edge comes out where another slime presses on it (rest units).
 const SIGMA := 20.0  # Blend radius of the mesh bending, rest units (`sigma` in the shader).
 
 var belly_canvas: Node2D
@@ -220,12 +221,17 @@ func sync(soft: SoftBody, col: Color, bounds: Vector4) -> void:
 	var morph := soft.morph if _lobes.x < 2.0 else 0.0  # Lobed, the morph isn't the cube.
 	var rgb := Vector3(col.r, col.g, col.b)
 	var dark := col.darkened(0.5)
+	var press := Vector4.ZERO
+	if not soft.surfaces.is_empty():
+		var s := soft.surfaces[0]
+		press = Vector4(s.normal.x, s.normal.y, s.offset, minf(s.depth * 0.5, PRESS_ROUND * soft.scale))
 	for mat in [_body_mat, _outline_mat]:
 		mat.set_shader_parameter("disp", disp)
 		mat.set_shader_parameter("body_basis", basis)
 		mat.set_shader_parameter("body_origin", soft.com)
 		mat.set_shader_parameter("bounds", bounds)
 		mat.set_shader_parameter("cube", morph)
+		mat.set_shader_parameter("press", press)
 	_body_mat.set_shader_parameter("color", rgb)
 	_outline_mat.set_shader_parameter("color", Vector3(dark.r, dark.g, dark.b))
 	_outline_mat.set_shader_parameter("width", clampf(1.7 * soft.scale, 1.4, MAX_OUTLINE))

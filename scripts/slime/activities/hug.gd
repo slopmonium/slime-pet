@@ -44,7 +44,7 @@ func update(delta: float) -> bool:
 	var dx := pal.position.x - s.position.x
 	if absf(dx) > 2.0:
 		_dir = signf(dx)
-	# Pressed together: it keeps moving in to its pal (the bump between them,
+	# Pressed together: it keeps moving in to its pal (the surface between them,
 	# friends.gd, keeps them from passing through each other), squashed flat
 	# where they meet.
 	var touch := (body.rect.size.x + pal.body.rect.size.x) * 0.5 * 0.82
