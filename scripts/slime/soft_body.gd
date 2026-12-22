@@ -15,6 +15,30 @@ extends RefCounted
 
 const STEP := 1.0 / 120.0  # Fixed simulation step.
 const MAX_SPEED := 4500.0
+## How fast (rest units/second) a particle that's already past a Surface is
+## moved back to it, so two bodies placed inside each other ease apart.
+const SURFACE_PUSH := 500.0
+
+
+## A flat surface something soft is pressing against it with (another slime,
+## friends.gd). Its particles stay behind it, like the floor and the walls, but
+## not all squashed flat onto it: the side that's `depth` too far over is
+## squeezed together smoothly in front of it, so it comes out rounded and
+## nothing on it (its face) is cut off. Everything where `normal` * p >
+## `offset` is beyond it.
+class Surface:
+	var normal := Vector3.RIGHT  # Points out of this body.
+	var offset := 0.0
+	var speed := 0.0  # How fast it moves along `normal`.
+	var depth := 0.0  # How far over it the body would reach if it could.
+
+	## How far over the surface (< 0: behind it) something can be that would be
+	## `past` over it if nothing were there.
+	func limit(past: float) -> float:
+		if past <= -depth or depth <= 0.0:
+			return minf(past, 0.0)
+		var t := minf(past, depth) + depth
+		return t - depth - t * t / (4.0 * depth)
 
 var rest := PackedVector3Array()  # Rest shape at unit size, centred on its centre of mass.
 ## Another shape it can turn into (same particles, also centred), and how far
@@ -47,6 +71,8 @@ var friction := 0.35  # Fraction of sliding speed lost per step when touching fl
 var ground_damping := 0.0
 var box_min := Vector3(0.0, -720.0, 0.0)  # Floor (y) and left wall (x).
 var box_max := Vector3(1280.0, 0.0, 0.0)  # Ceiling (y) and right wall (x).
+
+var surfaces: Array[Surface] = []  # What's pressing against it (besides the box).
 
 # --- Results, updated by step() ---
 var com := Vector3.ZERO  # Centre of mass.
@@ -98,6 +124,7 @@ func setup(points: PackedVector3Array, center: Vector3, px: float) -> void:
 	for i in n:
 		x[i] = center + rest[i] * px
 		v[i] = Vector3.ZERO
+		_goal[i] = x[i]
 	com = center
 	com_vel = Vector3.ZERO
 	rot = Quaternion.IDENTITY
@@ -125,6 +152,7 @@ func teleport(center: Vector3) -> void:
 	for i in n:
 		x[i] += shift
 		v[i] = Vector3.ZERO
+		_goal[i] += shift
 	com = center
 	com_vel = Vector3.ZERO
 
@@ -133,6 +161,7 @@ func teleport(center: Vector3) -> void:
 func shift(d: Vector3) -> void:
 	for i in n:
 		x[i] += d
+		_goal[i] += d
 	com += d
 	_grab_target += d
 	_grab_prev += d
@@ -257,6 +286,16 @@ func screen_rect() -> Rect2:
 	return Rect2(lo, hi - lo)
 
 
+## Where the particles would be with nothing pressing on them (screen
+## coordinates): the shape it's trying to get back to.
+func screen_goals() -> PackedVector2Array:
+	var out := PackedVector2Array()
+	out.resize(n)
+	for i in n:
+		out[i] = Vector2(_goal[i].x, -_goal[i].y)
+	return out
+
+
 func screen_points() -> PackedVector2Array:
 	var out := PackedVector2Array()
 	out.resize(n)
@@ -353,6 +392,8 @@ func _substep(h: float) -> void:
 			var want := (_grab_target + _grab_off[k] - x[i]) / h
 			v[i] = v[i].lerp(want, _grab_w[k])
 
+	for s in surfaces:
+		s.offset += s.speed * h
 	floor_contacts = 0
 	var keep := 1.0 - friction
 	var lim := max_strain * scale
@@ -369,6 +410,14 @@ func _substep(h: float) -> void:
 		if el > lim:
 			p -= e * ((el - lim) / el * 0.5)
 			vi = (p - x[i]) / h
+		for s in surfaces:
+			var past := p.dot(s.normal) - s.offset
+			var want := (_goal[i] + drift).dot(s.normal) - s.offset
+			past -= s.limit(want) if want > -s.depth else 0.0
+			if past > 0.0:
+				var into := maxf(vi.dot(s.normal) - s.speed, 0.0)
+				p -= s.normal * minf(past, (into + SURFACE_PUSH * scale) * h)
+				vi -= s.normal * into
 		if p.y <= box_min.y:
 			floor_impact = maxf(floor_impact, -vi.y)
 			p.y = box_min.y

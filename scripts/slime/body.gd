@@ -34,6 +34,7 @@ const LAUNCH_GRACE := 0.2
 ## how long it stops righting itself for, so it goes all the way round.
 const FLIP_SPIN := 15.0
 const FLIP_TIME := 0.55
+const BULGE := 0.8  # How much taller (or flatter) it gets for being squeezed.
 
 var soft := SoftBody.new()
 var world := Rect2(0, 0, 1280, 720)  # The play area, in window pixels.
@@ -60,6 +61,11 @@ var puff_goal := 1.0  # Overall size (puffing up its cheeks).
 var cube_goal := 0.0  # 1: be a cube (slime_shape.gd).
 var squash_rate := 14.0  # How fast it squashes toward the goal.
 
+## How hard another slime squeezes it (friends.gd sets it every frame): how
+## far in, as a share of its width, from the side (> 0) or from above or
+## below (< 0). It bulges out the other way.
+var squeezed := 0.0
+
 ## How far it has turned into the cube (0 its own shape, 1 a cube).
 var cube := 0.0
 
@@ -68,6 +74,7 @@ var _sq := 1.0
 var _lean := 0.0
 var _puff := 1.0
 var _stand := 1.0  # 1 standing on the floor, 0 in the air or held.
+var _bulge := 0.0  # `squeezed`, eased.
 var _wall_cd := 0.0
 var _held := false
 var _launch_t := 0.0  # Seconds left of LAUNCH_GRACE.
@@ -227,8 +234,10 @@ func shape(delta: float, held: bool, yaw: float) -> void:
 	cube = move_toward(cube, cube_goal, delta * 2.5)
 	soft.morph = smoothstep(0.0, 1.0, cube)
 	var base := Vector3.ONE.lerp(STAND, _stand)
-	var sy := base.y * _sq * _puff
-	var sx := base.x / sqrt(_sq) * _puff
+	_bulge = lerpf(_bulge, clampf(squeezed, -0.35, 0.35), 1.0 - exp(-12.0 * delta))
+	var bulge := 1.0 + _bulge * BULGE
+	var sy := base.y * _sq * _puff * bulge
+	var sx := base.x / sqrt(_sq * bulge) * _puff
 	soft.target = Basis(Vector3(sx, 0.0, 0.0), Vector3(_lean * sy, sy, 0.0), Vector3(0.0, 0.0, sx))
 	# A cube turns its head only half as far: it's already turned (see
 	# SlimeShape.CUBE_YAW), and turning further would hide its face.

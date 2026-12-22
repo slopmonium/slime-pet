@@ -281,22 +281,10 @@ func shoved(by: Vector2, vel: Vector2, at: Vector2) -> void:
 		feelings.surprise = maxf(feelings.surprise, 0.5)
 
 
-## Another slime ran into it (friends.gd): it's pushed `by` (screen pixels)
-## out of the way, its speed changes by `dv` (pixels/second), and it dents in
-## where they met (`at`), as hard as they met (`speed`).
-func nudged(by: Vector2, dv: Vector2, at: Vector2, speed: float) -> void:
+## Another slime ran into it (friends.gd), as fast as `speed` (pixels/second).
+func bumped_into(speed: float) -> void:
 	if brain.state == SlimeBrain.State.HELD:
 		return
-	by.y = minf(by.y, maxf(body.bounds().end.y - body.rect.end.y, 0.0))
-	if by != Vector2.ZERO:
-		body.shift(by)
-	if dv != Vector2.ZERO:
-		var v := Vector3(dv.x, -dv.y, 0.0)
-		body.soft.add_velocity(v)
-		body.soft.com_vel += v
-	if speed > 120.0 * sqrt(body.px):
-		body.bump(at, speed)
-	_read_body()
 	if brain.state == SlimeBrain.State.SLEEP:
 		if speed > 700.0:
 			brain.wake(true)
